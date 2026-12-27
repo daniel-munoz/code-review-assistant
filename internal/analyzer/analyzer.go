@@ -510,9 +510,9 @@ func (ma *MetricsAnalyzer) analyzeDependenciesWithRunner(depAnalyzer DependencyA
 		// Convert to analyzer PackageDependencies type
 		analyzedPkg := &PackageDependencies{
 			PackageName:         pkgDep.PackageName,
-			StdlibImports:       pkgDep.StdlibImports,
-			InternalImports:     pkgDep.InternalImports,
-			ExternalImports:     pkgDep.ExternalImports,
+			StdlibImports:       emptyIfNil(pkgDep.StdlibImports),
+			InternalImports:     emptyIfNil(pkgDep.InternalImports),
+			ExternalImports:     emptyIfNil(pkgDep.ExternalImports),
 			TotalImports:        pkgDep.TotalImports,
 			ExternalImportCount: pkgDep.ExternalImportCount,
 		}
@@ -563,6 +563,15 @@ func (ma *MetricsAnalyzer) analyzeDependenciesWithRunner(depAnalyzer DependencyA
 	}
 
 	return report
+}
+
+// emptyIfNil returns an empty slice for a nil one, so that JSON reports get []
+// instead of null.
+func emptyIfNil(values []string) []string {
+	if values == nil {
+		return []string{}
+	}
+	return values
 }
 
 // formatCycle returns a human-readable representation of a circular dependency

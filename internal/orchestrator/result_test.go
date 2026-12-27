@@ -66,3 +66,16 @@ func TestResult_EmptyDiffRun(t *testing.T) {
 	require.NotNil(t, orch.Result())
 	assert.Empty(t, orch.Result().Issues)
 }
+
+// A diff with nothing to analyze skips the analyzer and builds its own result.
+func TestResult_EmptyDiffRunWritesEmptyLists(t *testing.T) {
+	dir := newGoRepo(t)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "README.md"), []byte("docs\n"), 0o644))
+	gitT(t, dir, "add", "README.md")
+
+	orch := runForResult(t, dir, config.DiffConfig{Mode: "staged"})
+	report, err := os.ReadFile(orch.config.Output.OutputFile)
+	require.NoError(t, err)
+	assert.Contains(t, string(report), `"most_complex_functions": []`)
+	assert.NotContains(t, string(report), "null")
+}
