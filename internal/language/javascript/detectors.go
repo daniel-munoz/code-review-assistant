@@ -406,8 +406,9 @@ func (ctx *magicNumberContext) walk(n *sitter.Node, inConstant bool) {
 		inConstant = ctx.isConstantDeclaration(n)
 	}
 
-	// Check for magic numbers
-	if kind == "number" {
+	// Check for magic numbers. The TypeScript `number` type keyword has the same
+	// kind as a numeric literal, but only the literal is a named node.
+	if kind == "number" && n.IsNamed() {
 		ctx.checkMagicNumber(n, inConstant)
 	}
 
