@@ -214,7 +214,7 @@ func buildOverridesMap(cmd *cobra.Command) map[string]interface{} {
 	addAnalysisOverrides(overrides, cmd)
 	addCoverageOverrides(overrides, cmd)
 	addDependencyOverrides(overrides, cmd)
-	addOutputOverrides(overrides)
+	addOutputOverrides(overrides, cmd)
 	addStorageOverrides(overrides, cmd)
 	addDiffOverrides(overrides)
 	if quickMode {
@@ -277,15 +277,15 @@ func addDependencyOverrides(overrides map[string]interface{}, cmd *cobra.Command
 }
 
 // addOutputOverrides adds output configuration overrides
-func addOutputOverrides(overrides map[string]interface{}) {
+func addOutputOverrides(overrides map[string]interface{}, cmd *cobra.Command) {
 	if outputFormat != "" {
 		overrides["format"] = outputFormat
 	}
 	if outputFile != "" {
 		overrides["output_file"] = outputFile
 	}
-	// Only add json_pretty if explicitly set by user
-	if outputFormat == "json" {
+	// The flag defaults to true, which must not override the configuration
+	if cmd.Flags().Changed("json-pretty") {
 		overrides["json_pretty"] = jsonPretty
 	}
 	if IsVerbose() {
@@ -311,7 +311,8 @@ func addStorageOverrides(overrides map[string]interface{}, cmd *cobra.Command) {
 		overrides["comparison_enabled"] = compareReport
 	}
 
-	if storageBackend != "" {
+	// The flag defaults to "file", which must not override the configuration
+	if cmd.Flags().Changed("storage-backend") {
 		overrides["storage_backend"] = storageBackend
 	}
 

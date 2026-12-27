@@ -603,8 +603,6 @@ CRA_ANALYSIS_EXCLUDE_PATTERNS="generated/**,**/*.pb.go" code-review-assistant an
 
 An environment variable overrides the config file, and a CLI flag overrides both. See [Presets](#presets) for how presets rank. Lists are comma-separated and replace the configured list. Empty variables are ignored.
 
-Two settings are currently overridden by flag defaults, whether they come from a config file or the environment: `storage.backend` (use `--storage-backend`), and `output.json_pretty` when you pass `--format json` (use `--json-pretty=false`).
-
 ## Presets
 
 A preset is a named set of analysis thresholds and detector switches, so a CI job or a new project can pick a known rule set without a config file:

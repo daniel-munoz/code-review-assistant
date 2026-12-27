@@ -420,9 +420,10 @@ func TestBuildOverridesMap(t *testing.T) {
 		resetAnalyzeFlags()
 		outputFormat = "json"
 		outputFile = "report.json"
-		jsonPretty = false
 
 		cmd := &cobra.Command{}
+		cmd.Flags().BoolVar(&jsonPretty, "json-pretty", true, "")
+		cmd.Flags().Set("json-pretty", "false")
 		overrides := buildOverridesMap(cmd)
 
 		assert.Equal(t, "json", overrides["format"])
@@ -468,10 +469,11 @@ func TestBuildOverridesMap(t *testing.T) {
 		resetAnalyzeFlags()
 		saveReport = true
 		compareReport = true
-		storageBackend = "sqlite"
 		storagePath = "/custom/path"
 
 		cmd := &cobra.Command{}
+		cmd.Flags().StringVar(&storageBackend, "storage-backend", "file", "")
+		cmd.Flags().Set("storage-backend", "sqlite")
 		cmd.Flags().Bool("save-report", false, "")
 		cmd.Flags().Bool("compare", false, "")
 		cmd.Flags().Set("save-report", "true")
@@ -576,34 +578,25 @@ func TestAddOutputOverrides(t *testing.T) {
 		outputFile = "output.md"
 
 		overrides := make(map[string]interface{})
-		addOutputOverrides(overrides)
+		addOutputOverrides(overrides, &cobra.Command{})
 
 		assert.Equal(t, "markdown", overrides["format"])
 		assert.Equal(t, "output.md", overrides["output_file"])
 	})
 
-	t.Run("adds json_pretty only when format is json", func(t *testing.T) {
+	t.Run("adds json_pretty only when the flag is passed", func(t *testing.T) {
 		resetAnalyzeFlags()
 		outputFormat = "json"
-		jsonPretty = false
 
+		cmd := &cobra.Command{}
+		cmd.Flags().BoolVar(&jsonPretty, "json-pretty", true, "")
 		overrides := make(map[string]interface{})
-		addOutputOverrides(overrides)
-
-		assert.Equal(t, "json", overrides["format"])
-		assert.Equal(t, false, overrides["json_pretty"])
-	})
-
-	t.Run("does not add json_pretty when format is not json", func(t *testing.T) {
-		resetAnalyzeFlags()
-		outputFormat = "console"
-		jsonPretty = false
-
-		overrides := make(map[string]interface{})
-		addOutputOverrides(overrides)
-
-		assert.Equal(t, "console", overrides["format"])
+		addOutputOverrides(overrides, cmd)
 		assert.NotContains(t, overrides, "json_pretty")
+
+		cmd.Flags().Set("json-pretty", "false")
+		addOutputOverrides(overrides, cmd)
+		assert.Equal(t, false, overrides["json_pretty"])
 	})
 }
 
@@ -611,10 +604,11 @@ func TestAddStorageOverrides(t *testing.T) {
 	t.Run("enables storage when save-report is set", func(t *testing.T) {
 		resetAnalyzeFlags()
 		saveReport = true
-		storageBackend = "sqlite"
 		storagePath = "/custom/storage"
 
 		cmd := &cobra.Command{}
+		cmd.Flags().StringVar(&storageBackend, "storage-backend", "file", "")
+		cmd.Flags().Set("storage-backend", "sqlite")
 		cmd.Flags().Bool("save-report", false, "")
 		cmd.Flags().Bool("compare", false, "")
 		cmd.Flags().Set("save-report", "true")
@@ -849,4 +843,75 @@ func TestLoadAndMergeConfig_FlagBeatsNestedEnv(t *testing.T) {
 
 	assert.Equal(t, 15, cfg.Analysis.ComplexityThreshold, "CLI flag beats env var")
 	assert.Equal(t, 8, cfg.Analysis.MaxParameters, "env var without a flag applies")
+}
+
+// passFlag sets a flag of the analyze command as if it was passed on the
+// command line, and undoes that when the test ends.
+func passFlag(t *testing.T, name, value string) {
+	t.Helper()
+	flag := analyzeCmd.Flags().Lookup(name)
+	require.NotNil(t, flag, name)
+	require.NoError(t, analyzeCmd.Flags().Set(name, value))
+	t.Cleanup(func() {
+		require.NoError(t, flag.Value.Set(flag.DefValue))
+		flag.Changed = false
+	})
+}
+
+func TestLoadAndMergeConfig_StorageBackendAndJSONPretty(t *testing.T) {
+	const configured = "storage:\n  backend: sqlite\noutput:\n  json_pretty: false\n"
+	tests := []struct {
+		name        string
+		config      string
+		env         map[string]string
+		flags       map[string]string
+		wantBackend string
+		wantPretty  bool
+	}{
+		{name: "defaults", flags: map[string]string{"format": "json"}, wantBackend: "file", wantPretty: true},
+		{name: "config file applies", config: configured, flags: map[string]string{"format": "json"}, wantBackend: "sqlite", wantPretty: false},
+		{
+			name:        "environment applies",
+			env:         map[string]string{"CRA_STORAGE_BACKEND": "sqlite", "CRA_OUTPUT_JSON_PRETTY": "false"},
+			flags:       map[string]string{"format": "json"},
+			wantBackend: "sqlite", wantPretty: false,
+		},
+		{
+			name:        "flags win, even with their default value",
+			config:      configured,
+			flags:       map[string]string{"format": "json", "storage-backend": "file", "json-pretty": "true"},
+			wantBackend: "file", wantPretty: true,
+		},
+		{
+			name:        "flags win over the environment",
+			env:         map[string]string{"CRA_STORAGE_BACKEND": "sqlite", "CRA_OUTPUT_JSON_PRETTY": "false"},
+			flags:       map[string]string{"format": "json", "storage-backend": "file", "json-pretty": "true"},
+			wantBackend: "file", wantPretty: true,
+		},
+		{
+			name:        "json-pretty applies when the config file picks the format",
+			config:      "output:\n  format: json\n",
+			flags:       map[string]string{"json-pretty": "false"},
+			wantBackend: "file", wantPretty: false,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			resetAnalyzeFlags()
+			t.Cleanup(resetAnalyzeFlags)
+			useEmptyConfig(t)
+			require.NoError(t, os.WriteFile(GetConfigFile(), []byte(tt.config), 0o644))
+			for name, value := range tt.env {
+				t.Setenv(name, value)
+			}
+			for name, value := range tt.flags {
+				passFlag(t, name, value)
+			}
+
+			cfg, err := loadAndMergeConfig(analyzeCmd)
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantBackend, cfg.Storage.Backend)
+			assert.Equal(t, tt.wantPretty, cfg.Output.JSONPretty)
+		})
+	}
 }
