@@ -20,7 +20,8 @@ type FileLines struct {
 }
 
 // AddChangedLines sets cs.Lines for a change set returned by ChangedFiles with
-// the same dir and spec. Line numbers are those of the working-tree files.
+// the same dir and spec. Line numbers are those of the index for ModeStaged, and
+// of the working-tree files otherwise.
 func AddChangedLines(dir string, spec Spec, cs *ChangeSet) error {
 	rev := cs.Base
 	if spec.Mode == ModeStaged {
@@ -31,24 +32,6 @@ func AddChangedLines(dir string, spec Spec, cs *ChangeSet) error {
 		return err
 	}
 	cs.Lines = lines
-
-	// CRA reads the working tree, where unstaged edits shift the staged lines.
-	// Number these files' lines by comparing the working tree with HEAD.
-	if len(cs.PartiallyStaged) > 0 {
-		var fromHead map[string]FileLines
-		hasHead := true
-		if _, err := runGit(dir, "rev-parse", "--verify", "--quiet", "HEAD^{commit}"); err != nil {
-			hasHead = false // before the first commit, every line is new
-		} else if fromHead, err = diffLines(dir, "HEAD"); err != nil {
-			return err
-		}
-		for _, f := range cs.PartiallyStaged {
-			cs.Lines[f] = fromHead[f]
-			if !hasHead {
-				cs.Lines[f] = FileLines{All: true}
-			}
-		}
-	}
 	return nil
 }
 

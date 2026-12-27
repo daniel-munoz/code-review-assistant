@@ -181,7 +181,7 @@ code-review-assistant analyze . --save-report --compare
 ### Diff Mode: Analyze Only What Changed
 
 ```bash
-# Files staged for commit (pre-commit hook)
+# Files staged for commit (see Git Hooks to run this on every commit)
 code-review-assistant analyze . --staged
 
 # Files changed since a ref (its commits plus your uncommitted edits)
@@ -200,7 +200,7 @@ code-review-assistant analyze . --branch=main --changed-lines
 - Only changed files that the language analyzes (matching extension, not excluded) are parsed, and only their issues are reported. JSON output includes a `scope` object (`mode`, `ref`, `base`, `files`).
 - Coverage and dependency analysis are project-wide, so they're skipped in diff mode. Add `--with-coverage` or `--with-deps` to include them (`--with-deps` parses the whole project).
 - Diff runs are never saved or compared: `--save-report` and `--compare` can't be combined with a diff flag.
-- `--staged` analyzes the working-tree version of staged files and warns if a staged file also has unstaged changes.
+- `--staged` analyzes the staged content, not the files on disk, so unstaged edits and untracked files have no effect. The exception is `--with-coverage`, which runs the tests on disk.
 - `--diff-file` reads a unified diff (`git diff` or `diff -u`) with paths relative to the repository root or to the analyzed path. The files on disk must already have the patch applied; CRA exits with 3 if they don't match it, or if the paths fit both places.
 - Untracked files aren't included (git doesn't list them until they're added).
 - In CI, `--branch` needs the history back to the merge-base. With `actions/checkout`, set `fetch-depth: 0`.
@@ -217,9 +217,49 @@ Add `--changed-lines` to any diff flag to leave out issues the change didn't tou
 | The project (comment ratio, coverage, dependencies) | Always, but not included in the two counts |
 
 - Changed lines are the added and modified ones. Deleting lines, or only renaming a file, reports nothing.
-- If a staged file also has unstaged edits, `--staged` counts those edits as changed too.
 - A file that git treats as binary (for example `-diff` in `.gitattributes`) counts as changed throughout.
 - JSON output adds `scope.lines`: `context`, `changed` (line ranges by file), `issues` and `total_issues`. Issues about a function have an `end_line`, with or without a diff flag.
+
+### Git Hooks
+
+`install-hooks` adds git hooks that run CRA on what you commit and push:
+
+```bash
+code-review-assistant install-hooks                     # pre-commit and pre-push
+code-review-assistant install-hooks --hook=pre-commit   # only one of them
+code-review-assistant install-hooks --fail-on=warning   # block on warnings too
+code-review-assistant install-hooks ./backend           # analyze a subdirectory
+```
+
+| Hook | Checks |
+|------|--------|
+| `pre-commit` | The staged content of the staged files |
+| `pre-push` | Files changed since the remote's version of the branch. A new branch is compared with the remote's default branch, and the whole project is checked if there is nothing to compare with |
+
+- Both also look for circular dependencies in the whole project, and skip coverage. They print only warnings and errors.
+- Errors block; warnings are shown but don't. Only circular dependencies are errors today, so use `--fail-on=warning` to block on the per-file checks.
+- A hook also blocks if CRA can't run, for example because of an invalid config file.
+- To skip a hook once, use `git commit --no-verify` or `git push --no-verify`.
+- `pre-push` reads the files on disk, so uncommitted edits count too. It skips tags, and branches that aren't checked out.
+- Hooks go where git looks for them, including `core.hooksPath`. A different hook that is already there is kept unless you pass `--force`, which is also needed if `core.hooksPath` is outside the repository.
+- To change a setting, run the command again with `--force`, or edit the top of the installed script. The scripts ([`pre-commit`](internal/hooks/pre-commit), [`pre-push`](internal/hooks/pre-push)) also work if you copy them into place yourself. They need bash, which Git for Windows includes.
+
+#### pre-commit Framework
+
+With [pre-commit](https://pre-commit.com) 3.2 or later, add this to `.pre-commit-config.yaml`:
+
+```yaml
+repos:
+- repo: https://github.com/daniel-munoz/code-review-assistant
+  rev: <release>  # any release after v1.6.0
+  hooks:
+  - id: cra           # staged files
+  - id: cra-pre-push  # needs: pre-commit install --hook-type pre-push
+```
+
+- pre-commit builds CRA from source, so it needs a C compiler. It downloads Go if you don't have it.
+- To change the options, set `args`, which replaces the default `[--fail-on=error]`. For example, `args: [backend, --fail-on=warning]` analyzes a subdirectory and blocks on warnings.
+- pre-commit hides the output of hooks that pass. Set `verbose: true` on the hook to see warnings that don't block; it prints the full report.
 
 ### PR Annotations with SARIF
 
@@ -644,6 +684,7 @@ code-review-assistant analyze [path] [flags]
 - `--diff-file` - Analyze only files changed by a patch file (e.g. `--diff-file=patch.diff`)
 - `--changed-lines` - With a diff flag, report only issues in changed code. See [Changed Lines Only](#changed-lines-only)
 - `--diff-context` - With `--changed-lines`, lines around a change that count as changed (default: 3)
+- `--quick` - Per-file checks only: skip coverage and dependency analysis. The run isn't saved or compared
 - `--with-coverage` - Run coverage analysis in diff mode
 - `--with-deps` - Run dependency analysis in diff mode (parses the whole project)
 - `--fail-on` - Exit non-zero when issues at or above this severity are found: none, warning, error (default: none). See [Exit Codes](#exit-codes)
@@ -661,6 +702,19 @@ code-review-assistant analyze [path] [flags]
 - `--compare` - Compare with previous report from storage
 - `--storage-backend` - Storage backend: file or sqlite (default: file)
 - `--storage-path` - Custom storage path (default: ~/.cra)
+
+### install-hooks
+
+Install git hooks that check code before each commit and push. See [Git Hooks](#git-hooks).
+
+```bash
+code-review-assistant install-hooks [path] [flags]
+```
+
+- `[path]` - Directory the hooks analyze (default: current directory)
+- `--hook` - Hooks to install: `pre-commit`, `pre-push` (default: both)
+- `--fail-on` - What blocks a commit or push: `error`, `warning` (and errors) or `none` (default: `error`)
+- `--force` - Overwrite existing hooks, and allow a `core.hooksPath` outside the repository
 
 ### config validate
 
@@ -824,7 +878,9 @@ code-review-assistant/
 │   ├── comparison/               # Historical comparison logic
 │   ├── reporter/                 # Report formatting
 │   ├── storage/                  # Persistent storage
-│   ├── git/                      # Git metadata extraction
+│   ├── git/                      # Git diffs, index and metadata
+│   ├── hooks/                    # Git hook scripts and their installer
+│   ├── source/                   # Reads the files to analyze (staged content for --staged)
 │   ├── orchestrator/             # Pipeline coordination
 │   ├── config/                   # Configuration management
 │   ├── status/                   # Live status reporting

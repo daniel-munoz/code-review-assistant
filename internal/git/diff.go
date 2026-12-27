@@ -42,9 +42,9 @@ type ChangeSet struct {
 	// Base is the resolved commit the working tree is compared against
 	// (ModeSince: the ref; ModeBranch: the merge-base; ModeStaged: empty).
 	Base string
-	// PartiallyStaged lists staged files that also have unstaged changes
-	// (ModeStaged only).
-	PartiallyStaged []string
+	// Unstaged lists files that the index has with other content than the disk,
+	// or that are missing on disk (ModeStaged only). Read them with IndexContent.
+	Unstaged []string
 	// Lines has the changed lines of each file, by the paths used in Files.
 	// Set by AddChangedLines and PatchChanges; nil otherwise.
 	Lines map[string]FileLines
@@ -73,15 +73,7 @@ func ChangedFiles(dir string, spec Spec) (*ChangeSet, error) {
 
 	switch spec.Mode {
 	case ModeStaged:
-		staged, err := diffNames(dir, "--cached")
-		if err != nil {
-			return nil, err
-		}
-		unstaged, err := diffNames(dir)
-		if err != nil {
-			return nil, err
-		}
-		return &ChangeSet{Files: staged, PartiallyStaged: intersect(staged, unstaged)}, nil
+		return stagedChanges(dir)
 
 	case ModeSince:
 		base, err := resolveCommit(dir, spec)
@@ -115,6 +107,15 @@ func ChangedFiles(dir string, spec Spec) (*ChangeSet, error) {
 	}
 }
 
+func stagedChanges(dir string) (*ChangeSet, error) {
+	staged, err := diffNames(dir, "--cached")
+	if err != nil {
+		return nil, err
+	}
+	unstaged, err := listFiles(dir, "diff", "--name-only", "--relative", "-z", "--diff-filter=a", "--no-ext-diff")
+	return &ChangeSet{Files: staged, Unstaged: unstaged}, err
+}
+
 // resolveCommit resolves spec.Ref to a full commit SHA.
 func resolveCommit(dir string, spec Spec) (string, error) {
 	out, err := runGit(dir, "rev-parse", "--verify", "--quiet", spec.Ref+"^{commit}")
@@ -125,11 +126,16 @@ func resolveCommit(dir string, spec Spec) (string, error) {
 }
 
 // diffNames runs `git diff --name-only` with the standard diff-mode flags plus
-// args, and returns the NUL-separated paths in OS form, sorted.
+// args.
 func diffNames(dir string, args ...string) ([]string, error) {
 	full := append([]string{"diff", "--name-only", "--relative", "-z", "--diff-filter=ACMR", "--no-color", "--no-ext-diff"}, args...)
-	full = append(full, "--")
-	out, err := runGit(dir, full...)
+	return listFiles(dir, append(full, "--")...)
+}
+
+// listFiles runs git and returns the NUL-separated paths it prints in OS form,
+// sorted.
+func listFiles(dir string, args ...string) ([]string, error) {
+	out, err := runGit(dir, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -141,21 +147,6 @@ func diffNames(dir string, args ...string) ([]string, error) {
 	}
 	sort.Strings(files)
 	return files, nil
-}
-
-// intersect returns the elements of a that are also in b (a's order).
-func intersect(a, b []string) []string {
-	in := make(map[string]bool, len(b))
-	for _, x := range b {
-		in[x] = true
-	}
-	var out []string
-	for _, x := range a {
-		if in[x] {
-			out = append(out, x)
-		}
-	}
-	return out
 }
 
 // gitEnv returns env for git subprocesses. Git runs hooks with GIT_DIR set

@@ -3,12 +3,12 @@ package javascript
 
 import (
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/dependencies"
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
+	"github.com/daniel-munoz/code-review-assistant/internal/source"
 )
 
 // DependencyAnalyzer analyzes JavaScript/TypeScript package dependencies.
@@ -182,7 +182,7 @@ func isNodeBuiltin(importPath string) bool {
 func getProjectName(projectPath string) (string, error) {
 	pkgPath := filepath.Join(projectPath, "package.json")
 
-	data, err := os.ReadFile(pkgPath)
+	data, err := source.ReadFile(pkgPath)
 	if err != nil {
 		return "", err
 	}
@@ -257,7 +257,7 @@ func (a *DependencyAnalyzer) resolveImport(fromDir, importPath string) string {
 
 	for _, ext := range extensions {
 		candidate := resolved + ext
-		if _, err := os.Stat(candidate); err == nil {
+		if source.Exists(candidate) {
 			return candidate
 		}
 	}

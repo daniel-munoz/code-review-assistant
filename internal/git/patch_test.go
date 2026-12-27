@@ -145,16 +145,14 @@ func TestAddChangedLines_Since(t *testing.T) {
 	assert.Equal(t, map[string]FileLines{"n.go": {Ranges: []LineRange{{7, 7}}}}, sub.Lines, "paths are relative to dir")
 }
 
-func TestAddChangedLines_StagedUsesWorkingTreeLinesWhenPartiallyStaged(t *testing.T) {
-	dir := newRepo(t, map[string]string{"a.go": numbered(20, nil), "b.go": numbered(20, nil)})
+func TestAddChangedLines_StagedIgnoresUnstagedEdits(t *testing.T) {
+	dir := newRepo(t, map[string]string{"a.go": numbered(20, nil)})
 	writeFile(t, dir, "a.go", numbered(20, map[int]string{15: "staged"}))
-	writeFile(t, dir, "b.go", numbered(20, map[int]string{5: "staged"}))
 	gitT(t, dir, "add", "-A")
 	writeFile(t, dir, "a.go", "top\n"+numbered(20, map[int]string{15: "staged"}))
 
 	cs := changedLines(t, dir, Spec{Mode: ModeStaged})
-	assert.Equal(t, []LineRange{{1, 1}, {16, 16}}, cs.Lines["a.go"].Ranges)
-	assert.Equal(t, []LineRange{{5, 5}}, cs.Lines["b.go"].Ranges)
+	assert.Equal(t, []LineRange{{15, 15}}, cs.Lines["a.go"].Ranges)
 }
 
 func TestAddChangedLines_StagedBeforeFirstCommit(t *testing.T) {
@@ -165,7 +163,7 @@ func TestAddChangedLines_StagedBeforeFirstCommit(t *testing.T) {
 	writeFile(t, dir, "a.go", "a\nb\n")
 
 	cs := changedLines(t, dir, Spec{Mode: ModeStaged})
-	assert.True(t, cs.Lines["a.go"].All, "without a HEAD every line is new")
+	assert.Equal(t, []LineRange{{1, 1}}, cs.Lines["a.go"].Ranges)
 }
 
 func TestAddChangedLines_FileMarkedBinaryCountsAsWhollyChanged(t *testing.T) {

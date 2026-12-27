@@ -3,7 +3,6 @@ package javascript
 
 import (
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
 
@@ -13,6 +12,7 @@ import (
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer/detectors"
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
+	"github.com/daniel-munoz/code-review-assistant/internal/source"
 )
 
 // JavaScriptDetectorRunner implements language.DetectorRunner for JavaScript/TypeScript source code.
@@ -33,7 +33,7 @@ func NewDetectorRunner(cfg *config.AnalysisConfig) *JavaScriptDetectorRunner {
 
 // RunDetectors parses a JavaScript/TypeScript file and runs all enabled detectors.
 func (r *JavaScriptDetectorRunner) RunDetectors(cfg *config.AnalysisConfig, file *parser.FileMetrics) []*detectors.Issue {
-	content, err := os.ReadFile(file.FilePath)
+	content, err := source.ReadFile(file.FilePath)
 	if err != nil {
 		return nil
 	}

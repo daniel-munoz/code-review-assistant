@@ -1,0 +1,27 @@
+# Hooks for the pre-commit framework (https://pre-commit.com). It builds CRA
+# from source, which needs a C compiler. See "Git Hooks" in README.md.
+- id: cra
+  name: Code Review Assistant (staged files)
+  description: Checks the staged files and circular dependencies.
+  entry: code-review-assistant analyze --staged --with-deps --quiet
+  args: [--fail-on=error]
+  language: golang
+  pass_filenames: false
+  types_or: [go, python, javascript, jsx, ts, tsx, kotlin]
+  stages: [pre-commit]
+  minimum_pre_commit_version: 3.2.0
+
+- id: cra-pre-push
+  name: Code Review Assistant (pushed changes)
+  description: Checks the files changed since the remote's version of the branch, and circular dependencies.
+  # Without PRE_COMMIT_FROM_REF there is nothing to compare with, and the whole project is checked.
+  entry: >-
+    bash -c 'exec code-review-assistant analyze
+    ${PRE_COMMIT_FROM_REF:+"--branch=$PRE_COMMIT_FROM_REF"}
+    --with-deps --enable-coverage=false --quiet "$@"' --
+  args: [--fail-on=error]
+  language: golang
+  pass_filenames: false
+  types_or: [go, python, javascript, jsx, ts, tsx, kotlin]
+  stages: [pre-push]
+  minimum_pre_commit_version: 3.2.0

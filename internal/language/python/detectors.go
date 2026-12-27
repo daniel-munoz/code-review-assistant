@@ -3,7 +3,6 @@ package python
 
 import (
 	"fmt"
-	"os"
 	"regexp"
 
 	sitter "github.com/tree-sitter/go-tree-sitter"
@@ -12,6 +11,7 @@ import (
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer/detectors"
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
+	"github.com/daniel-munoz/code-review-assistant/internal/source"
 )
 
 // PythonDetectorRunner implements language.DetectorRunner for Python source code.
@@ -33,7 +33,7 @@ func NewDetectorRunner(cfg *config.AnalysisConfig) *PythonDetectorRunner {
 
 // RunDetectors parses a Python file and runs all enabled detectors.
 func (r *PythonDetectorRunner) RunDetectors(cfg *config.AnalysisConfig, file *parser.FileMetrics) []*detectors.Issue {
-	content, err := os.ReadFile(file.FilePath)
+	content, err := source.ReadFile(file.FilePath)
 	if err != nil {
 		return nil
 	}

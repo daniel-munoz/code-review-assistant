@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/parallel"
+	"github.com/daniel-munoz/code-review-assistant/internal/source"
 	"github.com/daniel-munoz/code-review-assistant/internal/status"
 )
 
@@ -77,7 +78,7 @@ func (p *ASTParser) ParseFile(path string) (*FileMetrics, error) {
 		return nil, fmt.Errorf("not a Go file: %s", path)
 	}
 
-	if _, err := os.Stat(path); os.IsNotExist(err) {
+	if !source.Exists(path) {
 		return nil, fmt.Errorf("file does not exist: %s", path)
 	}
 

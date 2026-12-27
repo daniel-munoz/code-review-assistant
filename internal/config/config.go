@@ -65,6 +65,9 @@ type AnalysisConfig struct {
 	// Parallel processing
 	Workers int `mapstructure:"workers"` // 0=auto (runtime.NumCPU), 1=sequential, N=parallel
 
+	// Quick skips coverage and dependency analysis (CLI-only: --quick)
+	Quick bool `mapstructure:"-"`
+
 	// Diff-based analysis (CLI-only; never read from config files)
 	Diff DiffConfig `mapstructure:"-"`
 }
@@ -357,6 +360,7 @@ func (c *Config) mergeWorkerSettings(overrides map[string]interface{}) {
 
 // mergeDiffSettings merges diff-based analysis settings (CLI-only)
 func (c *Config) mergeDiffSettings(overrides map[string]interface{}) {
+	mergeBool(&c.Analysis.Quick, overrides, "quick")
 	mergeStringIfNonEmpty(&c.Analysis.Diff.Mode, overrides, "diff_mode")
 	mergeStringIfNonEmpty(&c.Analysis.Diff.Ref, overrides, "diff_ref")
 	mergeBool(&c.Analysis.Diff.ChangedLines, overrides, "diff_changed_lines")

@@ -68,20 +68,41 @@ func TestChangedFiles_Staged(t *testing.T) {
 	cs, err := ChangedFiles(dir, Spec{Mode: ModeStaged})
 	require.NoError(t, err)
 	assert.Equal(t, paths("a.go", "c.go"), cs.Files)
-	assert.Empty(t, cs.PartiallyStaged)
+	assert.Equal(t, paths("b.go"), cs.Unstaged)
 	assert.Empty(t, cs.Base)
 }
 
-func TestChangedFiles_PartiallyStaged(t *testing.T) {
-	dir := newRepo(t, map[string]string{"a.go": "a"})
-	writeFile(t, dir, "a.go", "a2")
-	gitT(t, dir, "add", "a.go")
-	writeFile(t, dir, "a.go", "a3")
+func TestIndex_IsReadInsteadOfTheWorkingTree(t *testing.T) {
+	dir := newRepo(t, map[string]string{
+		"same.go": "same", "sub/edited.go": "old", "sub/gone file.go": "gone", ".gitattributes": "crlf.go text eol=crlf\n",
+	})
+	writeFile(t, dir, "sub/edited.go", "staged\n")
+	writeFile(t, dir, "sub/crlf.go", "a\r\nb\r\n")
+	gitT(t, dir, "add", "-A")
+	writeFile(t, dir, "sub/edited.go", "on disk\n")
+	writeFile(t, dir, "sub/crlf.go", "a\r\n")
+	require.NoError(t, os.Remove(filepath.Join(dir, "sub", "gone file.go")))
+	writeFile(t, dir, "sub/untracked.go", "u")
+	writeFile(t, dir, "sub/later.go", "l")
+	gitT(t, dir, "add", "-N", "sub/later.go")
 
-	cs, err := ChangedFiles(dir, Spec{Mode: ModeStaged})
+	sub := filepath.Join(dir, "sub")
+	cs, err := ChangedFiles(sub, Spec{Mode: ModeStaged})
 	require.NoError(t, err)
-	assert.Equal(t, paths("a.go"), cs.Files)
-	assert.Equal(t, paths("a.go"), cs.PartiallyStaged)
+	assert.Equal(t, paths("crlf.go", "edited.go"), cs.Files)
+	assert.Equal(t, paths("crlf.go", "edited.go", "gone file.go"), cs.Unstaged)
+
+	files, err := IndexFiles(sub)
+	require.NoError(t, err)
+	assert.Equal(t, paths("crlf.go", "edited.go", "gone file.go"), files, "no untracked or intent-to-add files")
+
+	for path, want := range map[string]string{"edited.go": "staged\n", "gone file.go": "gone", "crlf.go": "a\r\nb\r\n"} {
+		got, err := IndexContent(sub, path)
+		require.NoError(t, err)
+		assert.Equal(t, want, string(got), path)
+	}
+	_, err = IndexContent(sub, "untracked.go")
+	assert.Error(t, err)
 }
 
 func TestChangedFiles_StagedDeleteIgnoredRenameUsesNewPath(t *testing.T) {

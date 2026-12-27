@@ -2,7 +2,6 @@ package orchestrator
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"sort"
 
@@ -12,6 +11,7 @@ import (
 	"github.com/daniel-munoz/code-review-assistant/internal/git"
 	"github.com/daniel-munoz/code-review-assistant/internal/language"
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
+	"github.com/daniel-munoz/code-review-assistant/internal/source"
 )
 
 // runDiff analyzes only the files changed according to the configured diff
@@ -21,10 +21,8 @@ func (o *Orchestrator) runDiff(targetPath string) error {
 	if err != nil {
 		return err
 	}
-	o.warnPartiallyStaged(changes.PartiallyStaged)
-	if o.config.Storage.Enabled || o.config.Comparison.Enabled {
-		fmt.Fprintln(o.errOut(), "Note: diff runs are not saved or compared (storage/comparison skipped)")
-	}
+	defer source.Overlay(stagedContent(targetPath, changes.Unstaged))()
+	o.noteHistorySkipped()
 
 	o.status.Start()
 	defer o.status.Stop()
@@ -37,6 +35,15 @@ func (o *Orchestrator) runDiff(targetPath string) error {
 		err = fmt.Errorf("failed to generate report: %w", err)
 	}
 	return err
+}
+
+// noteHistorySkipped tells users whose config enables history that this kind of
+// run has none.
+func (o *Orchestrator) noteHistorySkipped() {
+	kind := partialRun(o.config)
+	if kind != "" && (o.config.Storage.Enabled || o.config.Comparison.Enabled) {
+		fmt.Fprintf(o.errOut(), "Note: %s runs are not saved or compared (storage/comparison skipped)\n", kind)
+	}
 }
 
 // analyzeChanges parses and analyzes the changed files this language covers.
@@ -103,7 +110,7 @@ func (o *Orchestrator) report(result *analyzer.AnalysisResult) error {
 
 // filterChanged joins git's target-relative paths onto targetPath (the same
 // form a directory walk produces) and keeps the files this language analyzes:
-// matching extension, not excluded, and still present on disk.
+// matching extension, not excluded, and a file.
 func (o *Orchestrator) filterChanged(targetPath string, rel []string) []string {
 	exts := o.lang.Extensions()
 	out := make([]string, 0, len(rel))
@@ -112,8 +119,8 @@ func (o *Orchestrator) filterChanged(targetPath string, rel []string) []string {
 		if !parser.HasMatchingExtension(p, exts) || parser.ShouldExclude(p, targetPath, o.config.Analysis.ExcludePatterns) {
 			continue
 		}
-		if info, err := os.Stat(p); err != nil || info.IsDir() {
-			continue // e.g. staged edit, then deleted from the working tree
+		if !source.IsFile(p) {
+			continue // e.g. a submodule
 		}
 		out = append(out, p)
 	}
@@ -128,7 +135,7 @@ func (o *Orchestrator) parseChanged(targetPath string, candidates []string) ([]*
 		return parser.ParseFiles(o.parser, candidates, o.config.Analysis.Workers, o.status)
 	}
 
-	all, errs := o.parseAndValidate(targetPath)
+	all, errs := o.parseProject(targetPath)
 	o.fullMetrics = all
 
 	want := make(map[string]bool, len(candidates))
@@ -144,15 +151,27 @@ func (o *Orchestrator) parseChanged(targetPath string, candidates []string) ([]*
 	return changed, errs
 }
 
-// warnPartiallyStaged tells the user that --staged reads the working tree.
-func (o *Orchestrator) warnPartiallyStaged(files []string) {
-	if len(files) == 0 {
-		return
+// parseProject parses every file of the project: the ones in the index for
+// --staged, and the ones on disk otherwise.
+func (o *Orchestrator) parseProject(targetPath string) ([]*parser.FileMetrics, []error) {
+	if git.Mode(o.config.Analysis.Diff.Mode) != git.ModeStaged {
+		return o.parseAndValidate(targetPath)
 	}
-	fmt.Fprintf(o.errOut(), "Warning: %d staged file(s) also have unstaged changes; results reflect the working tree:\n", len(files))
-	for _, f := range files {
-		fmt.Fprintf(o.errOut(), "  - %s\n", f)
+	files, err := git.IndexFiles(targetPath)
+	if err != nil {
+		return nil, []error{err}
 	}
+	return parser.ParseFiles(o.parser, o.filterChanged(targetPath, files), o.config.Analysis.Workers, o.status)
+}
+
+// stagedContent returns loaders for the files whose content on disk is not
+// what is staged, so that --staged analyzes what will be committed.
+func stagedContent(targetPath string, unstaged []string) map[string]source.Loader {
+	loaders := make(map[string]source.Loader, len(unstaged))
+	for _, rel := range unstaged {
+		loaders[filepath.Join(targetPath, rel)] = func() ([]byte, error) { return git.IndexContent(targetPath, rel) }
+	}
+	return loaders
 }
 
 // emptyResult is the report for a diff run with nothing to analyze.
@@ -171,10 +190,10 @@ func (o *Orchestrator) emptyResult(targetPath string, scope *analyzer.Scope) *an
 }
 
 // depFactory returns the dependency-analyzer factory for this run, or nil
-// when dependency analysis is skipped (diff mode without --with-deps).
+// when dependency analysis is skipped (--quick, or diff mode without --with-deps).
 func (o *Orchestrator) depFactory() analyzer.DependencyAnalyzerFactory {
 	diff := o.config.Analysis.Diff
-	if diff.Enabled() && !diff.WithDeps {
+	if o.config.Analysis.Quick || (diff.Enabled() && !diff.WithDeps) {
 		return nil
 	}
 	return func(projectPath string) (analyzer.DependencyAnalyzer, error) {

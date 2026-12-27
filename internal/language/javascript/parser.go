@@ -14,6 +14,7 @@ import (
 
 	"github.com/daniel-munoz/code-review-assistant/internal/parallel"
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
+	"github.com/daniel-munoz/code-review-assistant/internal/source"
 	"github.com/daniel-munoz/code-review-assistant/internal/status"
 )
 
@@ -62,7 +63,7 @@ func (p *JavaScriptParser) ParseFile(path string) (*parser.FileMetrics, error) {
 		return nil, fmt.Errorf("not a JavaScript/TypeScript file: %s", path)
 	}
 
-	content, err := os.ReadFile(path)
+	content, err := source.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read file: %w", err)
 	}

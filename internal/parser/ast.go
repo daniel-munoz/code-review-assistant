@@ -6,8 +6,9 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"os"
 	"strings"
+
+	"github.com/daniel-munoz/code-review-assistant/internal/source"
 )
 
 // parseGoFile parses a Go source file and extracts metrics using AST
@@ -16,7 +17,11 @@ func parseGoFile(path string) (*FileMetrics, error) {
 	fset := token.NewFileSet()
 
 	// Parse the file with comments
-	node, err := parser.ParseFile(fset, path, nil, parser.ParseComments)
+	src, err := source.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read file: %w", err)
+	}
+	node, err := parser.ParseFile(fset, path, src, parser.ParseComments)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse file: %w", err)
 	}
@@ -46,10 +51,7 @@ func parseGoFile(path string) (*FileMetrics, error) {
 	ast.Walk(visitor, node)
 
 	// Count lines (total, code, comment, blank)
-	totalLines, codeLines, commentLines, blankLines, err := countLinesInFile(path, node, fset)
-	if err != nil {
-		return nil, fmt.Errorf("failed to count lines: %w", err)
-	}
+	totalLines, codeLines, commentLines, blankLines := countLines(src, node, fset)
 
 	metrics.TotalLines = totalLines
 	metrics.CodeLines = codeLines
@@ -216,14 +218,8 @@ func getBinaryExprComplexity(node *ast.BinaryExpr) int {
 	return 0
 }
 
-// countLinesInFile counts different types of lines in a file
-func countLinesInFile(path string, node *ast.File, fset *token.FileSet) (total, code, comment, blank int, err error) {
-	// Read file content
-	content, err := os.ReadFile(path)
-	if err != nil {
-		return 0, 0, 0, 0, fmt.Errorf("failed to read file: %w", err)
-	}
-
+// countLines counts different types of lines in a file
+func countLines(content []byte, node *ast.File, fset *token.FileSet) (total, code, comment, blank int) {
 	lines := bytes.Split(content, []byte("\n"))
 	total = len(lines)
 
@@ -253,5 +249,5 @@ func countLinesInFile(path string, node *ast.File, fset *token.FileSet) (total, 
 		}
 	}
 
-	return total, code, comment, blank, nil
+	return total, code, comment, blank
 }

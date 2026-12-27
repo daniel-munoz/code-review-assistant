@@ -52,6 +52,7 @@ var (
 	diffContext  int
 	withCoverage bool
 	withDeps     bool
+	quickMode    bool
 
 	// Exit status
 	failOn string
@@ -77,6 +78,7 @@ Example usage:
   code-review-assistant analyze . --language kotlin
   code-review-assistant analyze . --large-file-threshold 1000
   code-review-assistant analyze . --exclude "generated/**" --verbose
+  code-review-assistant analyze . --quick
   code-review-assistant analyze . --staged
   code-review-assistant analyze . --branch=main --format json
   code-review-assistant analyze . --branch=origin/main --fail-on=error
@@ -128,6 +130,10 @@ func init() {
 
 	addDiffFlags(analyzeCmd)
 
+	analyzeCmd.Flags().BoolVar(&quickMode, "quick", false, "per-file checks only: skip coverage and dependency analysis")
+	analyzeCmd.MarkFlagsMutuallyExclusive("quick", "with-coverage")
+	analyzeCmd.MarkFlagsMutuallyExclusive("quick", "with-deps")
+
 	// Exit status
 	analyzeCmd.Flags().StringVar(&failOn, "fail-on", "none", "exit non-zero when issues at or above this severity are found: none, warning, error")
 }
@@ -158,20 +164,16 @@ func runAnalyze(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
+	// The flags are valid, so a usage dump would only bury the reason of a failure.
+	cmd.SilenceUsage = true
+
 	// Load and configure
 	cfg, err := loadAndMergeConfig(cmd)
 	if err != nil {
 		return err
 	}
 
-	// Execute analysis
-	err = executeAnalysis(cfg, targetPath)
-	var exitErr *ExitError
-	if errors.As(err, &exitErr) {
-		// The report is out; a usage dump would only bury the reason.
-		cmd.SilenceUsage = true
-	}
-	return err
+	return executeAnalysis(cfg, targetPath)
 }
 
 // getTargetPath determines the target path from command arguments
@@ -215,6 +217,9 @@ func buildOverridesMap(cmd *cobra.Command) map[string]interface{} {
 	addOutputOverrides(overrides)
 	addStorageOverrides(overrides, cmd)
 	addDiffOverrides(overrides)
+	if quickMode {
+		overrides["quick"] = true
+	}
 
 	return overrides
 }
@@ -347,6 +352,9 @@ func validateDiffFlags(cmd *cobra.Command) error {
 	if err := validateLineFlags(cmd, mode); err != nil {
 		return err
 	}
+	if mode == "" && quickMode {
+		mode = "quick"
+	}
 	return validateHistoryFlags(mode)
 }
 
@@ -364,7 +372,8 @@ func validateLineFlags(cmd *cobra.Command, mode string) error {
 	return err
 }
 
-// validateHistoryFlags rejects --save-report and --compare in diff mode.
+// validateHistoryFlags rejects --save-report and --compare in diff mode
+// and with --quick, whose reports lack what a full run has.
 func validateHistoryFlags(mode string) error {
 	flag := ""
 	switch {
@@ -376,7 +385,7 @@ func validateHistoryFlags(mode string) error {
 	if mode == "" || flag == "" {
 		return nil
 	}
-	return fmt.Errorf("--%s cannot be combined with --%s: diff runs are kept out of history", flag, mode)
+	return fmt.Errorf("--%s cannot be combined with --%s: partial runs are kept out of history", flag, mode)
 }
 
 // addDiffOverrides adds diff-based analysis overrides

@@ -155,16 +155,16 @@ func TestRunDiff_ExcludedChangedFileIsSkipped(t *testing.T) {
 	assert.Empty(t, run.result.Scope.Files)
 }
 
-func TestRunDiff_SkipsFilesMissingOnDisk(t *testing.T) {
+func TestRunDiff_StagedFileDeletedOnDiskIsAnalyzed(t *testing.T) {
 	dir := newGoRepo(t)
-	touch(t, dir, "a/a.go")
 	touch(t, dir, "b/b.go")
 	gitT(t, dir, "add", "-A")
 	require.NoError(t, os.Remove(filepath.Join(dir, "b", "b.go"))) // staged edit, then deleted
 
 	run := runDiffJSON(t, dir, config.DiffConfig{Mode: "staged"}, nil)
-	assert.Equal(t, []string{filepath.Join(dir, "a", "a.go")}, run.result.Scope.Files)
-	assert.NotContains(t, run.stderr, "failed to parse")
+	assert.Equal(t, []string{filepath.Join(dir, "b", "b.go")}, run.result.Scope.Files, "the commit would still contain it")
+	assert.NotEmpty(t, issueFiles(run.result))
+	assert.Empty(t, run.stderr)
 }
 
 func TestRunDiff_SubdirectoryTarget(t *testing.T) {
@@ -178,15 +178,63 @@ func TestRunDiff_SubdirectoryTarget(t *testing.T) {
 	assert.Equal(t, []string{filepath.Join(target, "b.go")}, run.result.Scope.Files)
 }
 
-func TestRunDiff_PartiallyStagedWarnsOnStderr(t *testing.T) {
-	dir := newGoRepo(t)
-	touch(t, dir, "a/a.go")
-	gitT(t, dir, "add", "a/a.go")
-	touch(t, dir, "a/a.go") // unstaged on top
+func TestRunDiff_StagedReadsTheIndexNotTheDisk(t *testing.T) {
+	clean := "package a\n\nfunc F() {}\n"
+	tests := []struct {
+		name           string
+		staged, onDisk string
+		wantIssue      bool
+	}{
+		{"fixed on disk but not staged", strings.ReplaceAll(sevenParams, "%s", "a") + "// staged\n", clean, true},
+		{"broken on disk after staging", clean, strings.ReplaceAll(sevenParams, "%s", "a"), false},
+		{"syntax error on disk only", clean, "package a\n\nfunc {\n", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := newGoRepo(t)
+			path := filepath.Join(dir, "a", "a.go")
+			require.NoError(t, os.WriteFile(path, []byte(tt.staged), 0o644))
+			gitT(t, dir, "add", "-A")
+			require.NoError(t, os.WriteFile(path, []byte(tt.onDisk), 0o644))
 
-	run := runDiffJSON(t, dir, config.DiffConfig{Mode: "staged"}, nil)
-	assert.Contains(t, run.stderr, "Warning: 1 staged file(s) also have unstaged changes; results reflect the working tree:")
-	assert.Contains(t, run.stderr, filepath.Join("a", "a.go"))
+			run := runDiffJSON(t, dir, config.DiffConfig{Mode: "staged"}, nil)
+			assert.Equal(t, []string{path}, run.result.Scope.Files)
+			assert.Equal(t, tt.wantIssue, len(issueFiles(run.result)) > 0)
+			assert.Equal(t, strings.Count(tt.staged, "\n")+1, run.result.TotalLines)
+			assert.Empty(t, run.stderr)
+
+			onDisk, err := os.ReadFile(path)
+			require.NoError(t, err)
+			assert.Equal(t, tt.onDisk, string(onDisk), "the working tree must not be touched")
+		})
+	}
+}
+
+// The import graph must be the one the commit would have.
+func TestRunDiff_StagedWithDepsUsesTheIndex(t *testing.T) {
+	dir := newGoRepo(t)
+	importing := func(pkg, other string) string {
+		return "package " + pkg + "\n\nimport _ \"example.com/m/" + other + "\"\n"
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "a", "a.go"), []byte(importing("a", "b")), 0o644))
+	gitT(t, dir, "add", "-A")
+	// None of these is staged: together they would close the cycle a -> b -> a.
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "b", "b.go"), []byte(importing("b", "a")), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "b", "new.go"), []byte(importing("b", "a")), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "b", "later.go"), []byte(importing("b", "a")), 0o644))
+	gitT(t, dir, "add", "-N", "b/later.go")
+
+	diff := config.DiffConfig{Mode: "staged", WithDeps: true}
+	run := runDiffJSON(t, dir, diff, nil)
+	require.NotNil(t, run.result.Dependencies)
+	assert.Equal(t, 2, run.result.Dependencies.TotalPackages)
+	assert.Empty(t, run.result.Dependencies.CircularDependencies)
+	assert.Empty(t, run.stderr)
+
+	gitT(t, dir, "add", "b/b.go")
+	writeGo(t, dir, "b/b.go", "b") // fixed on disk only
+	run = runDiffJSON(t, dir, diff, nil)
+	assert.NotEmpty(t, run.result.Dependencies.CircularDependencies)
 }
 
 func TestRunDiff_WithDepsUsesFullProject(t *testing.T) {
