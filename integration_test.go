@@ -214,13 +214,17 @@ func TestIntegration_ErrorHandling(t *testing.T) {
 	t.Run("invalid output file path", func(t *testing.T) {
 		cfg := config.Default()
 		cfg.Output.Format = "markdown"
-		cfg.Output.OutputFile = "/nonexistent/directory/report.md"
+		// The parent of the output path is a regular file, so creating it fails
+		// for every user. A merely missing directory would be created by root.
+		notADir := filepath.Join(t.TempDir(), "not-a-directory")
+		require.NoError(t, os.WriteFile(notADir, nil, 0o600))
+		cfg.Output.OutputFile = filepath.Join(notADir, "report.md")
 
 		orch, err := orchestrator.New(cfg, projectPath)
 		require.NoError(t, err, "should create orchestrator")
 
 		err = orch.Run("testdata/sample")
-		assert.Error(t, err, "should return error for invalid output path")
+		assert.ErrorContains(t, err, "failed to generate report", "should return error for invalid output path")
 	})
 
 	t.Run("comparison without storage", func(t *testing.T) {
