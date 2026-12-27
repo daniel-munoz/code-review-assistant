@@ -10,7 +10,8 @@ import (
 // calculateAggregateMetrics computes aggregate metrics from file metrics
 func calculateAggregateMetrics(fileMetrics []*parser.FileMetrics, allFunctions []*parser.FunctionMetrics) *AggregateMetrics {
 	metrics := &AggregateMetrics{
-		LargestFiles: make([]*FileSize, 0, constants.TopFilesLimit),
+		LargestFiles:         make([]*FileSize, 0, constants.TopFilesLimit),
+		MostComplexFunctions: make([]*FunctionInfo, 0),
 	}
 
 	if len(fileMetrics) == 0 {
@@ -114,7 +115,7 @@ func findLargestFiles(fileMetrics []*parser.FileMetrics, limit int) []*FileSize 
 
 // findMostComplexFunctions returns the top N most complex functions
 func findMostComplexFunctions(fileMetrics []*parser.FileMetrics, limit int) []*FunctionInfo {
-	var functions []*FunctionInfo
+	functions := make([]*FunctionInfo, 0) // not nil, so JSON gets [] instead of null
 
 	for _, fm := range fileMetrics {
 		for _, fn := range fm.Functions {

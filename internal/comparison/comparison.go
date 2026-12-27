@@ -216,7 +216,7 @@ func (c *Comparator) categorizeIssues(current, previous []*analyzer.Issue) ([]*a
 	}
 
 	// Find new issues (in current but not in previous)
-	var newIssues []*analyzer.Issue
+	newIssues := make([]*analyzer.Issue, 0)
 	currMap := make(map[string]bool)
 	for _, issue := range current {
 		key := c.issueKey(issue)
@@ -227,7 +227,7 @@ func (c *Comparator) categorizeIssues(current, previous []*analyzer.Issue) ([]*a
 	}
 
 	// Find fixed issues (in previous but not in current)
-	var fixedIssues []*analyzer.Issue
+	fixedIssues := make([]*analyzer.Issue, 0)
 	for _, issue := range previous {
 		key := c.issueKey(issue)
 		if !currMap[key] {

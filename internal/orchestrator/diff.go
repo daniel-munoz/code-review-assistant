@@ -127,11 +127,14 @@ func (o *Orchestrator) warnPartiallyStaged(files []string) {
 func (o *Orchestrator) emptyResult(targetPath string, scope *analyzer.Scope) *analyzer.AnalysisResult {
 	return &analyzer.AnalysisResult{
 		ProjectPath: targetPath,
-		Metrics:     &analyzer.AggregateMetrics{LargestFiles: []*analyzer.FileSize{}},
-		Files:       []*analyzer.FileAnalysis{},
-		Issues:      []*analyzer.Issue{},
-		Scope:       scope,
-		Preset:      o.config.Preset,
+		Metrics: &analyzer.AggregateMetrics{
+			LargestFiles:         []*analyzer.FileSize{},
+			MostComplexFunctions: []*analyzer.FunctionInfo{},
+		},
+		Files:  []*analyzer.FileAnalysis{},
+		Issues: []*analyzer.Issue{},
+		Scope:  scope,
+		Preset: o.config.Preset,
 	}
 }
 

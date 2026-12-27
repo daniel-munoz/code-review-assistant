@@ -3,14 +3,18 @@ package reporter
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer"
+	"github.com/daniel-munoz/code-review-assistant/internal/comparison"
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
+	"github.com/daniel-munoz/code-review-assistant/internal/dependencies"
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
+	"github.com/daniel-munoz/code-review-assistant/internal/status"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -602,4 +606,69 @@ func TestJSONReporter_IssuesSortedBySeverity(t *testing.T) {
 	assert.Equal(t, "error", parsed.Result.Issues[0].Severity)
 	assert.Equal(t, "warning", parsed.Result.Issues[1].Severity)
 	assert.Equal(t, "info", parsed.Result.Issues[2].Severity)
+}
+
+// TestJSONReporter_EmptyListsAreNotNull runs the real analyzer and comparator,
+// because the reporter encodes their lists as they come: a nil slice in either
+// one shows up as null in the report.
+func TestJSONReporter_EmptyListsAreNotNull(t *testing.T) {
+	tests := []struct {
+		name  string
+		files []*parser.FileMetrics
+	}{
+		{name: "no files"},
+		{
+			name: "file without functions or imports",
+			files: []*parser.FileMetrics{{
+				FilePath:    "a.go",
+				PackageName: "a",
+				TotalLines:  3,
+				CodeLines:   2,
+				Functions:   []*parser.FunctionMetrics{},
+				Imports:     []string{},
+			}},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := config.Default()
+			newDeps := func(projectPath string) (analyzer.DependencyAnalyzer, error) {
+				return dependencies.NewAnalyzer(projectPath)
+			}
+			a := analyzer.NewAnalyzer(&cfg.Analysis, status.NewSilentReporter(), nil, nil, newDeps)
+			result, err := a.Analyze(t.TempDir(), tt.files)
+			require.NoError(t, err)
+
+			// Comparing a run with itself leaves no new or fixed issues.
+			comp := comparison.NewComparator(0).Compare(result, result, time.Now())
+
+			reporter := NewJSONReporter(&config.OutputConfig{Format: "json"})
+			var buf bytes.Buffer
+			reporter.output = &buf
+			require.NoError(t, reporter.Report(result, comp))
+
+			var report any
+			require.NoError(t, json.Unmarshal(buf.Bytes(), &report))
+			assert.Empty(t, nullPaths("report", report))
+		})
+	}
+}
+
+// nullPaths returns the path of every null in a decoded JSON value.
+func nullPaths(path string, value any) []string {
+	var paths []string
+	switch v := value.(type) {
+	case nil:
+		paths = append(paths, path)
+	case map[string]any:
+		for key, child := range v {
+			paths = append(paths, nullPaths(path+"."+key, child)...)
+		}
+	case []any:
+		for i, child := range v {
+			paths = append(paths, nullPaths(fmt.Sprintf("%s[%d]", path, i), child)...)
+		}
+	}
+	return paths
 }
