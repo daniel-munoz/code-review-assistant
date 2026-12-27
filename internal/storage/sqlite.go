@@ -136,10 +136,37 @@ func NewSQLiteStorage(dbPath string) (*SQLiteStorage, error) {
 // metrics for efficient querying. If a report with the same ID exists,
 // it will be replaced.
 func (ss *SQLiteStorage) Save(ctx context.Context, report *StoredReport) error {
+	values, err := rowValues(report)
+	if err != nil {
+		return err
+	}
+
+	// Insert or replace report
+	query := `
+		INSERT OR REPLACE INTO reports (
+			id, project_path, timestamp, git_commit, git_branch, result_json,
+			total_files, total_lines, total_functions, avg_complexity, avg_coverage, issue_count
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`
+	if _, err := ss.db.ExecContext(ctx, query, values...); err != nil {
+		return fmt.Errorf("failed to save report: %w", err)
+	}
+
+	return nil
+}
+
+// rowValues returns a report's column values, in the order Save inserts them.
+func rowValues(report *StoredReport) ([]interface{}, error) {
+	// GetLatest and List look reports up by absolute path
+	absPath, err := filepath.Abs(report.ProjectPath)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get absolute path: %w", err)
+	}
+
 	// Marshal result to JSON
 	resultJSON, err := json.Marshal(report.Result)
 	if err != nil {
-		return fmt.Errorf("failed to marshal result: %w", err)
+		return nil, fmt.Errorf("failed to marshal result: %w", err)
 	}
 
 	// Extract denormalized metrics
@@ -161,34 +188,10 @@ func (ss *SQLiteStorage) Save(ctx context.Context, report *StoredReport) error {
 		}
 	}
 
-	// Insert or replace report
-	query := `
-		INSERT OR REPLACE INTO reports (
-			id, project_path, timestamp, git_commit, git_branch, result_json,
-			total_files, total_lines, total_functions, avg_complexity, avg_coverage, issue_count
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`
-
-	_, err = ss.db.ExecContext(ctx, query,
-		report.ID,
-		report.ProjectPath,
-		report.Timestamp,
-		report.GitCommit,
-		report.GitBranch,
-		string(resultJSON),
-		totalFiles,
-		totalLines,
-		totalFunctions,
-		avgComplexity,
-		avgCoverage,
-		issueCount,
-	)
-
-	if err != nil {
-		return fmt.Errorf("failed to save report: %w", err)
-	}
-
-	return nil
+	return []interface{}{
+		report.ID, absPath, report.Timestamp, report.GitCommit, report.GitBranch, string(resultJSON),
+		totalFiles, totalLines, totalFunctions, avgComplexity, avgCoverage, issueCount,
+	}, nil
 }
 
 // GetLatest retrieves the most recent report for a project.

@@ -436,3 +436,27 @@ func createTestReportSQL(projectPath string, timestamp time.Time) *StoredReport 
 		},
 	}
 }
+
+func TestSQLiteStorage_RelativeProjectPath(t *testing.T) {
+	storage, err := NewSQLiteStorage(filepath.Join(t.TempDir(), "test.db"))
+	require.NoError(t, err)
+	defer storage.Close()
+
+	ctx := context.Background()
+	report := &StoredReport{
+		ID:          uuid.New().String(),
+		ProjectPath: ".",
+		Timestamp:   time.Now(),
+		Result:      &analyzer.AnalysisResult{ProjectPath: "."},
+	}
+	require.NoError(t, storage.Save(ctx, report))
+
+	latest, err := storage.GetLatest(ctx, ".")
+	require.NoError(t, err)
+	require.NotNil(t, latest, "a report saved with a relative path is found again")
+	assert.Equal(t, report.ID, latest.ID)
+
+	other, err := storage.GetLatest(ctx, t.TempDir())
+	require.NoError(t, err)
+	assert.Nil(t, other, "another project's report is not returned")
+}

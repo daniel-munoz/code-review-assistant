@@ -44,3 +44,16 @@ storage:
 		})
 	}
 }
+
+func TestStorageCLI_CompareWithSQLite(t *testing.T) {
+	dir := fixtureRepo(t)
+	args := []string{"--compare", "--storage-backend=sqlite", "--storage-path=./st", "--enable-coverage=false"}
+
+	first := runCRA(t, dir, args...)
+	require.Equal(t, 0, first.exitCode, first.stderr)
+	assert.NotContains(t, first.stdout, "COMPARISON WITH PREVIOUS REPORT")
+
+	second := runCRA(t, dir, args...)
+	require.Equal(t, 0, second.exitCode, second.stderr)
+	assert.Contains(t, second.stdout, "COMPARISON WITH PREVIOUS REPORT")
+}
