@@ -1,0 +1,68 @@
+# CLAUDE.md
+
+Code Review Assistant (CRA) is a Go CLI that analyzes a codebase and reports on size, complexity, anti-patterns, test coverage and dependencies. It supports Go, Python, JavaScript/TypeScript and Kotlin, and writes console, Markdown, JSON, HTML or SARIF reports. It can also save reports and compare runs, or analyze only the files a git diff touches. See `README.md` for flags and configuration.
+
+## Build and test
+
+CGO must be enabled and a C compiler installed (tree-sitter and SQLite need them). The Go version is in `go.mod`.
+
+```bash
+go build ./...
+go test -short ./...    # skips the slow coverage-runner tests
+go test ./...           # everything; this is what CI runs
+go test . -run TestIntegration_ErrorHandling    # one test
+
+# Run CRA on this repo, or only on what the branch changed (commit first)
+go run . analyze .
+go run . analyze . --branch=origin/main --fail-on=error
+```
+
+## Package layout
+
+A run goes `cmd` → `orchestrator` → language provider (parse) → `analyzer` → `reporter`, with optional `storage` and `comparison`.
+
+| Path | What it holds |
+|------|---------------|
+| `main.go`, `cmd/` | Entry point, Cobra commands, flags, exit codes |
+| `internal/orchestrator/` | Runs the pipeline, including diff mode |
+| `internal/language/` | `Language` interface, registry, auto-detection |
+| `internal/language/{golang,python,javascript,kotlin}/` | One provider per language |
+| `internal/parser/` | Shared file metrics and exclude patterns, plus the Go parser |
+| `internal/analyzer/` | Applies thresholds, aggregates metrics, collects issues |
+| `internal/analyzer/detectors/` | Shared `Issue` type and the Go detectors |
+| `internal/coverage/`, `internal/dependencies/` | Shared result types and the Go implementations |
+| `internal/config/` | Config loading and presets (`presets/*.yaml`) |
+| `internal/constants/` | Default thresholds |
+| `internal/reporter/` | One reporter per output format |
+| `internal/storage/`, `internal/comparison/` | Report history (file or SQLite) and run-to-run comparison |
+| `internal/git/`, `internal/parallel/`, `internal/status/` | Git diff and metadata, worker pool, live progress |
+| `testdata/` | Fixtures per language (Go is in `sample/`) |
+
+Tests sit next to the code. The CLI and end-to-end tests are the `*_test.go` files in the root.
+
+## Adding a detector
+
+Detectors are written per language because each works on its own AST.
+
+1. Write the detector.
+   - **Go:** implement `Detector` in a new file in `internal/analyzer/detectors/` and add it to `NewRegistry` in `detector.go`.
+   - **Other languages:** add a function to `internal/language/<lang>/detectors.go` and call it from that file's `RunDetectors` flow.
+2. Return `detectors.Issue` values with a snake_case `Type`. Reuse the existing type if another language already has the same check.
+3. For a new issue type, add it to `sarifRuleCatalog` in `internal/reporter/sarif.go` (rule IDs must stay stable across releases) and to the label maps in `console_formatters.go` and `html_data.go`.
+4. For a new setting, add:
+   - the default in `internal/constants/thresholds.go`
+   - the field, default and override merge in `internal/config/config.go`
+   - the field in `internal/config/presets.go` and a value in all three `internal/config/presets/*.yaml`
+   - the documented option in `config/config.yaml`, the template in `cmd/init.go`, and `README.md`
+5. Add a case to the language's `testdata/` fixture and a test that covers both a hit and a near miss.
+
+## Adding a language
+
+`internal/language/kotlin/` is the most complete tree-sitter example to copy.
+
+1. Create `internal/language/<lang>/` and implement `language.Language` from `internal/language/language.go`. `CoverageRunner` and `DependencyAnalyzer` may return nil if unsupported.
+2. Call `language.Register` in the package's `init()`.
+3. Add a blank import in `internal/orchestrator/orchestrator.go`. Without it the language is never registered.
+4. Add its manifest files to `DetectLanguage` in `internal/language/registry.go`. Order is priority: the first match wins.
+5. Add the name to the lists in `cmd/analyze.go`, `cmd/init.go`, `config/config.yaml`, `action.yml` and `README.md`.
+6. Add fixtures under `testdata/<lang>/` and tests for the parser, detectors and detection.
