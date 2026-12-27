@@ -21,6 +21,8 @@ const (
 	ModeSince Mode = "since"
 	// ModeBranch compares merge-base(ref, HEAD) with the working tree (PR / CI).
 	ModeBranch Mode = "branch"
+	// ModePatch reads the change set from a patch file; see PatchChanges.
+	ModePatch Mode = "diff-file"
 )
 
 // Spec describes the requested change set.
@@ -43,6 +45,9 @@ type ChangeSet struct {
 	// PartiallyStaged lists staged files that also have unstaged changes
 	// (ModeStaged only).
 	PartiallyStaged []string
+	// Lines has the changed lines of each file, by the paths used in Files.
+	// Set by AddChangedLines and PatchChanges; nil otherwise.
+	Lines map[string]FileLines
 }
 
 // Sentinel errors for diff-mode failures; match with errors.Is.

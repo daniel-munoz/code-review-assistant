@@ -70,10 +70,13 @@ type AnalysisConfig struct {
 }
 
 // DiffConfig holds diff-based analysis settings. They come only from CLI
-// flags (--staged, --since, --branch, --with-coverage, --with-deps).
+// flags (--staged, --since, --branch, --diff-file, --changed-lines,
+// --diff-context, --with-coverage, --with-deps).
 type DiffConfig struct {
-	Mode         string // "", "staged", "since" or "branch"
-	Ref          string // Ref for "since" / "branch"
+	Mode         string // "", "staged", "since", "branch" or "diff-file"
+	Ref          string // Ref for "since" / "branch", patch path for "diff-file"
+	ChangedLines bool   // Report only issues on changed lines
+	Context      int    // With ChangedLines: lines around a change that count as changed
 	WithCoverage bool   // Run coverage in diff mode
 	WithDeps     bool   // Run dependency analysis (over the full project) in diff mode
 }
@@ -356,6 +359,10 @@ func (c *Config) mergeWorkerSettings(overrides map[string]interface{}) {
 func (c *Config) mergeDiffSettings(overrides map[string]interface{}) {
 	mergeStringIfNonEmpty(&c.Analysis.Diff.Mode, overrides, "diff_mode")
 	mergeStringIfNonEmpty(&c.Analysis.Diff.Ref, overrides, "diff_ref")
+	mergeBool(&c.Analysis.Diff.ChangedLines, overrides, "diff_changed_lines")
+	if val, ok := overrides["diff_context"].(int); ok && val >= 0 {
+		c.Analysis.Diff.Context = val
+	}
 	mergeBool(&c.Analysis.Diff.WithCoverage, overrides, "diff_with_coverage")
 	mergeBool(&c.Analysis.Diff.WithDeps, overrides, "diff_with_deps")
 }

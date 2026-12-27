@@ -42,6 +42,7 @@ func (d *DuplicateErrorDetector) Detect(cfg *config.AnalysisConfig, file *parser
 				Type:      "duplicate_error_handling",
 				File:      file.FilePath,
 				Line:      fn.StartLine,
+				EndLine:   fn.EndLine,
 				Function:  fn.FullName(),
 				Message:   "Function has repetitive error handling patterns - consider refactoring",
 				Value:     errorCheckCount,

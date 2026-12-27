@@ -189,14 +189,37 @@ code-review-assistant analyze . --since=HEAD~1
 
 # Files changed on this branch since it diverged from main (PRs / CI)
 code-review-assistant analyze . --branch=main --format json
+
+# Files changed by a patch file that is already applied
+code-review-assistant analyze . --diff-file=patch.diff
+
+# Only issues in the changed code, not in the rest of the changed files
+code-review-assistant analyze . --branch=main --changed-lines
 ```
 
 - Only changed files that the language analyzes (matching extension, not excluded) are parsed, and only their issues are reported. JSON output includes a `scope` object (`mode`, `ref`, `base`, `files`).
 - Coverage and dependency analysis are project-wide, so they're skipped in diff mode. Add `--with-coverage` or `--with-deps` to include them (`--with-deps` parses the whole project).
 - Diff runs are never saved or compared: `--save-report` and `--compare` can't be combined with a diff flag.
 - `--staged` analyzes the working-tree version of staged files and warns if a staged file also has unstaged changes.
+- `--diff-file` reads a unified diff (`git diff` or `diff -u`) with paths relative to the repository root or to the analyzed path. The files on disk must already have the patch applied; CRA exits with 3 if they don't match it.
 - Untracked files aren't included (git doesn't list them until they're added).
 - In CI, `--branch` needs the history back to the merge-base. With `actions/checkout`, set `fetch-depth: 0`.
+
+#### Changed Lines Only
+
+Add `--changed-lines` to any diff flag to leave out issues the change didn't touch. The report then says, for example, `2 issues in changed code (9 total in changed files)`, and `--fail-on` and every output format, SARIF included, see only the reported issues.
+
+| Issue about | Reported when |
+|-------------|---------------|
+| A line (`magic_number`, `non_null_assertion`, `run_blocking`) | A changed line is at most `--diff-context` lines away (default: 3) |
+| A function (`long_function`, `high_complexity`, `deep_nesting`, `too_many_parameters`, `too_many_returns`, `duplicate_error_handling`) | A changed line is inside the function, even if the function was already over the limit |
+| A file (`large_file`) | The file has a changed line |
+| The project (comment ratio, coverage, dependencies) | Always, but not included in the two counts |
+
+- Changed lines are the added and modified ones. Deleting lines, or only renaming a file, reports nothing.
+- If a staged file also has unstaged edits, `--staged` counts those edits as changed too.
+- A file that git treats as binary (for example `-diff` in `.gitattributes`) counts as changed throughout.
+- JSON output adds `scope.lines`: `context`, `changed` (line ranges by file), `issues` and `total_issues`. Issues about a function have an `end_line`, with or without a diff flag.
 
 ### PR Annotations with SARIF
 
@@ -617,6 +640,9 @@ code-review-assistant analyze [path] [flags]
 - `--staged` - Analyze only files staged for commit
 - `--since` - Analyze only files changed since a ref (e.g. `--since=HEAD~1`)
 - `--branch` - Analyze only files changed since the merge-base with a branch (e.g. `--branch=main`)
+- `--diff-file` - Analyze only files changed by a patch file (e.g. `--diff-file=patch.diff`)
+- `--changed-lines` - With a diff flag, report only issues in changed code. See [Changed Lines Only](#changed-lines-only)
+- `--diff-context` - With `--changed-lines`, lines around a change that count as changed (default: 3)
 - `--with-coverage` - Run coverage analysis in diff mode
 - `--with-deps` - Run dependency analysis in diff mode (parses the whole project)
 - `--fail-on` - Exit non-zero when issues at or above this severity are found: none, warning, error (default: none). See [Exit Codes](#exit-codes)

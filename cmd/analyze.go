@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
+	"github.com/daniel-munoz/code-review-assistant/internal/constants"
 	"github.com/daniel-munoz/code-review-assistant/internal/orchestrator"
 	"github.com/spf13/cobra"
 )
@@ -46,6 +47,9 @@ var (
 	stagedFlag   bool
 	sinceRef     string
 	branchRef    string
+	diffFile     string
+	changedLines bool
+	diffContext  int
 	withCoverage bool
 	withDeps     bool
 
@@ -76,6 +80,8 @@ Example usage:
   code-review-assistant analyze . --staged
   code-review-assistant analyze . --branch=main --format json
   code-review-assistant analyze . --branch=origin/main --fail-on=error
+  code-review-assistant analyze . --branch=origin/main --changed-lines
+  code-review-assistant analyze . --diff-file=patch.diff --changed-lines
 
 Exit codes: 0 no issues at or above --fail-on (always 0 without it),
 1 worst such issue is a warning, 2 at least one error, 3 CRA failed.`,
@@ -124,9 +130,12 @@ func init() {
 	analyzeCmd.Flags().BoolVar(&stagedFlag, "staged", false, "analyze only files staged for commit")
 	analyzeCmd.Flags().StringVar(&sinceRef, "since", "", "analyze only files changed since <ref> (commits and uncommitted edits)")
 	analyzeCmd.Flags().StringVar(&branchRef, "branch", "", "analyze only files changed since the merge-base with <base>")
+	analyzeCmd.Flags().StringVar(&diffFile, "diff-file", "", "analyze only files changed by a patch file (already applied to the files on disk)")
+	analyzeCmd.Flags().BoolVar(&changedLines, "changed-lines", false, "with a diff flag: report only issues in changed code, not in whole changed files")
+	analyzeCmd.Flags().IntVar(&diffContext, "diff-context", constants.DefaultDiffContext, "with --changed-lines: lines around a change that count as changed")
 	analyzeCmd.Flags().BoolVar(&withCoverage, "with-coverage", false, "run coverage analysis in diff mode (whole project)")
 	analyzeCmd.Flags().BoolVar(&withDeps, "with-deps", false, "run dependency analysis in diff mode (parses the whole project)")
-	analyzeCmd.MarkFlagsMutuallyExclusive("staged", "since", "branch")
+	analyzeCmd.MarkFlagsMutuallyExclusive("staged", "since", "branch", "diff-file")
 
 	// Exit status
 	analyzeCmd.Flags().StringVar(&failOn, "fail-on", "none", "exit non-zero when issues at or above this severity are found: none, warning, error")
@@ -311,12 +320,15 @@ func diffMode() (mode, ref string) {
 		return "since", sinceRef
 	case branchRef != "":
 		return "branch", branchRef
+	case diffFile != "":
+		return "diff-file", diffFile
 	}
 	return "", ""
 }
 
 // validateDiffFlags rejects diff-flag combinations cobra can't check itself:
-// an empty --since/--branch value, and history flags in diff mode.
+// an empty --since/--branch/--diff-file value, line options without the flag
+// they refine, and history flags in diff mode.
 func validateDiffFlags(cmd *cobra.Command) error {
 	if cmd.Flags().Changed("since") && sinceRef == "" {
 		return fmt.Errorf("--since requires a ref (e.g. --since=HEAD~1)")
@@ -324,8 +336,13 @@ func validateDiffFlags(cmd *cobra.Command) error {
 	if cmd.Flags().Changed("branch") && branchRef == "" {
 		return fmt.Errorf("--branch requires a base branch (e.g. --branch=main)")
 	}
-
+	if cmd.Flags().Changed("diff-file") && diffFile == "" {
+		return fmt.Errorf("--diff-file requires a patch file (e.g. --diff-file=patch.diff)")
+	}
 	mode, _ := diffMode()
+	if err := validateLineFlags(cmd, mode); err != nil {
+		return err
+	}
 	if mode == "" {
 		return nil
 	}
@@ -334,6 +351,20 @@ func validateDiffFlags(cmd *cobra.Command) error {
 	}
 	if compareReport {
 		return fmt.Errorf("--compare cannot be combined with --%s: diff runs are kept out of history", mode)
+	}
+	return nil
+}
+
+// validateLineFlags checks --changed-lines and --diff-context.
+func validateLineFlags(cmd *cobra.Command, mode string) error {
+	if changedLines && mode == "" {
+		return fmt.Errorf("--changed-lines needs a diff flag: --staged, --since, --branch or --diff-file")
+	}
+	if cmd.Flags().Changed("diff-context") && !changedLines {
+		return fmt.Errorf("--diff-context needs --changed-lines")
+	}
+	if diffContext < 0 {
+		return fmt.Errorf("--diff-context can't be negative")
 	}
 	return nil
 }
@@ -348,6 +379,8 @@ func addDiffOverrides(overrides map[string]interface{}) {
 	if ref != "" {
 		overrides["diff_ref"] = ref
 	}
+	overrides["diff_changed_lines"] = changedLines
+	overrides["diff_context"] = diffContext
 	overrides["diff_with_coverage"] = withCoverage
 	overrides["diff_with_deps"] = withDeps
 }

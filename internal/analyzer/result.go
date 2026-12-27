@@ -2,6 +2,7 @@ package analyzer
 
 import (
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer/detectors"
+	"github.com/daniel-munoz/code-review-assistant/internal/git"
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
 )
 
@@ -41,10 +42,21 @@ type AnalysisResult struct {
 // Scope describes the subset of the project a diff-based run analyzed.
 // It's nil for full-project runs, so the field is absent from their JSON.
 type Scope struct {
-	Mode  string   `json:"mode"`           // "staged", "since" or "branch"
-	Ref   string   `json:"ref,omitempty"`  // Ref as given on the CLI (empty for staged)
+	Mode  string   `json:"mode"`           // "staged", "since", "branch" or "diff-file"
+	Ref   string   `json:"ref,omitempty"`  // Ref or patch file as given on the CLI (empty for staged)
 	Base  string   `json:"base,omitempty"` // Resolved commit compared against (since: ref, branch: merge-base)
 	Files []string `json:"files"`          // Analyzed files, same path form as issue "file" fields; [] when none
+
+	Lines *LineScope `json:"lines,omitempty"` // Set only with --changed-lines
+}
+
+// LineScope describes how --changed-lines narrowed a diff-based run. The
+// counts leave out project-level findings, which belong to no file.
+type LineScope struct {
+	Context     int                        `json:"context"`      // Lines around a change that still count as changed
+	Changed     map[string][]git.LineRange `json:"changed"`      // Added or modified lines by file, same path form as Scope.Files
+	Issues      int                        `json:"issues"`       // Issues in changed code (the reported ones)
+	TotalIssues int                        `json:"total_issues"` // All issues in the changed files
 }
 
 // AggregateMetrics contains statistical aggregations across all analyzed files.

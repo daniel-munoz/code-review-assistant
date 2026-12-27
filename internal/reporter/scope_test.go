@@ -24,6 +24,12 @@ func TestFormatScope(t *testing.T) {
 		formatScope(&analyzer.Scope{Mode: "since", Ref: "HEAD~1", Base: sha, Files: []string{"a.go"}}))
 	assert.Equal(t, "--branch=main (merge-base a1b2c3d) · 2 files analyzed",
 		formatScope(&analyzer.Scope{Mode: "branch", Ref: "main", Base: sha, Files: []string{"a.go", "b.go"}}))
+	assert.Equal(t, "--staged · 2 files analyzed · 1 issue in changed code (1,200 total in changed files)",
+		formatScope(&analyzer.Scope{Mode: "staged", Files: []string{"a.go", "b.go"},
+			Lines: &analyzer.LineScope{Issues: 1, TotalIssues: 1200}}))
+	assert.Equal(t, "--diff-file=p.diff · 1 file analyzed · 0 issues in changed code (2 total in changed files)",
+		formatScope(&analyzer.Scope{Mode: "diff-file", Ref: "p.diff", Files: []string{"a.go"},
+			Lines: &analyzer.LineScope{TotalIssues: 2}}))
 }
 
 // emptyDiffResult mirrors Orchestrator.emptyResult: what an empty diff run reports.

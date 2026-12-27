@@ -7,6 +7,7 @@ import (
 	"sort"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer"
+	"github.com/daniel-munoz/code-review-assistant/internal/config"
 	"github.com/daniel-munoz/code-review-assistant/internal/dependencies"
 	"github.com/daniel-munoz/code-review-assistant/internal/git"
 	"github.com/daniel-munoz/code-review-assistant/internal/language"
@@ -17,7 +18,7 @@ import (
 // mode. Diff runs are never saved or compared.
 func (o *Orchestrator) runDiff(targetPath string) error {
 	diff := o.config.Analysis.Diff
-	changes, err := git.ChangedFiles(targetPath, git.Spec{Mode: git.Mode(diff.Mode), Ref: diff.Ref})
+	changes, err := loadChanges(targetPath, diff)
 	if err != nil {
 		return err
 	}
@@ -27,6 +28,9 @@ func (o *Orchestrator) runDiff(targetPath string) error {
 	}
 
 	scope := &analyzer.Scope{Mode: diff.Mode, Ref: diff.Ref, Base: changes.Base, Files: []string{}}
+	if diff.ChangedLines {
+		scope.Lines = newLineScope(diff.Context)
+	}
 	candidates := o.filterChanged(targetPath, changes.Files)
 
 	o.status.Start()
@@ -55,11 +59,28 @@ func (o *Orchestrator) runDiff(targetPath string) error {
 	}
 	result.Scope = scope
 	result.Preset = o.config.Preset
+	if diff.ChangedLines {
+		filterToChangedLines(result, targetPath, changes)
+	}
 
 	if err := o.report(result); err != nil {
 		return fmt.Errorf("failed to generate report: %w", err)
 	}
 	return nil
+}
+
+// loadChanges resolves the configured diff mode to a change set, with line
+// information when --changed-lines needs it.
+func loadChanges(targetPath string, diff config.DiffConfig) (*git.ChangeSet, error) {
+	spec := git.Spec{Mode: git.Mode(diff.Mode), Ref: diff.Ref}
+	if spec.Mode == git.ModePatch {
+		return git.PatchChanges(targetPath, diff.Ref)
+	}
+	changes, err := git.ChangedFiles(targetPath, spec)
+	if err == nil && diff.ChangedLines {
+		err = git.AddChangedLines(targetPath, spec, changes)
+	}
+	return changes, err
 }
 
 // report clears the status line, records result for Result, and writes it.

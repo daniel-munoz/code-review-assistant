@@ -32,8 +32,17 @@ func formatScope(s *analyzer.Scope) string {
 	case 0:
 		return line + " · no matching files changed"
 	case 1:
-		return line + " · 1 file analyzed"
+		line += " · 1 file analyzed"
 	default:
-		return line + fmt.Sprintf(" · %d files analyzed", n)
+		line += fmt.Sprintf(" · %d files analyzed", n)
 	}
+	if s.Lines != nil {
+		noun := "issues"
+		if s.Lines.Issues == 1 {
+			noun = "issue"
+		}
+		line += fmt.Sprintf(" · %s %s in changed code (%s total in changed files)",
+			formatNumber(s.Lines.Issues), noun, formatNumber(s.Lines.TotalIssues))
+	}
+	return line
 }
