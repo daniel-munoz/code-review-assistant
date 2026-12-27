@@ -49,6 +49,10 @@ jobs:
         diff-base: ''
         full-scan: 'false'
 
+        # 'true' reports only issues in the code the pull request changes,
+        # instead of everything in the changed files.
+        changed-lines: 'false'
+
         # Where results go: code scanning annotations and a JSON artifact
         # (for later steps, such as an AI review, to read).
         upload-sarif: 'true'
