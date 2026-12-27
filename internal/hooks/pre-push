@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Code Review Assistant pre-push hook: checks the files that changed since the
+# remote's version of the branch, or since the remote's default branch if the
+# branch is new. It reads the files on disk, so uncommitted edits count too.
+# To skip it once: git push --no-verify
+
+# Settings, filled in by "code-review-assistant install-hooks"
+# Directory to analyze, from the repository root
+target='.'
+# What blocks the push: error, warning (and errors) or none
+fail_on=error
+
+remote=$1
+cra=$(command -v code-review-assistant || command -v "$HOME/go/bin/code-review-assistant") || {
+  echo "Push blocked: code-review-assistant was not found in PATH." >&2
+  echo "Install it, or skip this check with: git push --no-verify" >&2
+  exit 1
+}
+report=$(mktemp) || exit 1
+trap 'rm -f "$report"' EXIT
+
+worst=0
+while read -r local_ref local_sha remote_ref remote_sha; do
+  if [[ $local_sha =~ ^0+$ || $remote_ref == refs/tags/* ]]; then
+    continue # deletes a branch, or pushes a tag
+  fi
+  if [ "$(git rev-parse "$local_sha^{commit}")" != "$(git rev-parse HEAD)" ]; then
+    echo "code-review-assistant: ${local_ref#refs/heads/} is not checked out, so it was not checked." >&2
+    continue
+  fi
+
+  # Without anything to compare with, check the whole project
+  scope=(--enable-coverage=false)
+  for base in "$remote_sha" "refs/remotes/$remote/HEAD" "refs/remotes/$remote/main" "refs/remotes/$remote/master"; do
+    if git merge-base "$base" HEAD >/dev/null 2>&1; then
+      scope=(--branch="$base" --with-deps)
+      break
+    fi
+  done
+
+  "$cra" analyze "${scope[@]}" --fail-on="$fail_on" --quiet \
+    --format console -- "$target" </dev/null >"$report"
+  code=$?
+  if [ "$code" -gt "$worst" ]; then worst=$code; fi
+
+  # Show the warnings and errors, not the whole report
+  awk 'BEGIN { RS = ""; ORS = "\n\n" } /\[(WARNING|ERROR)\]/' "$report" >&2
+done
+
+case $worst in
+  0) exit 0 ;;
+  1 | 2) echo "Push blocked by the issues above." >&2 ;;
+  *) echo "Push blocked: code-review-assistant could not check it." >&2 ;;
+esac
+echo "To push anyway: git push --no-verify" >&2
+exit 1

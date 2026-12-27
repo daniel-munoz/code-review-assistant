@@ -22,9 +22,7 @@ func (o *Orchestrator) runDiff(targetPath string) error {
 		return err
 	}
 	defer source.Overlay(stagedContent(targetPath, changes.Unstaged))()
-	if o.config.Storage.Enabled || o.config.Comparison.Enabled {
-		fmt.Fprintln(o.errOut(), "Note: diff runs are not saved or compared (storage/comparison skipped)")
-	}
+	o.noteHistorySkipped()
 
 	o.status.Start()
 	defer o.status.Stop()
@@ -37,6 +35,15 @@ func (o *Orchestrator) runDiff(targetPath string) error {
 		err = fmt.Errorf("failed to generate report: %w", err)
 	}
 	return err
+}
+
+// noteHistorySkipped tells users whose config enables history that this kind of
+// run has none.
+func (o *Orchestrator) noteHistorySkipped() {
+	kind := partialRun(o.config)
+	if kind != "" && (o.config.Storage.Enabled || o.config.Comparison.Enabled) {
+		fmt.Fprintf(o.errOut(), "Note: %s runs are not saved or compared (storage/comparison skipped)\n", kind)
+	}
 }
 
 // analyzeChanges parses and analyzes the changed files this language covers.
@@ -183,10 +190,10 @@ func (o *Orchestrator) emptyResult(targetPath string, scope *analyzer.Scope) *an
 }
 
 // depFactory returns the dependency-analyzer factory for this run, or nil
-// when dependency analysis is skipped (diff mode without --with-deps).
+// when dependency analysis is skipped (--quick, or diff mode without --with-deps).
 func (o *Orchestrator) depFactory() analyzer.DependencyAnalyzerFactory {
 	diff := o.config.Analysis.Diff
-	if diff.Enabled() && !diff.WithDeps {
+	if o.config.Analysis.Quick || (diff.Enabled() && !diff.WithDeps) {
 		return nil
 	}
 	return func(projectPath string) (analyzer.DependencyAnalyzer, error) {

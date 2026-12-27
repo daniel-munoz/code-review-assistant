@@ -73,15 +73,7 @@ func ChangedFiles(dir string, spec Spec) (*ChangeSet, error) {
 
 	switch spec.Mode {
 	case ModeStaged:
-		staged, err := diffNames(dir, "--cached")
-		if err != nil {
-			return nil, err
-		}
-		unstaged, err := listFiles(dir, "diff", "--name-only", "--relative", "-z", "--diff-filter=a", "--no-ext-diff")
-		if err != nil {
-			return nil, err
-		}
-		return &ChangeSet{Files: staged, Unstaged: unstaged}, nil
+		return stagedChanges(dir)
 
 	case ModeSince:
 		base, err := resolveCommit(dir, spec)
@@ -113,6 +105,15 @@ func ChangedFiles(dir string, spec Spec) (*ChangeSet, error) {
 	default:
 		return nil, fmt.Errorf("unknown diff mode %q", spec.Mode)
 	}
+}
+
+func stagedChanges(dir string) (*ChangeSet, error) {
+	staged, err := diffNames(dir, "--cached")
+	if err != nil {
+		return nil, err
+	}
+	unstaged, err := listFiles(dir, "diff", "--name-only", "--relative", "-z", "--diff-filter=a", "--no-ext-diff")
+	return &ChangeSet{Files: staged, Unstaged: unstaged}, err
 }
 
 // resolveCommit resolves spec.Ref to a full commit SHA.

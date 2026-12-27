@@ -35,6 +35,8 @@ A run goes `cmd` → `orchestrator` → language provider (parse) → `analyzer`
 | `internal/constants/` | Default thresholds |
 | `internal/reporter/` | One reporter per output format |
 | `internal/storage/`, `internal/comparison/` | Report history (file or SQLite) and run-to-run comparison |
+| `internal/source/` | Reads the files to analyze, with staged content in place of the disk for `--staged` |
+| `internal/hooks/` | Git hook scripts and their installer |
 | `internal/git/`, `internal/parallel/`, `internal/status/` | Git diff and metadata, worker pool, live progress |
 | `testdata/` | Fixtures per language (Go is in `sample/`) |
 
@@ -61,7 +63,7 @@ Detectors are written per language because each works on its own AST.
 
 `internal/language/kotlin/` is the most complete tree-sitter example to copy.
 
-1. Create `internal/language/<lang>/` and implement `language.Language` from `internal/language/language.go`. `CoverageRunner` and `DependencyAnalyzer` may return nil if unsupported.
+1. Create `internal/language/<lang>/` and implement `language.Language` from `internal/language/language.go`. `CoverageRunner` and `DependencyAnalyzer` may return nil if unsupported. Read source files with `source.ReadFile`, not `os.ReadFile`, or `--staged` will analyze the wrong content.
 2. Call `language.Register` in the package's `init()`.
 3. Add a blank import in `internal/orchestrator/orchestrator.go`. Without it the language is never registered.
 4. Add its manifest files to `DetectLanguage` in `internal/language/registry.go`. Order is priority: the first match wins.

@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Code Review Assistant pre-commit hook: checks the staged files.
+# To skip it once: git commit --no-verify
+
+# Settings, filled in by "code-review-assistant install-hooks"
+# Directory to analyze, from the repository root
+target='.'
+# What blocks the commit: error, warning (and errors) or none
+fail_on=error
+
+cra=$(command -v code-review-assistant || command -v "$HOME/go/bin/code-review-assistant") || {
+  echo "Commit blocked: code-review-assistant was not found in PATH." >&2
+  echo "Install it, or skip this check with: git commit --no-verify" >&2
+  exit 1
+}
+report=$(mktemp) || exit 1
+trap 'rm -f "$report"' EXIT
+
+"$cra" analyze --staged --with-deps --fail-on="$fail_on" --quiet \
+  --format console -- "$target" >"$report"
+code=$?
+
+# Show the warnings and errors, not the whole report
+awk 'BEGIN { RS = ""; ORS = "\n\n" } /\[(WARNING|ERROR)\]/' "$report" >&2
+
+case $code in
+  0) exit 0 ;;
+  1 | 2) echo "Commit blocked by the issues above." >&2 ;;
+  *) echo "Commit blocked: code-review-assistant could not check it." >&2 ;;
+esac
+echo "To commit anyway: git commit --no-verify" >&2
+exit 1

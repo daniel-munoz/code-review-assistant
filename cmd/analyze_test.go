@@ -332,6 +332,7 @@ func resetAnalyzeFlags() {
 	diffContext = constants.DefaultDiffContext
 	withCoverage = false
 	withDeps = false
+	quickMode = false
 	presetFlag = ""
 }
 
@@ -721,7 +722,7 @@ func TestValidateDiffFlags(t *testing.T) {
 		saveReport = true
 		err := validateDiffFlags(newDiffTestCmd())
 		require.Error(t, err)
-		assert.Equal(t, "--save-report cannot be combined with --staged: diff runs are kept out of history", err.Error())
+		assert.Equal(t, "--save-report cannot be combined with --staged: partial runs are kept out of history", err.Error())
 	})
 
 	t.Run("compare with branch is rejected", func(t *testing.T) {

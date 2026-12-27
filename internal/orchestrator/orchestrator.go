@@ -78,10 +78,10 @@ func New(cfg *config.Config, targetPath string) (*Orchestrator, error) {
 		cfg.Analysis.ExcludePatterns = mergeExcludePatterns(cfg.Analysis.ExcludePatterns, langPatterns)
 	}
 
-	diff := cfg.Analysis.Diff
-	if diff.Enabled() {
-		// Coverage is whole-project: in diff mode it runs only on request.
-		cfg.Analysis.EnableCoverage = diff.WithCoverage
+	partial := partialRun(cfg)
+	if partial != "" {
+		// Coverage is whole-project: partial runs include it only on request.
+		cfg.Analysis.EnableCoverage = cfg.Analysis.Diff.WithCoverage
 	}
 
 	o := &Orchestrator{
@@ -103,8 +103,8 @@ func New(cfg *config.Config, targetPath string) (*Orchestrator, error) {
 	}
 	o.reporter = r
 
-	// Diff runs are kept out of history: no storage, no comparison.
-	if diff.Enabled() {
+	// Partial runs are kept out of history: no storage, no comparison.
+	if partial != "" {
 		return o, nil
 	}
 
@@ -129,6 +129,19 @@ func New(cfg *config.Config, targetPath string) (*Orchestrator, error) {
 	}
 
 	return o, nil
+}
+
+// partialRun names the kind of run that covers less than a full one: "diff",
+// "quick", or "" for a full run.
+func partialRun(cfg *config.Config) string {
+	switch {
+	case cfg.Analysis.Diff.Enabled():
+		return "diff"
+	case cfg.Analysis.Quick:
+		return "quick"
+	default:
+		return ""
+	}
 }
 
 // getLanguage determines the language to use for analysis.
@@ -221,6 +234,7 @@ func (o *Orchestrator) Run(targetPath string) error {
 	if o.config.Analysis.Diff.Enabled() {
 		return o.runDiff(targetPath)
 	}
+	o.noteHistorySkipped()
 
 	ctx := context.Background()
 
