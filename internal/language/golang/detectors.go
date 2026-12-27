@@ -8,6 +8,7 @@ import (
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer/detectors"
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
+	"github.com/daniel-munoz/code-review-assistant/internal/source"
 )
 
 // GoDetectorRunner implements language.DetectorRunner for Go source code.
@@ -39,8 +40,12 @@ func NewGoDetectorRunner(cfg *config.AnalysisConfig) *GoDetectorRunner {
 // Returns nil if the file cannot be parsed (e.g., syntax errors).
 func (r *GoDetectorRunner) RunDetectors(cfg *config.AnalysisConfig, file *parser.FileMetrics) []*detectors.Issue {
 	// Re-parse file to get AST
+	src, err := source.ReadFile(file.FilePath)
+	if err != nil {
+		return nil
+	}
 	fset := token.NewFileSet()
-	node, err := goparser.ParseFile(fset, file.FilePath, nil, goparser.ParseComments)
+	node, err := goparser.ParseFile(fset, file.FilePath, src, goparser.ParseComments)
 	if err != nil {
 		// Skip detector analysis if parse fails
 		return nil

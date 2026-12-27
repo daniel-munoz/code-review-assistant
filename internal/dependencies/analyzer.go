@@ -2,11 +2,11 @@ package dependencies
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
+	"github.com/daniel-munoz/code-review-assistant/internal/source"
 )
 
 // PackageDependencies represents dependency information for a single package
@@ -133,7 +133,7 @@ func isStdlib(importPath string) bool {
 func getModuleName(projectPath string) (string, error) {
 	goModPath := filepath.Join(projectPath, "go.mod")
 
-	data, err := os.ReadFile(goModPath)
+	data, err := source.ReadFile(goModPath)
 	if err != nil {
 		// If no go.mod, return empty string (will treat all imports as external)
 		return "", nil

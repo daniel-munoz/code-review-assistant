@@ -2,7 +2,6 @@ package kotlin
 
 import (
 	"fmt"
-	"os"
 
 	kotlinlang "github.com/tree-sitter-grammars/tree-sitter-kotlin/bindings/go"
 	sitter "github.com/tree-sitter/go-tree-sitter"
@@ -10,6 +9,7 @@ import (
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer/detectors"
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
+	"github.com/daniel-munoz/code-review-assistant/internal/source"
 )
 
 // KotlinDetectorRunner implements language.DetectorRunner for Kotlin source code.
@@ -28,7 +28,7 @@ func NewDetectorRunner(cfg *config.AnalysisConfig) *KotlinDetectorRunner {
 
 // RunDetectors parses a Kotlin file and runs all enabled detectors.
 func (r *KotlinDetectorRunner) RunDetectors(cfg *config.AnalysisConfig, file *parser.FileMetrics) []*detectors.Issue {
-	content, err := os.ReadFile(file.FilePath)
+	content, err := source.ReadFile(file.FilePath)
 	if err != nil {
 		return nil
 	}
