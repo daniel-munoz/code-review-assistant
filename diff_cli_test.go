@@ -184,6 +184,12 @@ func TestDiffCLI_FlagErrors(t *testing.T) {
 		{"history flag", []string{"--staged", "--save-report"}, "--save-report cannot be combined with --staged"},
 		{"empty since", []string{"--since="}, "--since requires a ref"},
 		{"unknown ref", []string{"--since=nope"}, `unknown ref "nope" for --since`},
+		{"diff-file with another diff flag", []string{"--staged", "--diff-file=x.diff"}, "none of the others can be"},
+		{"empty diff-file", []string{"--diff-file="}, "--diff-file requires a patch file"},
+		{"missing diff-file", []string{"--diff-file=nope.diff"}, "nope.diff"},
+		{"changed-lines alone", []string{"--changed-lines"}, "--changed-lines needs a diff flag"},
+		{"diff-context without changed-lines", []string{"--staged", "--diff-context=1"}, "--diff-context needs --changed-lines"},
+		{"negative diff-context", []string{"--staged", "--changed-lines", "--diff-context=-1"}, "--diff-context can't be negative"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -192,6 +198,78 @@ func TestDiffCLI_FlagErrors(t *testing.T) {
 			assert.Contains(t, res.stderr, c.want)
 		})
 	}
+}
+
+// linesRepo commits a file with a magic number in each of two functions that
+// are far apart, then edits the second one (line 13) in the working tree.
+func linesRepo(t *testing.T) string {
+	t.Helper()
+	dir := fixtureRepo(t)
+	path := filepath.Join(dir, "lines.go")
+	src := "package sample\n\nfunc first() int {\n\treturn 41\n}\n" + strings.Repeat("\n", 6) + "func second() int {\n\treturn 42\n}\n"
+	require.NoError(t, os.WriteFile(path, []byte(src), 0o644))
+	gitCLI(t, dir, "add", "-A")
+	gitCLI(t, dir, "commit", "-q", "-m", "lines")
+	require.NoError(t, os.WriteFile(path, []byte(strings.Replace(src, "42", "43", 1)), 0o644))
+	return dir
+}
+
+func TestDiffCLI_ChangedLines(t *testing.T) {
+	dir := linesRepo(t)
+
+	res := runCRA(t, dir, "--since=HEAD", "--changed-lines", "--quiet")
+	require.Equal(t, 0, res.exitCode, res.stderr)
+	assert.Contains(t, res.stdout, "1 issue in changed code (2 total in changed files)")
+
+	res = runCRA(t, dir, "--since=HEAD", "--changed-lines", "--format", "json", "--quiet")
+	require.Equal(t, 0, res.exitCode, res.stderr)
+	lines, ok := decodeScope(t, res.stdout)["lines"].(map[string]interface{})
+	require.True(t, ok, "scope.lines missing")
+	assert.Equal(t, 3.0, lines["context"], "default context")
+	assert.Equal(t, 1.0, lines["issues"])
+	assert.Equal(t, 2.0, lines["total_issues"])
+	assert.Equal(t, map[string]interface{}{
+		"lines.go": []interface{}{map[string]interface{}{"start": 13.0, "end": 13.0}},
+	}, lines["changed"])
+
+	res = runCRA(t, dir, "--since=HEAD", "--format", "json", "--quiet")
+	assert.NotContains(t, decodeScope(t, res.stdout), "lines", "file-level output is unchanged")
+}
+
+func TestDiffCLI_ChangedLinesInSARIF(t *testing.T) {
+	res := runCRA(t, linesRepo(t), "--since=HEAD", "--changed-lines", "--format", "sarif", "--quiet")
+	require.Equal(t, 0, res.exitCode, res.stderr)
+	assert.Equal(t, 1, strings.Count(res.stdout, `"startLine"`))
+	assert.Contains(t, res.stdout, `"startLine": 13`)
+}
+
+func TestDiffCLI_ChangedLinesFailOnIgnoresUntouchedCode(t *testing.T) {
+	dir := fixtureRepo(t)
+	appendTo(t, filepath.Join(dir, "antipatterns.go"), "\n// changed\n")
+
+	res := runCRA(t, dir, "--since=HEAD", "--fail-on=warning", "--quiet")
+	assert.Equal(t, 1, res.exitCode, "the file has old warnings")
+	res = runCRA(t, dir, "--since=HEAD", "--fail-on=warning", "--changed-lines", "--quiet")
+	assert.Equal(t, 0, res.exitCode, res.stdout)
+}
+
+func TestDiffCLI_DiffFile(t *testing.T) {
+	dir := linesRepo(t)
+	cmd := exec.Command("git", "diff")
+	cmd.Dir = dir
+	patch, err := cmd.Output()
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "change.diff"), patch, 0o644))
+
+	res := runCRA(t, dir, "--diff-file=change.diff", "--changed-lines", "--quiet")
+	require.Equal(t, 0, res.exitCode, res.stderr)
+	assert.Contains(t, res.stdout, "--diff-file=change.diff")
+	assert.Contains(t, res.stdout, "1 issue in changed code (2 total in changed files)")
+
+	gitCLI(t, dir, "checkout", "-q", "lines.go")
+	res = runCRA(t, dir, "--diff-file=change.diff", "--quiet")
+	assert.Equal(t, 3, res.exitCode, "a patch that isn't applied is a tool error")
+	assert.Contains(t, res.stderr, "lines.go:13")
 }
 
 func TestDiffCLI_NotAGitRepo(t *testing.T) {

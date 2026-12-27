@@ -178,12 +178,12 @@ func (ma *MetricsAnalyzer) processAllFilesSequential(result *AnalysisResult, met
 		result.Files = append(result.Files, fileAnalysis)
 
 		// Check file-level issues
-		ma.checkFileIssues(result, fileMetrics, fileAnalysis)
+		result.Issues = append(result.Issues, ma.fileIssues(fileAnalysis)...)
 
 		// Check function-level issues and collect functions
 		for _, fn := range fileMetrics.Functions {
 			allFunctions = append(allFunctions, fn)
-			ma.checkFunctionIssues(result, fileMetrics, fn)
+			result.Issues = append(result.Issues, ma.functionIssues(fileMetrics, fn)...)
 		}
 
 		// Run anti-pattern detectors
@@ -211,61 +211,21 @@ func (ma *MetricsAnalyzer) processAllFilesParallel(result *AnalysisResult, metri
 	// Create worker pool to process files
 	pool := parallel.NewWorkerPool(ma.workers, func(fileMetrics *parserPkg.FileMetrics) fileResult {
 		fr := fileResult{
+			analysis:  ma.createFileAnalysis(fileMetrics),
+			functions: fileMetrics.Functions,
 			lines:     fileMetrics.TotalLines,
 			codeLines: fileMetrics.CodeLines,
 			funcCount: len(fileMetrics.Functions),
 		}
 
-		// Create file analysis
-		fr.analysis = ma.createFileAnalysis(fileMetrics)
-
-		// Check file-level issues
-		if fr.analysis.LargeFile {
-			fr.issues = append(fr.issues, &Issue{
-				Severity:  "warning",
-				Type:      "large_file",
-				File:      fileMetrics.FilePath,
-				Line:      0,
-				Message:   "File exceeds size threshold",
-				Value:     fileMetrics.TotalLines,
-				Threshold: ma.config.LargeFileThreshold,
-			})
-		}
-
-		// Check function-level issues and collect functions
+		// Check file-level and function-level issues
+		fr.issues = ma.fileIssues(fr.analysis)
 		for _, fn := range fileMetrics.Functions {
-			fr.functions = append(fr.functions, fn)
-
-			if fn.Lines > ma.config.LongFunctionThreshold {
-				fr.issues = append(fr.issues, &Issue{
-					Severity:  "warning",
-					Type:      "long_function",
-					File:      fileMetrics.FilePath,
-					Line:      fn.StartLine,
-					Function:  fn.FullName(),
-					Message:   "Function exceeds length threshold",
-					Value:     fn.Lines,
-					Threshold: ma.config.LongFunctionThreshold,
-				})
-			}
-
-			if fn.Complexity > ma.config.ComplexityThreshold {
-				fr.issues = append(fr.issues, &Issue{
-					Severity:  "warning",
-					Type:      "high_complexity",
-					File:      fileMetrics.FilePath,
-					Line:      fn.StartLine,
-					Function:  fn.FullName(),
-					Message:   "Function has high cyclomatic complexity",
-					Value:     fn.Complexity,
-					Threshold: ma.config.ComplexityThreshold,
-				})
-			}
+			fr.issues = append(fr.issues, ma.functionIssues(fileMetrics, fn)...)
 		}
 
 		// Run anti-pattern detectors
-		detectorIssues := ma.runDetectors(fileMetrics)
-		fr.issues = append(fr.issues, detectorIssues...)
+		fr.issues = append(fr.issues, ma.runDetectors(fileMetrics)...)
 
 		progressReporter.RecordProgress(filepath.Base(fileMetrics.FilePath))
 		return fr
@@ -304,48 +264,43 @@ func (ma *MetricsAnalyzer) createFileAnalysis(fileMetrics *parserPkg.FileMetrics
 	}
 }
 
-// checkFileIssues checks for file-level issues like large files
-func (ma *MetricsAnalyzer) checkFileIssues(result *AnalysisResult, fileMetrics *parserPkg.FileMetrics, fileAnalysis *FileAnalysis) {
-	if fileAnalysis.LargeFile {
-		result.Issues = append(result.Issues, &Issue{
-			Severity:  "warning",
-			Type:      "large_file",
-			File:      fileMetrics.FilePath,
-			Line:      0,
-			Message:   "File exceeds size threshold",
-			Value:     fileMetrics.TotalLines,
-			Threshold: ma.config.LargeFileThreshold,
-		})
+// fileIssues checks for file-level issues like large files
+func (ma *MetricsAnalyzer) fileIssues(file *FileAnalysis) []*Issue {
+	if !file.LargeFile {
+		return nil
 	}
+	return []*Issue{{
+		Severity:  "warning",
+		Type:      "large_file",
+		File:      file.Path,
+		Line:      0,
+		Message:   "File exceeds size threshold",
+		Value:     file.Metrics.TotalLines,
+		Threshold: ma.config.LargeFileThreshold,
+	}}
 }
 
-// checkFunctionIssues checks for function-level issues
-func (ma *MetricsAnalyzer) checkFunctionIssues(result *AnalysisResult, fileMetrics *parserPkg.FileMetrics, fn *parserPkg.FunctionMetrics) {
-	if fn.Lines > ma.config.LongFunctionThreshold {
-		result.Issues = append(result.Issues, &Issue{
-			Severity:  "warning",
-			Type:      "long_function",
-			File:      fileMetrics.FilePath,
-			Line:      fn.StartLine,
-			Function:  fn.FullName(),
-			Message:   "Function exceeds length threshold",
-			Value:     fn.Lines,
-			Threshold: ma.config.LongFunctionThreshold,
-		})
+// functionIssues checks a function against the length and complexity thresholds
+func (ma *MetricsAnalyzer) functionIssues(file *parserPkg.FileMetrics, fn *parserPkg.FunctionMetrics) []*Issue {
+	var issues []*Issue
+	add := func(typ, message string, value, threshold int) {
+		if value > threshold {
+			issues = append(issues, &Issue{
+				Severity:  "warning",
+				Type:      typ,
+				File:      file.FilePath,
+				Line:      fn.StartLine,
+				EndLine:   fn.EndLine,
+				Function:  fn.FullName(),
+				Message:   message,
+				Value:     value,
+				Threshold: threshold,
+			})
+		}
 	}
-
-	if fn.Complexity > ma.config.ComplexityThreshold {
-		result.Issues = append(result.Issues, &Issue{
-			Severity:  "warning",
-			Type:      "high_complexity",
-			File:      fileMetrics.FilePath,
-			Line:      fn.StartLine,
-			Function:  fn.FullName(),
-			Message:   "Function has high cyclomatic complexity",
-			Value:     fn.Complexity,
-			Threshold: ma.config.ComplexityThreshold,
-		})
-	}
+	add("long_function", "Function exceeds length threshold", fn.Lines, ma.config.LongFunctionThreshold)
+	add("high_complexity", "Function has high cyclomatic complexity", fn.Complexity, ma.config.ComplexityThreshold)
+	return issues
 }
 
 // checkOverallQuality checks overall code quality metrics

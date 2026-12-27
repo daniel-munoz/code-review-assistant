@@ -39,6 +39,7 @@ func (d *ParameterCountDetector) Detect(cfg *config.AnalysisConfig, file *parser
 			Type:      "too_many_parameters",
 			File:      file.FilePath,
 			Line:      fn.StartLine,
+			EndLine:   fn.EndLine,
 			Function:  fn.FullName(),
 			Message:   fmt.Sprintf("Function has too many parameters (%d)", fn.Parameters),
 			Value:     fn.Parameters,

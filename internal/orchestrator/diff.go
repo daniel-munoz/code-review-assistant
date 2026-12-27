@@ -7,6 +7,7 @@ import (
 	"sort"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer"
+	"github.com/daniel-munoz/code-review-assistant/internal/config"
 	"github.com/daniel-munoz/code-review-assistant/internal/dependencies"
 	"github.com/daniel-munoz/code-review-assistant/internal/git"
 	"github.com/daniel-munoz/code-review-assistant/internal/language"
@@ -16,8 +17,7 @@ import (
 // runDiff analyzes only the files changed according to the configured diff
 // mode. Diff runs are never saved or compared.
 func (o *Orchestrator) runDiff(targetPath string) error {
-	diff := o.config.Analysis.Diff
-	changes, err := git.ChangedFiles(targetPath, git.Spec{Mode: git.Mode(diff.Mode), Ref: diff.Ref})
+	changes, err := loadChanges(targetPath, o.config.Analysis.Diff)
 	if err != nil {
 		return err
 	}
@@ -26,40 +26,72 @@ func (o *Orchestrator) runDiff(targetPath string) error {
 		fmt.Fprintln(o.errOut(), "Note: diff runs are not saved or compared (storage/comparison skipped)")
 	}
 
-	scope := &analyzer.Scope{Mode: diff.Mode, Ref: diff.Ref, Base: changes.Base, Files: []string{}}
-	candidates := o.filterChanged(targetPath, changes.Files)
-
 	o.status.Start()
 	defer o.status.Stop()
 
-	if len(candidates) == 0 {
-		return o.report(o.emptyResult(targetPath, scope))
+	result, err := o.analyzeChanges(targetPath, changes)
+	if err != nil {
+		return fmt.Errorf("analysis failed: %w", err)
+	}
+	if err = o.report(result); err != nil {
+		err = fmt.Errorf("failed to generate report: %w", err)
+	}
+	return err
+}
+
+// analyzeChanges parses and analyzes the changed files this language covers.
+func (o *Orchestrator) analyzeChanges(targetPath string, changes *git.ChangeSet) (*analyzer.AnalysisResult, error) {
+	diff := o.config.Analysis.Diff
+	scope := &analyzer.Scope{Mode: diff.Mode, Ref: diff.Ref, Base: changes.Base, Files: []string{}}
+	if diff.ChangedLines {
+		scope.Lines = newLineScope(diff.Context)
 	}
 
-	o.status.Update(fmt.Sprintf("[PARSE] Parsing %d changed %s files...", len(candidates), o.lang.DisplayName()))
-	changed, parseErrors := o.parseChanged(targetPath, candidates)
-	o.reportParseErrors(parseErrors)
-
+	changed := o.parseCandidates(targetPath, o.filterChanged(targetPath, changes.Files))
+	if len(changed) == 0 {
+		return o.emptyResult(targetPath, scope), nil
+	}
 	for _, m := range changed {
 		scope.Files = append(scope.Files, m.FilePath)
 	}
 	sort.Strings(scope.Files)
 
-	if len(changed) == 0 {
-		return o.report(o.emptyResult(targetPath, scope))
-	}
-
 	result, err := o.analyzer.Analyze(targetPath, changed)
 	if err != nil {
-		return fmt.Errorf("analysis failed: %w", err)
+		return nil, err
 	}
 	result.Scope = scope
 	result.Preset = o.config.Preset
-
-	if err := o.report(result); err != nil {
-		return fmt.Errorf("failed to generate report: %w", err)
+	if diff.ChangedLines {
+		filterToChangedLines(result, targetPath, changes)
 	}
-	return nil
+	return result, nil
+}
+
+// parseCandidates parses the candidate files, if any, and reports the ones
+// that fail.
+func (o *Orchestrator) parseCandidates(targetPath string, candidates []string) []*parser.FileMetrics {
+	if len(candidates) == 0 {
+		return nil
+	}
+	o.status.Update(fmt.Sprintf("[PARSE] Parsing %d changed %s files...", len(candidates), o.lang.DisplayName()))
+	changed, parseErrors := o.parseChanged(targetPath, candidates)
+	o.reportParseErrors(parseErrors)
+	return changed
+}
+
+// loadChanges resolves the configured diff mode to a change set, with line
+// information when --changed-lines needs it.
+func loadChanges(targetPath string, diff config.DiffConfig) (*git.ChangeSet, error) {
+	spec := git.Spec{Mode: git.Mode(diff.Mode), Ref: diff.Ref}
+	if spec.Mode == git.ModePatch {
+		return git.PatchChanges(targetPath, diff.Ref)
+	}
+	changes, err := git.ChangedFiles(targetPath, spec)
+	if err == nil && diff.ChangedLines {
+		err = git.AddChangedLines(targetPath, spec, changes)
+	}
+	return changes, err
 }
 
 // report clears the status line, records result for Result, and writes it.

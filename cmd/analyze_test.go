@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/daniel-munoz/code-review-assistant/internal/config"
+	"github.com/daniel-munoz/code-review-assistant/internal/constants"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -325,6 +327,9 @@ func resetAnalyzeFlags() {
 	stagedFlag = false
 	sinceRef = ""
 	branchRef = ""
+	diffFile = ""
+	changedLines = false
+	diffContext = constants.DefaultDiffContext
 	withCoverage = false
 	withDeps = false
 	presetFlag = ""
@@ -657,7 +662,7 @@ func TestAddStorageOverrides(t *testing.T) {
 }
 
 func TestDiffFlagsRegistered(t *testing.T) {
-	for _, name := range []string{"staged", "since", "branch", "with-coverage", "with-deps"} {
+	for _, name := range []string{"staged", "since", "branch", "diff-file", "changed-lines", "diff-context", "with-coverage", "with-deps"} {
 		assert.NotNil(t, analyzeCmd.Flags().Lookup(name), "should have --%s flag", name)
 	}
 }
@@ -686,6 +691,12 @@ func TestDiffMode(t *testing.T) {
 	mode, ref = diffMode()
 	assert.Equal(t, "branch", mode)
 	assert.Equal(t, "main", ref)
+
+	resetAnalyzeFlags()
+	diffFile = "p.diff"
+	mode, ref = diffMode()
+	assert.Equal(t, "diff-file", mode)
+	assert.Equal(t, "p.diff", ref)
 }
 
 func newDiffTestCmd() *cobra.Command {
@@ -760,6 +771,15 @@ func TestAddDiffOverrides(t *testing.T) {
 	assert.Equal(t, "main", overrides["diff_ref"])
 	assert.Equal(t, true, overrides["diff_with_coverage"])
 	assert.Equal(t, true, overrides["diff_with_deps"])
+	assert.Equal(t, false, overrides["diff_changed_lines"])
+
+	changedLines = true
+	diffContext = 0
+	addDiffOverrides(overrides)
+	cfg := config.Default()
+	cfg.Merge(overrides)
+	assert.True(t, cfg.Analysis.Diff.ChangedLines)
+	assert.Equal(t, 0, cfg.Analysis.Diff.Context)
 }
 
 func TestLoadAndMergeConfig_SetsToolVersion(t *testing.T) {

@@ -43,6 +43,7 @@ func (d *NestingDepthDetector) Detect(cfg *config.AnalysisConfig, file *parser.F
 				Type:      "deep_nesting",
 				File:      file.FilePath,
 				Line:      fn.StartLine,
+				EndLine:   fn.EndLine,
 				Function:  fn.FullName(),
 				Message:   fmt.Sprintf("Function has deep nesting (depth: %d)", maxDepth),
 				Value:     maxDepth,

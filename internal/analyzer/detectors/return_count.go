@@ -43,6 +43,7 @@ func (d *ReturnCountDetector) Detect(cfg *config.AnalysisConfig, file *parser.Fi
 				Type:      "too_many_returns",
 				File:      file.FilePath,
 				Line:      fn.StartLine,
+				EndLine:   fn.EndLine,
 				Function:  fn.FullName(),
 				Message:   fmt.Sprintf("Function has %d return statements", returnCount),
 				Value:     returnCount,

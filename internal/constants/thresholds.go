@@ -48,3 +48,7 @@ const (
 	DefaultDetectNonNullAssertions = true // Flag !! non-null assertion usage (Kotlin)
 	DefaultDetectRunBlocking       = true // Flag runBlocking usage outside fun main (Kotlin)
 )
+
+// DefaultDiffContext is how many lines around a change --changed-lines
+// still treats as changed.
+const DefaultDiffContext = 3

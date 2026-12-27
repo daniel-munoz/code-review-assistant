@@ -47,7 +47,7 @@ Detectors are written per language because each works on its own AST.
 1. Write the detector.
    - **Go:** implement `Detector` in a new file in `internal/analyzer/detectors/` and add it to `NewRegistry` in `detector.go`.
    - **Other languages:** add a function to `internal/language/<lang>/detectors.go` and call it from that file's `RunDetectors` flow.
-2. Return `detectors.Issue` values with a snake_case `Type`. Reuse the existing type if another language already has the same check.
+2. Return `detectors.Issue` values with a snake_case `Type`. Reuse the existing type if another language already has the same check. For an issue about a whole function, set `EndLine` too: `--changed-lines` needs it to match edits in the body.
 3. For a new issue type, add it to `sarifRuleCatalog` in `internal/reporter/sarif.go` (rule IDs must stay stable across releases) and to the label maps in `console_formatters.go` and `html_data.go`.
 4. For a new setting, add:
    - the default in `internal/constants/thresholds.go`
