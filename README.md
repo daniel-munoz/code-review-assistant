@@ -458,6 +458,26 @@ comparison:
   stable_threshold: 5.0          # % change for "stable" (default: 5.0)
 ```
 
+### Environment variables
+
+Settings can also come from environment variables. The name is `CRA_` plus the setting's path in the config file, in upper case, with `_` between the parts:
+
+| Setting | Environment variable |
+|---|---|
+| `language` | `CRA_LANGUAGE` |
+| `analysis.complexity_threshold` | `CRA_ANALYSIS_COMPLEXITY_THRESHOLD` |
+| `analysis.exclude_patterns` | `CRA_ANALYSIS_EXCLUDE_PATTERNS` |
+| `output.format` | `CRA_OUTPUT_FORMAT` |
+
+```bash
+CRA_ANALYSIS_COMPLEXITY_THRESHOLD=15 code-review-assistant analyze .
+CRA_ANALYSIS_EXCLUDE_PATTERNS="generated/**,**/*.pb.go" code-review-assistant analyze .
+```
+
+An environment variable overrides the config file, and a CLI flag overrides both. See [Presets](#presets) for how presets rank. Lists are comma-separated and replace the configured list. Empty variables are ignored, and a value of the wrong type stops the run with an error.
+
+Two settings are currently overridden by flag defaults, whether they come from a config file or the environment: `storage.backend` (use `--storage-backend`), and `output.json_pretty` when you pass `--format json` (use `--json-pretty=false`).
+
 ## Presets
 
 A preset is a named set of analysis thresholds and detector switches, so a CI job or a new project can pick a known rule set without a config file:

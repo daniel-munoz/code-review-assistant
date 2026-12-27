@@ -110,3 +110,17 @@ func TestInitTemplate_PresetTakesEffectWhenUncommented(t *testing.T) {
 	want.Preset = "strict"
 	assert.Equal(t, want, cfg)
 }
+
+func TestInitTemplate_EnvVarsStillApply(t *testing.T) {
+	t.Setenv("CRA_PRESET", "")
+	t.Setenv("CRA_OUTPUT_FORMAT", "json")
+	t.Setenv("CRA_ANALYSIS_MAX_IMPORTS", "25")
+
+	cfg, err := config.LoadConfig(writeConfig(t, defaultConfigYAML))
+	require.NoError(t, err)
+
+	want := config.Default()
+	want.Output.Format = "json"
+	want.Analysis.MaxImports = 25
+	assert.Equal(t, want, cfg)
+}
