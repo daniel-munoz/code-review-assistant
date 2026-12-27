@@ -34,6 +34,9 @@ inputs:
   full-scan:
     description: Analyze the whole project even on pull requests.
     default: 'false'
+  changed-lines:
+    description: Report only issues in changed code instead of everything in the changed files. Also narrows what fail-on sees. Ignored when the whole project is analyzed.
+    default: 'false'
   with-deps:
     description: Run dependency analysis (circular dependencies, import counts) in diff mode. Parses the whole project.
     default: 'false'
@@ -147,6 +150,7 @@ runs:
         INPUT_LANGUAGE: ${{ inputs.language }}
         INPUT_PRESET: ${{ inputs.preset }}
         INPUT_CONFIG: ${{ inputs.config }}
+        INPUT_CHANGED_LINES: ${{ inputs.changed-lines }}
         INPUT_WITH_DEPS: ${{ inputs.with-deps }}
         INPUT_FAIL_ON: ${{ inputs.fail-on }}
         INPUT_UPLOAD_SARIF: ${{ inputs.upload-sarif }}
@@ -160,6 +164,7 @@ runs:
         [ -n "$INPUT_CONFIG" ] && common+=(--config "$INPUT_CONFIG")
         [ -n "$INPUT_PRESET" ] && common+=(--preset "$INPUT_PRESET")
         [ -n "$BASE" ] && common+=(--branch "$BASE")
+        [ -n "$BASE" ] && [ "$INPUT_CHANGED_LINES" = "true" ] && common+=(--changed-lines)
         read -r -a extra <<< "$INPUT_ARGS"
         common+=("${extra[@]}")
 
@@ -200,6 +205,10 @@ runs:
           echo
           if [ -n "$BASE" ]; then
             echo "Changed files since the merge-base with \`$BASE\`: $(jq '.result.scope.files | length' "$report")"
+            if [ "$INPUT_CHANGED_LINES" = "true" ]; then
+              echo
+              jq -r '.result.scope.lines | "Issues in changed code: \(.issues) (\(.total_issues) total in changed files)"' "$report"
+            fi
           else
             echo "Files analyzed: $(jq '.result.total_files' "$report")"
           fi

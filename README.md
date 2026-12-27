@@ -287,6 +287,7 @@ Copy-ready workflows with every option explained are in [`examples/workflows/`](
 | `config` | | Path to a CRA config file (default: `./config.yaml` if present) |
 | `diff-base` | | Ref to diff against. Empty: `origin/<base branch>` on pull requests, whole project otherwise |
 | `full-scan` | `false` | Analyze the whole project even on pull requests |
+| `changed-lines` | `false` | Report only issues in changed code, not everything in the changed files (see [Changed Lines Only](#changed-lines-only)). Also applies to `fail-on`; ignored in full scans |
 | `with-deps` | `false` | Dependency analysis in diff mode (parses the whole project) |
 | `fail-on` | `error` | `none`, `warning`, or `error` |
 | `upload-sarif` | `true` | Upload to code scanning (needs `security-events: write`) |
