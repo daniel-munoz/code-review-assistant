@@ -77,31 +77,48 @@ func diffLines(dir, rev string) (map[string]FileLines, error) {
 // patch must already be applied: an error is returned if the files on disk
 // don't have the patch's lines, since its line numbers would then be wrong.
 func PatchChanges(dir, patchPath string) (*ChangeSet, error) {
-	data, err := os.ReadFile(patchPath)
+	files, err := readPatch(patchPath)
+	if err != nil {
+		return nil, err
+	}
+	target := resolveDir(dir)
+	base, err := patchBase(target, files)
+	if err != nil {
+		return nil, fmt.Errorf("--diff-file %s: %w", patchPath, err)
+	}
+	return patchChangeSet(base, target, files), nil
+}
+
+func readPatch(path string) ([]*patchFile, error) {
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("cannot read the patch for --diff-file: %w", err)
 	}
 	files, err := parsePatch(string(data))
 	if err != nil {
-		return nil, fmt.Errorf("cannot parse --diff-file %s: %w", patchPath, err)
+		return nil, fmt.Errorf("cannot parse --diff-file %s: %w", path, err)
 	}
+	return files, nil
+}
 
-	target, err := filepath.Abs(dir)
-	if err != nil {
-		return nil, err
+// resolveDir makes dir absolute and resolves symlinks, as TopLevel does, so
+// that the two can be compared. What can't be resolved is left as is.
+func resolveDir(dir string) string {
+	if abs, err := filepath.Abs(dir); err == nil {
+		dir = abs
 	}
-	if resolved, err := filepath.EvalSymlinks(target); err == nil {
-		target = resolved
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = resolved
 	}
-	base, err := patchBase(target, files)
-	if err != nil {
-		return nil, fmt.Errorf("--diff-file %s: %w", patchPath, err)
-	}
+	return dir
+}
 
+// patchChangeSet converts the files under target to a change set. The paths in
+// files are relative to base.
+func patchChangeSet(base, target string, files []*patchFile) *ChangeSet {
 	cs := &ChangeSet{Lines: map[string]FileLines{}}
 	for _, f := range files {
-		path := filepath.Join(base, filepath.FromSlash(f.path))
-		rel, err := filepath.Rel(target, path)
+		rel, err := filepath.Rel(target, filepath.Join(base, filepath.FromSlash(f.path)))
 		if f.deleted || err != nil || !filepath.IsLocal(rel) {
 			continue
 		}
@@ -112,30 +129,29 @@ func PatchChanges(dir, patchPath string) (*ChangeSet, error) {
 		cs.Lines[rel] = FileLines{All: prev.All || f.binary, Ranges: append(prev.Ranges, f.added...)}
 	}
 	sort.Strings(cs.Files)
-	return cs, nil
+	return cs
 }
 
 // patchBase returns the directory the patch's paths are relative to: the work
 // tree root or target, whichever has the patch applied. If both do, it returns
 // an error, since a wrong guess could silently analyze nothing.
 func patchBase(target string, files []*patchFile) (string, error) {
-	targetErr := checkAllApplied(target, files)
-	root, err := TopLevel(target)
-	if err != nil || root == target {
-		return target, targetErr
+	base, err := target, checkAllApplied(target, files)
+	root, rootErr := TopLevel(target)
+	if rootErr != nil || root == target {
+		return base, err
 	}
-	rootErr := checkAllApplied(root, files)
+
+	rootErr = checkAllApplied(root, files)
 	switch {
-	case rootErr == nil && targetErr == nil && hasLiveFile(files):
-		return "", fmt.Errorf("ambiguous paths: the patch matches files under both %s and %s; analyze the repository root instead", root, target)
+	case rootErr == nil && err == nil && hasLiveFile(files):
+		err = fmt.Errorf("ambiguous paths: the patch matches files under both %s and %s; analyze the repository root instead", root, target)
 	case rootErr == nil:
-		return root, nil
-	case targetErr == nil:
-		return target, nil
-	case errors.Is(targetErr, ErrPatchMismatch) && !errors.Is(rootErr, ErrPatchMismatch):
-		return "", targetErr // the files are there, so this says more than "not found"
+		base, err = root, nil
+	case err != nil && !errors.Is(err, ErrPatchMismatch):
+		err = rootErr // target doesn't have the files, so root's error says more
 	}
-	return "", rootErr
+	return base, err
 }
 
 // hasLiveFile reports whether the patch leaves any file to analyze.
@@ -171,10 +187,13 @@ func (f *patchFile) checkApplied(path string) error {
 		return nil // symlink or submodule: never analyzed
 	}
 	data, err := os.ReadFile(path)
-	if err != nil {
-		return err
+	if err == nil {
+		err = f.matchLines(strings.Split(string(data), "\n"))
 	}
-	onDisk := strings.Split(string(data), "\n")
+	return err
+}
+
+func (f *patchFile) matchLines(onDisk []string) error {
 	for _, l := range f.lines {
 		if l.number < 1 || l.number > len(onDisk) || strings.TrimSuffix(onDisk[l.number-1], "\r") != l.text {
 			return fmt.Errorf("%w at %s:%d; apply the patch before analyzing", ErrPatchMismatch, f.path, l.number)

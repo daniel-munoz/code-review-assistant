@@ -43,54 +43,80 @@ type patchParser struct {
 	cur   *patchFile
 }
 
+// hunk tracks the position inside a hunk body.
+type hunk struct {
+	oldLeft, newLeft int // Lines still to come on each side
+	number           int // New-side number of the next line
+}
+
 var hunkHeader = regexp.MustCompile(`^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@`)
+
+// Submatches of hunkHeader.
+const (
+	hunkOldCount = iota + 1
+	hunkNewStart
+	hunkNewCount
+)
 
 // parsePatch reads a unified diff, as written by git diff or diff -u. Text
 // around the diffs (such as a commit message) is ignored, but input that has
 // text and no diff at all is an error.
 func parsePatch(data string) ([]*patchFile, error) {
 	p := &patchParser{input: strings.Split(data, "\n")}
-	for p.pos < len(p.input) {
-		line := strings.TrimSuffix(p.input[p.pos], "\r")
-		p.pos++
-		if err := p.parseHeader(line); err != nil {
-			return nil, fmt.Errorf("line %d: %w", p.pos, err)
-		}
+	if err := p.parse(); err != nil {
+		return nil, fmt.Errorf("line %d: %w", p.pos, err)
 	}
 	if len(p.files) == 0 && strings.TrimSpace(data) != "" {
 		return nil, errors.New("no unified diff found")
 	}
-	for _, f := range p.files {
-		if err := f.resolvePath(); err != nil {
-			return nil, err
+	return p.files, resolvePaths(p.files)
+}
+
+func (p *patchParser) parse() error {
+	for p.pos < len(p.input) {
+		if err := p.parseHeader(p.nextLine()); err != nil {
+			return err
 		}
 	}
-	return p.files, nil
+	return nil
+}
+
+// nextLine consumes a line. The caller checks that there is one.
+func (p *patchParser) nextLine() string {
+	line := strings.TrimSuffix(p.input[p.pos], "\r")
+	p.pos++
+	return line
 }
 
 // parseHeader handles one line outside a hunk.
 func (p *patchParser) parseHeader(line string) error {
+	var err error
 	switch {
 	case strings.HasPrefix(line, "diff --cc "), strings.HasPrefix(line, "diff --combined "):
-		return errors.New("combined diffs of merges are not supported; diff against one parent")
+		err = errors.New("combined diffs of merges are not supported; diff against one parent")
 	case strings.HasPrefix(line, "diff --git "):
 		p.startFile(strings.TrimPrefix(line, "diff --git "))
-	case strings.HasPrefix(line, "--- ") && p.pos < len(p.input) && strings.HasPrefix(p.input[p.pos], "+++ "):
-		if p.cur == nil || p.cur.newName != "" {
-			p.startFile("") // plain diff -u: no "diff --git" line
-		}
-		p.cur.oldName = fileName(line[len("--- "):])
-		p.cur.newName = fileName(strings.TrimSuffix(p.input[p.pos], "\r")[len("+++ "):])
-		p.pos++
+	case p.isFileNames(line):
+		p.parseFileNames(line)
 	case strings.HasPrefix(line, "@@ "):
-		if p.cur == nil || p.cur.newName == "" {
-			return errors.New("hunk without a file header")
-		}
-		return p.parseHunk(line)
+		err = p.parseHunk(line)
 	case p.cur != nil && p.cur.newName == "":
 		p.cur.parseExtendedHeader(line)
 	}
-	return nil
+	return err
+}
+
+// isFileNames reports whether line is the "---" of a "---"/"+++" pair.
+func (p *patchParser) isFileNames(line string) bool {
+	return strings.HasPrefix(line, "--- ") && p.pos < len(p.input) && strings.HasPrefix(p.input[p.pos], "+++ ")
+}
+
+func (p *patchParser) parseFileNames(line string) {
+	if p.cur == nil || p.cur.newName != "" {
+		p.startFile("") // plain diff -u: no "diff --git" line
+	}
+	p.cur.oldName = fileName(strings.TrimPrefix(line, "--- "))
+	p.cur.newName = fileName(strings.TrimPrefix(p.nextLine(), "+++ "))
 }
 
 func (p *patchParser) startFile(gitHeader string) {
@@ -115,44 +141,56 @@ func (f *patchFile) parseExtendedHeader(line string) {
 // parseHunk reads a hunk body. It goes by the line counts in the header, so
 // content that looks like a header ("+++ x") is read as content.
 func (p *patchParser) parseHunk(header string) error {
-	m := hunkHeader.FindStringSubmatch(header)
-	if m == nil {
-		return fmt.Errorf("malformed hunk header %q", header)
+	if p.cur == nil || p.cur.newName == "" {
+		return errors.New("hunk without a file header")
 	}
-	oldLeft, newLeft := hunkCount(m[1]), hunkCount(m[3])
-	number, _ := strconv.Atoi(m[2])
-
-	for oldLeft > 0 || newLeft > 0 {
+	h, err := newHunk(header)
+	for err == nil && (h.oldLeft > 0 || h.newLeft > 0) {
 		if p.pos >= len(p.input) {
 			return errors.New("the patch ends in the middle of a hunk")
 		}
-		line := strings.TrimSuffix(p.input[p.pos], "\r")
-		p.pos++
-		kind, text := byte(' '), "" // some tools strip the space of an empty context line
-		if line != "" {
-			kind, text = line[0], line[1:]
-		}
-		switch kind {
-		case '\\': // "\ No newline at end of file"
-			continue
-		case '-':
-			oldLeft--
-			continue
-		case '+':
-			p.cur.addLine(number)
-		case ' ':
-			oldLeft--
-		default:
-			return fmt.Errorf("unexpected line in a hunk: %q", line)
-		}
-		p.cur.lines = append(p.cur.lines, patchLine{number, text})
-		newLeft--
-		number++
+		err = p.cur.parseHunkLine(&h, p.nextLine())
 	}
-	if oldLeft < 0 || newLeft < 0 {
-		return errors.New("hunk has more lines than its header says")
+	if err == nil && (h.oldLeft < 0 || h.newLeft < 0) {
+		err = errors.New("hunk has more lines than its header says")
+	}
+	return err
+}
+
+func newHunk(header string) (hunk, error) {
+	m := hunkHeader.FindStringSubmatch(header)
+	if m == nil {
+		return hunk{}, fmt.Errorf("malformed hunk header %q", header)
+	}
+	start, err := strconv.Atoi(m[hunkNewStart])
+	return hunk{oldLeft: hunkCount(m[hunkOldCount]), newLeft: hunkCount(m[hunkNewCount]), number: start}, err
+}
+
+func (f *patchFile) parseHunkLine(h *hunk, line string) error {
+	if line == "" {
+		line = " " // some tools strip the space of an empty context line
+	}
+	switch kind, text := line[0], line[1:]; kind {
+	case '\\': // "\ No newline at end of file"
+	case '-':
+		h.oldLeft--
+	case '+':
+		f.addLine(h.number)
+		f.addNewSide(h, text)
+	case ' ':
+		h.oldLeft--
+		f.addNewSide(h, text)
+	default:
+		return fmt.Errorf("unexpected line in a hunk: %q", line)
 	}
 	return nil
+}
+
+// addNewSide records a line that the patched file must contain.
+func (f *patchFile) addNewSide(h *hunk, text string) {
+	f.lines = append(f.lines, patchLine{h.number, text})
+	h.newLeft--
+	h.number++
 }
 
 // hunkCount parses an optional line count, which defaults to 1.
@@ -171,6 +209,15 @@ func (f *patchFile) addLine(n int) {
 		return
 	}
 	f.added = append(f.added, LineRange{n, n})
+}
+
+func resolvePaths(files []*patchFile) error {
+	for _, f := range files {
+		if err := f.resolvePath(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // resolvePath sets path and deleted from the names seen in the headers.
@@ -196,6 +243,9 @@ func (f *patchFile) resolvePath() error {
 	return nil
 }
 
+// prefixLen is the length of the prefix git puts before each name.
+const prefixLen = len("b/")
+
 // stripPrefix removes git's one-letter prefix (a/ b/, or the i/ w/ c/ o/ of
 // diff.mnemonicPrefix) from newName. The two sides always have different
 // prefixes; equal ones mean a --no-prefix diff of a one-letter directory.
@@ -204,24 +254,26 @@ func stripPrefix(oldName, newName string) string {
 		return newName
 	}
 	if oldName == devNull || (hasPrefixLetter(oldName) && oldName[0] != newName[0]) {
-		return newName[2:]
+		return newName[prefixLen:]
 	}
 	return newName
 }
 
 func hasPrefixLetter(name string) bool {
-	return len(name) > 2 && name[1] == '/' && strings.IndexByte("abciow", name[0]) >= 0
+	return len(name) > prefixLen && name[1] == '/' && strings.IndexByte("abciow", name[0]) >= 0
 }
 
 // splitGitHeader splits "a/x b/x" into its two names. Unquoted names may
 // contain spaces, so it relies on both being equally long, which holds unless
 // the file was renamed (and then "rename to" has the name).
 func splitGitHeader(header string) (oldName, newName string, ok bool) {
-	mid := len(header) / 2
-	if len(header)%2 == 0 || header[mid] != ' ' {
-		return "", "", false
+	for i, c := range header {
+		before, after := header[:i], strings.TrimPrefix(header[i:], " ")
+		if c == ' ' && len(before) == len(after) {
+			return unquote(before), unquote(after), true
+		}
 	}
-	return unquote(header[:mid]), unquote(header[mid+1:]), true
+	return "", "", false
 }
 
 // fileName reads the name on a ---/+++ line: a tab ends it (diff -u puts a
