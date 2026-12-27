@@ -205,6 +205,23 @@ func TestPatchChanges(t *testing.T) {
 	assert.Equal(t, inSub, cs.Lines, "paths may also be relative to the target")
 }
 
+// A file name can exist both at the root and in the analyzed subdirectory.
+func TestPatchChanges_SameNameAtRootAndTarget(t *testing.T) {
+	dir := newRepo(t, map[string]string{"main.go": numbered(9, nil), "sub/main.go": numbered(20, nil)})
+	sub := filepath.Join(dir, "sub")
+	writeFile(t, dir, "sub/main.go", numbered(20, map[int]string{15: "x"}))
+	patch := writePatch(t, gitT(t, sub, "diff", "--relative"))
+
+	cs, err := PatchChanges(sub, patch)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]FileLines{"main.go": {Ranges: []LineRange{{15, 15}}}}, cs.Lines,
+		"the patch only matches the subdirectory's file")
+
+	writeFile(t, dir, "main.go", numbered(20, map[int]string{15: "x"}))
+	_, err = PatchChanges(sub, patch)
+	assert.ErrorContains(t, err, "ambiguous", "it matches both files, so don't guess")
+}
+
 func TestPatchChanges_OutsideGit(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, dir, "a.go", "a\r\nb\r\n")

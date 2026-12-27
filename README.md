@@ -201,7 +201,7 @@ code-review-assistant analyze . --branch=main --changed-lines
 - Coverage and dependency analysis are project-wide, so they're skipped in diff mode. Add `--with-coverage` or `--with-deps` to include them (`--with-deps` parses the whole project).
 - Diff runs are never saved or compared: `--save-report` and `--compare` can't be combined with a diff flag.
 - `--staged` analyzes the working-tree version of staged files and warns if a staged file also has unstaged changes.
-- `--diff-file` reads a unified diff (`git diff` or `diff -u`) with paths relative to the repository root or to the analyzed path. The files on disk must already have the patch applied; CRA exits with 3 if they don't match it.
+- `--diff-file` reads a unified diff (`git diff` or `diff -u`) with paths relative to the repository root or to the analyzed path. The files on disk must already have the patch applied; CRA exits with 3 if they don't match it, or if the paths fit both places.
 - Untracked files aren't included (git doesn't list them until they're added).
 - In CI, `--branch` needs the history back to the merge-base. With `actions/checkout`, set `fetch-depth: 0`.
 

@@ -105,9 +105,6 @@ func PatchChanges(dir, patchPath string) (*ChangeSet, error) {
 		if f.deleted || err != nil || !filepath.IsLocal(rel) {
 			continue
 		}
-		if err := f.checkApplied(path); err != nil {
-			return nil, fmt.Errorf("--diff-file %s: %w", patchPath, err)
-		}
 		prev, seen := cs.Lines[rel]
 		if !seen {
 			cs.Files = append(cs.Files, rel)
@@ -118,44 +115,57 @@ func PatchChanges(dir, patchPath string) (*ChangeSet, error) {
 	return cs, nil
 }
 
-// patchBase returns the directory the patch's paths are relative to: the first
-// of the work tree root and target that has all of its files.
+// patchBase returns the directory the patch's paths are relative to: the work
+// tree root or target, whichever has the patch applied. If both do, it returns
+// an error, since a wrong guess could silently analyze nothing.
 func patchBase(target string, files []*patchFile) (string, error) {
-	bases := []string{target}
-	if root, err := TopLevel(target); err == nil && root != target {
-		bases = []string{root, target}
+	targetErr := checkAllApplied(target, files)
+	root, err := TopLevel(target)
+	if err != nil || root == target {
+		return target, targetErr
 	}
-	missing := ""
-	for _, base := range bases {
-		m := firstMissing(base, files)
-		if m == "" {
-			return base, nil
-		}
-		if missing == "" {
-			missing = m
-		}
+	rootErr := checkAllApplied(root, files)
+	switch {
+	case rootErr == nil && targetErr == nil && hasLiveFile(files):
+		return "", fmt.Errorf("ambiguous paths: the patch matches files under both %s and %s; analyze the repository root instead", root, target)
+	case rootErr == nil:
+		return root, nil
+	case targetErr == nil:
+		return target, nil
+	case errors.Is(targetErr, ErrPatchMismatch) && !errors.Is(rootErr, ErrPatchMismatch):
+		return "", targetErr // the files are there, so this says more than "not found"
 	}
-	return "", fmt.Errorf("%s not found under %s; apply the patch before analyzing", missing, strings.Join(bases, " or "))
+	return "", rootErr
 }
 
-// firstMissing returns the first file of the patch that isn't under base.
-func firstMissing(base string, files []*patchFile) string {
+// hasLiveFile reports whether the patch leaves any file to analyze.
+func hasLiveFile(files []*patchFile) bool {
+	for _, f := range files {
+		if !f.deleted {
+			return true
+		}
+	}
+	return false
+}
+
+// checkAllApplied verifies that base has every file of the patch, as patched.
+func checkAllApplied(base string, files []*patchFile) error {
 	for _, f := range files {
 		if f.deleted {
 			continue
 		}
-		if _, err := os.Lstat(filepath.Join(base, filepath.FromSlash(f.path))); err != nil {
-			return f.path
+		if err := f.checkApplied(filepath.Join(base, filepath.FromSlash(f.path))); err != nil {
+			return err
 		}
 	}
-	return ""
+	return nil
 }
 
 // checkApplied verifies that the file at path has the patch's new-side lines.
 func (f *patchFile) checkApplied(path string) error {
 	info, err := os.Lstat(path)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w; apply the patch before analyzing", err)
 	}
 	if !info.Mode().IsRegular() {
 		return nil // symlink or submodule: never analyzed
