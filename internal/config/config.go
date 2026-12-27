@@ -207,8 +207,10 @@ func Default() *Config {
 //   - User's home directory (~/.cra/)
 //
 // Environment Variables:
-// All settings can be overridden via environment variables with the CRA_ prefix.
-// For example: CRA_ANALYSIS_COMPLEXITY_THRESHOLD=15
+// Any setting can be overridden via an environment variable named CRA_ plus its
+// key in upper case, with dots as underscores. For example:
+// CRA_ANALYSIS_COMPLEXITY_THRESHOLD=15
+// Lists are comma-separated. Empty variables are ignored.
 //
 // Returns the merged configuration or an error if the config file exists but
 // cannot be read. Missing config files are acceptable and will use defaults.
@@ -298,8 +300,9 @@ func registerDefaults(v *viper.Viper) {
 // readConfigFile enables CRA_* env vars and reads the config file, either
 // configPath or config.yaml from the current directory or ~/.cra.
 func readConfigFile(v *viper.Viper, configPath string) error {
-	// Environment variables
+	// Environment variables: analysis.max_imports is CRA_ANALYSIS_MAX_IMPORTS
 	v.SetEnvPrefix("CRA") // Code Review Assistant
+	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
 	v.AutomaticEnv()
 
 	// Config file
@@ -327,6 +330,22 @@ func readConfigFile(v *viper.Viper, configPath string) error {
 			return fmt.Errorf("error reading config file: %w", err)
 		}
 		// Config file not found - use defaults, this is OK
+	}
+	return openNullSections(v)
+}
+
+// openNullSections turns sections with no active keys, like the "analysis:" of
+// a file written by init, into empty maps. Viper treats the null as a value and
+// takes the whole section from the defaults, skipping env vars for its keys.
+func openNullSections(v *viper.Viper) error {
+	for _, key := range v.AllKeys() {
+		// Only a null section is listed as a key yet resolves to a map.
+		if _, ok := v.Get(key).(map[string]any); !ok {
+			continue
+		}
+		if err := v.MergeConfigMap(map[string]any{key: map[string]any{}}); err != nil {
+			return fmt.Errorf("error reading config section %q: %w", key, err)
+		}
 	}
 	return nil
 }

@@ -814,3 +814,18 @@ func TestLoadAndMergeConfig_UnknownPreset(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "unknown preset")
 }
+
+func TestLoadAndMergeConfig_FlagBeatsNestedEnv(t *testing.T) {
+	resetAnalyzeFlags()
+	t.Cleanup(resetAnalyzeFlags)
+	useEmptyConfig(t)
+	t.Setenv("CRA_ANALYSIS_COMPLEXITY_THRESHOLD", "17")
+	t.Setenv("CRA_ANALYSIS_MAX_PARAMETERS", "8")
+	complexityThreshold = 15
+
+	cfg, err := loadAndMergeConfig(analyzeCmd)
+	require.NoError(t, err)
+
+	assert.Equal(t, 15, cfg.Analysis.ComplexityThreshold, "CLI flag beats env var")
+	assert.Equal(t, 8, cfg.Analysis.MaxParameters, "env var without a flag applies")
+}
