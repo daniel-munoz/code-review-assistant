@@ -32,6 +32,8 @@ type Preset struct {
 	// Label identifies the preset in reports: the built-in name, or the
 	// file path exactly as given.
 	Label string `yaml:"-"`
+
+	warnings []Problem // unusual values, reported when the preset is used
 }
 
 // PresetAnalysis holds the analysis settings a preset may set. Nil fields are
@@ -119,18 +121,14 @@ func (p *Preset) SetViperDefaults(v *viper.Viper) {
 	}
 }
 
-// readConfigAndPreset reads the config file into v. Without an explicit
-// preset, it also applies the file's "preset:" just above the defaults and
-// returns it.
-func readConfigAndPreset(v *viper.Viper, configPath, explicit string) (*Preset, error) {
-	if err := readConfigFile(v, configPath); err != nil {
-		return nil, err
-	}
+// applyFilePreset applies the config file's "preset:" to v just above the
+// defaults and returns it. An explicit preset replaces it, so then it is nil.
+func applyFilePreset(v *viper.Viper, configFile, explicit string) (*Preset, error) {
 	if explicit != "" || !v.InConfig("preset") {
 		return nil, nil
 	}
 
-	preset, err := LoadPreset(v.GetString("preset"), filepath.Dir(v.ConfigFileUsed()))
+	preset, err := LoadPreset(v.GetString("preset"), filepath.Dir(configFile))
 	if err == nil {
 		preset.SetViperDefaults(v)
 	}
@@ -138,12 +136,12 @@ func readConfigAndPreset(v *viper.Viper, configPath, explicit string) (*Preset, 
 }
 
 // withPreset applies an explicit preset over cfg (above the config file and
-// env) and records the effective preset's label.
-func withPreset(cfg *Config, preset *Preset, explicit string) (*Config, error) {
+// env), records the effective preset's label, and returns that preset.
+func withPreset(cfg *Config, preset *Preset, explicit string) (*Config, *Preset, error) {
 	if explicit != "" {
 		var err error
 		if preset, err = LoadPreset(explicit, ""); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		preset.ApplyTo(&cfg.Analysis)
 	}
@@ -152,7 +150,7 @@ func withPreset(cfg *Config, preset *Preset, explicit string) (*Config, error) {
 	if preset != nil {
 		cfg.Preset = preset.Label
 	}
-	return cfg, nil
+	return cfg, preset, nil
 }
 
 // IsPresetPath reports whether value names a preset file rather than a
@@ -203,6 +201,13 @@ func parsePreset(data []byte, source, label string) (*Preset, error) {
 	if err := dec.Decode(&p); err != nil && !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("invalid preset %q: %w", source, nameTypeErrorKeys(data, err))
 	}
+
+	var found findings
+	found.checkPreset(&p, source, data)
+	if err := found.err(); err != nil {
+		return nil, err
+	}
+	p.warnings = found.warnings
 	return &p, nil
 }
 
@@ -218,7 +223,7 @@ func nameTypeErrorKeys(data []byte, err error) error {
 		return err
 	}
 	keys := map[int]string{}
-	collectKeyLines(&root, "", keys)
+	walkKeys(&root, "", func(path string, line int) { keys[line] = path })
 
 	msgs := make([]string, 0, len(typeErr.Errors))
 	for _, msg := range typeErr.Errors {
@@ -231,11 +236,11 @@ func nameTypeErrorKeys(data []byte, err error) error {
 	return errors.New(strings.Join(msgs, "; "))
 }
 
-// collectKeyLines records the dotted key path of every mapping key by line.
-func collectKeyLines(n *yaml.Node, prefix string, keys map[int]string) {
+// walkKeys calls visit with the dotted path and line of every mapping key.
+func walkKeys(n *yaml.Node, prefix string, visit func(path string, line int)) {
 	if n.Kind == yaml.DocumentNode {
 		for _, c := range n.Content {
-			collectKeyLines(c, prefix, keys)
+			walkKeys(c, prefix, visit)
 		}
 		return
 	}
@@ -248,8 +253,8 @@ func collectKeyLines(n *yaml.Node, prefix string, keys map[int]string) {
 		if prefix != "" {
 			path = prefix + "." + k.Value
 		}
-		keys[k.Line] = path
-		collectKeyLines(v, path, keys)
+		visit(path, k.Line)
+		walkKeys(v, path, visit)
 	}
 }
 

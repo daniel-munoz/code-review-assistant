@@ -93,6 +93,7 @@ Modular detector system identifies common code smells:
 - Built-in presets (`strict`, `standard`, `relaxed`) and custom preset files
 - Environment variable overrides (CRA_ prefix)
 - CLI flag overrides
+- Configuration checks with line numbers and spelling suggestions (`config validate`)
 - Exclude patterns with glob support
 - Per-project or global configuration
 - All thresholds and settings configurable
@@ -458,6 +459,68 @@ comparison:
   stable_threshold: 5.0          # % change for "stable" (default: 5.0)
 ```
 
+### All settings
+
+"Typical" is the range CRA expects. Values outside it still work, but print a warning.
+
+| Setting | Default | Valid values | Typical | Meaning |
+|---|---|---|---|---|
+| `language` | `auto` | `auto`, `go`, `python`, `javascript`, `kotlin` |  | Language to analyze |
+| `preset` | none | text |  | Built-in preset name or path to a preset file |
+| `analysis.exclude_patterns` | `vendor/**`, `**/*_test.go`, `**/testdata/**`, `**/*.pb.go` | a list of text |  | Glob patterns to skip |
+| `analysis.large_file_threshold` | `500` | a whole number, 0 or more | 50 to 5000 | Lines before a file is reported |
+| `analysis.long_function_threshold` | `50` | a whole number, 0 or more | 5 to 500 | Lines before a function is reported |
+| `analysis.min_comment_ratio` | `0.15` | a number, 0 to 1 | 0 to 0.5 | Lowest comment ratio (0.15 = 15%) |
+| `analysis.complexity_threshold` | `10` | a whole number, 0 or more | 2 to 50 | Cyclomatic complexity before a function is reported |
+| `analysis.max_parameters` | `5` | a whole number, 0 or more | 0 to 20 | Function parameters allowed (0 = off) |
+| `analysis.max_nesting_depth` | `4` | a whole number, 0 or more | 0 to 15 | Nesting depth allowed (0 = off) |
+| `analysis.max_return_statements` | `3` | a whole number, 0 or more | 0 to 20 | Return statements allowed per function (0 = off) |
+| `analysis.detect_magic_numbers` | `true` | true or false |  | Report numeric literals |
+| `analysis.detect_duplicate_errors` | `true` | true or false |  | Report repeated error handling |
+| `analysis.detect_non_null_assertions` | `true` | true or false |  | Report `!!` (Kotlin) |
+| `analysis.detect_run_blocking` | `true` | true or false |  | Report `runBlocking` outside `main` (Kotlin) |
+| `analysis.enable_coverage` | `true` | true or false |  | Run test coverage |
+| `analysis.min_coverage_threshold` | `50` | a number, 0 to 100 | 0 to 100 | Lowest coverage percentage |
+| `analysis.coverage_timeout_seconds` | `30` | a whole number, 0 or more | 1 to 3600 | Per package for Go; whole run for JS and Kotlin |
+| `analysis.max_imports` | `10` | a whole number, 0 or more | 1 to 100 | Imports allowed per package |
+| `analysis.max_external_dependencies` | `10` | a whole number, 0 or more | 0 to 200 | External dependencies allowed per package |
+| `analysis.detect_circular_deps` | `true` | true or false |  | Report circular dependencies |
+| `analysis.workers` | `0` | a whole number, 0 or more | 0 to 256 | Files analyzed at once (0 = one per CPU, 1 = sequential) |
+| `output.format` | `console` | `console`, `markdown`, `md`, `json`, `html`, `sarif` |  | Report format |
+| `output.verbose` | `false` | true or false |  | Show per-file details |
+| `output.output_file` | none | text |  | Write the report to this file |
+| `output.json_pretty` | `true` | true or false |  | Indent JSON output |
+| `output.quiet` | `false` | true or false |  | Turn off live status |
+| `output.show_status` | `false` | true or false |  | Show live status even when output is piped |
+| `storage.enabled` | `false` | true or false |  | Turn on report storage |
+| `storage.backend` | `file` | `file`, `sqlite` |  | Where reports are stored |
+| `storage.path` | none | text |  | Storage directory (default: `~/.cra`) |
+| `storage.auto_save` | `false` | true or false |  | Save every report |
+| `storage.project_mode` | `false` | true or false |  | Store in `./.cra` instead of `~/.cra` |
+| `comparison.enabled` | `false` | true or false |  | Compare with an earlier report |
+| `comparison.auto_compare` | `false` | true or false |  | Compare with the latest report automatically |
+| `comparison.stable_threshold` | `5` | a number, 0 or more | 0 to 50 | Percentage change still counted as stable |
+
+### Checking the configuration
+
+CRA checks the config file, environment variables and preset file each time it loads them:
+
+- **Errors stop the run** with exit code 3: values of the wrong type, out of range, or not one of the valid options. All of them are listed at once.
+- **Warnings go to stderr** and the run continues: unknown settings, which are ignored, and unusual values, which still apply.
+
+```
+config.yaml:3: analysis.max_imports: must be 0 or more, got -1
+config.yaml:7: analysis.max_import: unknown setting, ignored (did you mean analysis.max_imports?)
+CRA_OUTPUT_FORMAT: unknown value "jsn" (valid: console, markdown, md, json, html, sarif)
+```
+
+To check without running an analysis, or to see the values that apply after merging all sources:
+
+```bash
+code-review-assistant config validate
+code-review-assistant config show
+```
+
 ### Environment variables
 
 Settings can also come from environment variables. The name is `CRA_` plus the setting's path in the config file, in upper case, with `_` between the parts:
@@ -474,7 +537,7 @@ CRA_ANALYSIS_COMPLEXITY_THRESHOLD=15 code-review-assistant analyze .
 CRA_ANALYSIS_EXCLUDE_PATTERNS="generated/**,**/*.pb.go" code-review-assistant analyze .
 ```
 
-An environment variable overrides the config file, and a CLI flag overrides both. See [Presets](#presets) for how presets rank. Lists are comma-separated and replace the configured list. Empty variables are ignored, and a value of the wrong type stops the run with an error.
+An environment variable overrides the config file, and a CLI flag overrides both. See [Presets](#presets) for how presets rank. Lists are comma-separated and replace the configured list. Empty variables are ignored.
 
 Two settings are currently overridden by flag defaults, whether they come from a config file or the environment: `storage.backend` (use `--storage-backend`), and `output.json_pretty` when you pass `--format json` (use `--json-pretty=false`).
 
@@ -571,6 +634,22 @@ code-review-assistant analyze [path] [flags]
 - `--compare` - Compare with previous report from storage
 - `--storage-backend` - Storage backend: file or sqlite (default: file)
 - `--storage-path` - Custom storage path (default: ~/.cra)
+
+### config validate
+
+Check the config file, environment variables and preset without running an analysis. Exits with 0 when they are valid, even with warnings, and 3 when they are not. See [Checking the configuration](#checking-the-configuration).
+
+```bash
+code-review-assistant config validate [--config <file>] [--preset <name|path>]
+```
+
+### config show
+
+Print the effective configuration as YAML, after applying the preset, config file and environment variables. Other `analyze` flags are not included.
+
+```bash
+code-review-assistant config show [--config <file>] [--preset <name|path>]
+```
 
 ### list-presets
 

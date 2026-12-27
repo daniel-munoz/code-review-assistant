@@ -179,11 +179,12 @@ func validatePath(path string) error {
 
 // loadAndMergeConfig loads configuration and applies CLI flag overrides
 func loadAndMergeConfig(cmd *cobra.Command) (*config.Config, error) {
-	cfg, err := config.LoadConfigWithPreset(GetConfigFile(), presetFlag)
+	loaded, err := loadConfig(cmd, presetFlag)
 	if err != nil {
-		return nil, fmt.Errorf("failed to load configuration: %w", err)
+		return nil, err
 	}
 
+	cfg := loaded.Config
 	overrides := buildOverridesMap(cmd)
 	cfg.Merge(overrides)
 	cfg.Output.ToolVersion = rootCmd.Version

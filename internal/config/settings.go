@@ -1,0 +1,286 @@
+package config
+
+import (
+	"fmt"
+	"math"
+	"reflect"
+	"strconv"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+)
+
+// settingKind is the type of value a setting takes.
+type settingKind int
+
+const (
+	kindString settingKind = iota
+	kindInt
+	kindFloat
+	kindBool
+	kindList
+)
+
+// kindNames says what each kind expects, for error messages.
+var kindNames = map[settingKind]string{
+	kindString: "text",
+	kindInt:    "a whole number",
+	kindFloat:  "a number",
+	kindBool:   "true or false",
+	kindList:   "a list of text",
+}
+
+// setting describes one key a config file may set.
+type setting struct {
+	key   string // dotted path, such as "analysis.max_imports"
+	kind  settingKind
+	index []int // field path in Config
+}
+
+// envVar returns the environment variable that overrides the setting.
+func (s setting) envVar() string { return envVarFor(s.key) }
+
+func envVarFor(key string) string {
+	return envPrefix + strings.ToUpper(strings.ReplaceAll(key, ".", "_"))
+}
+
+// envPrefix starts the name of every environment variable CRA reads.
+const envPrefix = "CRA_"
+
+// settings lists every key in Config, in declaration order.
+var settings = collectSettings(reflect.TypeOf(Config{}), "", nil)
+
+func collectSettings(typ reflect.Type, prefix string, index []int) []setting {
+	var out []setting
+	for i := 0; i < typ.NumField(); i++ {
+		f := typ.Field(i)
+		tag := f.Tag.Get("mapstructure")
+		if tag == "-" {
+			continue
+		}
+		path := append(append([]int{}, index...), i)
+		if f.Type.Kind() == reflect.Struct {
+			out = append(out, collectSettings(f.Type, prefix+tag+".", path)...)
+			continue
+		}
+		out = append(out, setting{key: prefix + tag, kind: kindOf(f.Type), index: path})
+	}
+	return out
+}
+
+func kindOf(typ reflect.Type) settingKind {
+	switch typ.Kind() {
+	case reflect.Int:
+		return kindInt
+	case reflect.Float64:
+		return kindFloat
+	case reflect.Bool:
+		return kindBool
+	case reflect.Slice:
+		return kindList
+	case reflect.String:
+		return kindString
+	default:
+		panic(fmt.Sprintf("config field type %s has no setting kind", typ))
+	}
+}
+
+func findSetting(key string) *setting {
+	for i := range settings {
+		if settings[i].key == key {
+			return &settings[i]
+		}
+	}
+	return nil
+}
+
+// isSection reports whether key groups other settings, like "analysis".
+func isSection(key string) bool {
+	for _, s := range settings {
+		if strings.HasPrefix(s.key, key+".") {
+			return true
+		}
+	}
+	return false
+}
+
+// numberRule limits a numeric setting. Values outside min and max are errors;
+// values outside low and high are allowed but unusual.
+type numberRule struct {
+	min, max  float64
+	low, high float64
+}
+
+var noLimit = math.Inf(1)
+
+// numberRules covers every numeric setting. A low of 0 means that 0 is a
+// normal choice, usually because it switches the check off.
+var numberRules = map[string]numberRule{
+	"analysis.large_file_threshold":      {min: 0, max: noLimit, low: 50, high: 5000},
+	"analysis.long_function_threshold":   {min: 0, max: noLimit, low: 5, high: 500},
+	"analysis.min_comment_ratio":         {min: 0, max: 1, low: 0, high: 0.5},
+	"analysis.complexity_threshold":      {min: 0, max: noLimit, low: 2, high: 50},
+	"analysis.max_parameters":            {min: 0, max: noLimit, low: 0, high: 20},
+	"analysis.max_nesting_depth":         {min: 0, max: noLimit, low: 0, high: 15},
+	"analysis.max_return_statements":     {min: 0, max: noLimit, low: 0, high: 20},
+	"analysis.min_coverage_threshold":    {min: 0, max: 100, low: 0, high: 100},
+	"analysis.coverage_timeout_seconds":  {min: 0, max: noLimit, low: 1, high: 3600},
+	"analysis.max_imports":               {min: 0, max: noLimit, low: 1, high: 100},
+	"analysis.max_external_dependencies": {min: 0, max: noLimit, low: 0, high: 200},
+	"analysis.workers":                   {min: 0, max: noLimit, low: 0, high: 256},
+	"comparison.stable_threshold":        {min: 0, max: noLimit, low: 0, high: 50},
+}
+
+// settingOptions lists the values of settings that take one of a fixed set.
+var settingOptions = map[string][]string{
+	"language":        {"auto", "go", "python", "javascript", "kotlin"},
+	"output.format":   {"console", "markdown", "md", "json", "html", "sarif"},
+	"storage.backend": {"file", "sqlite"},
+}
+
+// deprecatedKeys maps a setting that was removed or renamed to what to do
+// instead. Add a key here when removing it from Config.
+var deprecatedKeys = map[string]string{}
+
+// check returns why value can't be used for the setting (invalid), or else why
+// it looks like a mistake (unusual). Both are empty for a normal value.
+func (s setting) check(value any) (invalid, unusual string) {
+	if s.kind == kindList {
+		return checkList(value), ""
+	}
+	parsed, ok := s.parse(value)
+	if !ok {
+		return fmt.Sprintf("expected %s, got %s", kindNames[s.kind], describe(value)), ""
+	}
+	switch v := parsed.(type) {
+	case string:
+		return s.checkOption(v), ""
+	case float64:
+		return numberRules[s.key].check(v)
+	}
+	return "", ""
+}
+
+// parse converts value the way loading does, but refuses conversions that
+// would change it, such as 12.7 to 12. Numbers are returned as float64.
+func (s setting) parse(value any) (any, bool) {
+	switch value.(type) {
+	case string, bool, int, int64, uint64, float64:
+	default:
+		return nil, false
+	}
+
+	text := fmt.Sprint(value)
+	switch s.kind {
+	case kindInt:
+		return parseWhole(value, text)
+	case kindFloat:
+		f, err := strconv.ParseFloat(text, 64)
+		return f, err == nil
+	case kindBool:
+		b, err := strconv.ParseBool(text)
+		return b, err == nil
+	default:
+		return text, true
+	}
+}
+
+// parseWhole parses a whole number, accepting a float like 12.0 but not 12.7.
+func parseWhole(value any, text string) (float64, bool) {
+	if f, isFloat := value.(float64); isFloat {
+		return f, f == math.Trunc(f) && !math.IsInf(f, 0)
+	}
+	n, err := strconv.ParseInt(text, 0, strconv.IntSize)
+	return float64(n), err == nil
+}
+
+func (s setting) checkOption(value string) string {
+	options, limited := settingOptions[s.key]
+	if !limited {
+		return ""
+	}
+	for _, o := range options {
+		if o == value {
+			return ""
+		}
+	}
+	return fmt.Sprintf("unknown value %q (valid: %s)", value, strings.Join(options, ", "))
+}
+
+func (r numberRule) check(v float64) (invalid, unusual string) {
+	if !(v >= r.min && v <= r.max) { // written so that NaN fails
+		want := fmt.Sprintf("between %v and %v", r.min, r.max)
+		if r.max == noLimit {
+			want = fmt.Sprintf("%v or more", r.min)
+		}
+		return fmt.Sprintf("must be %s, got %v", want, v), ""
+	}
+	if v < r.low || v > r.high {
+		return "", fmt.Sprintf("%v is unusual (typical: %v to %v)", v, r.low, r.high)
+	}
+	return "", ""
+}
+
+func checkList(value any) string {
+	items, ok := value.([]any)
+	if !ok {
+		if _, isText := value.(string); isText {
+			return "" // comma-separated
+		}
+		return fmt.Sprintf("expected %s, got %s", kindNames[kindList], describe(value))
+	}
+	for _, item := range items {
+		switch item.(type) {
+		case []any, map[string]any, nil:
+			return fmt.Sprintf("expected %s, got %s inside it", kindNames[kindList], describe(item))
+		}
+	}
+	return ""
+}
+
+// describe names a config value in an error message.
+func describe(value any) string {
+	switch v := value.(type) {
+	case nil:
+		return "nothing"
+	case string:
+		return strconv.Quote(v)
+	case []any:
+		return "a list"
+	case map[string]any:
+		return "a section"
+	default:
+		return fmt.Sprint(v)
+	}
+}
+
+// YAML returns the configuration as a config file that loads back to the same
+// values.
+func (c *Config) YAML() ([]byte, error) {
+	root := &yaml.Node{Kind: yaml.MappingNode}
+	sections := map[string]*yaml.Node{"": root}
+	for _, s := range settings {
+		if s.key == "preset" && c.Preset == "" {
+			continue // an empty preset name is not valid
+		}
+		value := &yaml.Node{}
+		if err := value.Encode(reflect.ValueOf(c).Elem().FieldByIndex(s.index).Interface()); err != nil {
+			return nil, fmt.Errorf("failed to write setting %s: %w", s.key, err)
+		}
+
+		section, name, nested := strings.Cut(s.key, ".")
+		if !nested {
+			section, name = "", s.key
+		}
+		if sections[section] == nil {
+			sections[section] = &yaml.Node{Kind: yaml.MappingNode}
+			root.Content = append(root.Content, scalarNode(section), sections[section])
+		}
+		sections[section].Content = append(sections[section].Content, scalarNode(name), value)
+	}
+	return yaml.Marshal(root)
+}
+
+func scalarNode(value string) *yaml.Node {
+	return &yaml.Node{Kind: yaml.ScalarNode, Value: value}
+}
