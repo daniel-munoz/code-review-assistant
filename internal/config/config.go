@@ -1,11 +1,6 @@
 package config
 
 import (
-	"fmt"
-	"os"
-	"path/filepath"
-	"strings"
-
 	"github.com/daniel-munoz/code-review-assistant/internal/constants"
 	"github.com/spf13/viper"
 )
@@ -236,26 +231,11 @@ func LoadConfig(configPath string) (*Config, error) {
 // Either way a preset only sets the keys in PresetAnalysis. Relative preset
 // paths resolve against the config file's directory for "preset:", and against
 // the working directory otherwise.
+//
+// Problems that don't stop loading are dropped; use Load to get them.
 func LoadConfigWithPreset(configPath, explicitPreset string) (*Config, error) {
-	explicit := strings.TrimSpace(explicitPreset)
-	if explicit == "" {
-		explicit = strings.TrimSpace(os.Getenv("CRA_PRESET"))
-	}
-
-	v := viper.New()
-	registerDefaults(v)
-
-	preset, err := readConfigAndPreset(v, configPath, explicit)
-	if err != nil {
-		return nil, err
-	}
-
-	var cfg Config
-	if err := v.Unmarshal(&cfg); err != nil {
-		return nil, fmt.Errorf("error parsing config: %w", err)
-	}
-
-	return withPreset(&cfg, preset, explicit)
+	loaded, err := Load(configPath, explicitPreset)
+	return loaded.Config, err
 }
 
 // registerDefaults sets every config key's default in v.
@@ -295,59 +275,6 @@ func registerDefaults(v *viper.Viper) {
 	v.SetDefault("comparison.enabled", defaults.Comparison.Enabled)
 	v.SetDefault("comparison.auto_compare", defaults.Comparison.AutoCompare)
 	v.SetDefault("comparison.stable_threshold", defaults.Comparison.StableThreshold)
-}
-
-// readConfigFile enables CRA_* env vars and reads the config file, either
-// configPath or config.yaml from the current directory or ~/.cra.
-func readConfigFile(v *viper.Viper, configPath string) error {
-	// Environment variables: analysis.max_imports is CRA_ANALYSIS_MAX_IMPORTS
-	v.SetEnvPrefix("CRA") // Code Review Assistant
-	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
-	v.AutomaticEnv()
-
-	// Config file
-	if configPath != "" {
-		// Explicit config path provided
-		v.SetConfigFile(configPath)
-	} else {
-		// Search for config in standard locations
-		v.SetConfigName("config")
-		v.SetConfigType("yaml")
-
-		// Current directory
-		v.AddConfigPath(".")
-
-		// User config directory
-		if homeDir, err := os.UserHomeDir(); err == nil {
-			v.AddConfigPath(filepath.Join(homeDir, ".cra"))
-		}
-	}
-
-	// Read config file (optional - don't fail if not found)
-	if err := v.ReadInConfig(); err != nil {
-		if _, ok := err.(viper.ConfigFileNotFoundError); !ok {
-			// Config file found but error reading it
-			return fmt.Errorf("error reading config file: %w", err)
-		}
-		// Config file not found - use defaults, this is OK
-	}
-	return openNullSections(v)
-}
-
-// openNullSections turns sections with no active keys, like the "analysis:" of
-// a file written by init, into empty maps. Viper treats the null as a value and
-// takes the whole section from the defaults, skipping env vars for its keys.
-func openNullSections(v *viper.Viper) error {
-	for _, key := range v.AllKeys() {
-		// Only a null section is listed as a key yet resolves to a map.
-		if _, ok := v.Get(key).(map[string]any); !ok {
-			continue
-		}
-		if err := v.MergeConfigMap(map[string]any{key: map[string]any{}}); err != nil {
-			return fmt.Errorf("error reading config section %q: %w", key, err)
-		}
-	}
-	return nil
 }
 
 // Merge merges CLI flag overrides into the configuration.

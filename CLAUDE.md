@@ -52,6 +52,7 @@ Detectors are written per language because each works on its own AST.
 4. For a new setting, add:
    - the default in `internal/constants/thresholds.go`
    - the field, default and override merge in `internal/config/config.go`
+   - its limits or valid options in `internal/config/settings.go` (required for numbers)
    - the field in `internal/config/presets.go` and a value in all three `internal/config/presets/*.yaml`
    - the documented option in `config/config.yaml`, the template in `cmd/init.go`, and `README.md`
 5. Add a case to the language's `testdata/` fixture and a test that covers both a hit and a near miss.
@@ -64,5 +65,5 @@ Detectors are written per language because each works on its own AST.
 2. Call `language.Register` in the package's `init()`.
 3. Add a blank import in `internal/orchestrator/orchestrator.go`. Without it the language is never registered.
 4. Add its manifest files to `DetectLanguage` in `internal/language/registry.go`. Order is priority: the first match wins.
-5. Add the name to the lists in `cmd/analyze.go`, `cmd/init.go`, `config/config.yaml`, `action.yml` and `README.md`.
+5. Add the name to the lists in `internal/config/settings.go`, `cmd/analyze.go`, `cmd/init.go`, `config/config.yaml`, `action.yml` and `README.md`.
 6. Add fixtures under `testdata/<lang>/` and tests for the parser, detectors and detection.

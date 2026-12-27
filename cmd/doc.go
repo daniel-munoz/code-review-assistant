@@ -7,6 +7,7 @@
 // # Commands
 //
 // - analyze: Run code analysis on a Go project
+// - config validate, config show: Check or print the configuration
 //
 // # Usage
 //
