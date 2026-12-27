@@ -394,6 +394,13 @@ Default exclude patterns:
 
 Create a `config.yaml` file in your project root or `~/.cra/config.yaml` for global settings:
 
+```bash
+code-review-assistant init --local   # ./config.yaml for this project
+code-review-assistant init           # ~/.cra/config.yaml for all projects
+```
+
+The generated file lists every setting with its default, commented out, so it changes nothing until you uncomment a line. The main settings are:
+
 ```yaml
 # Optional preset: strict, standard, relaxed, or a path (see Presets below)
 # preset: standard
