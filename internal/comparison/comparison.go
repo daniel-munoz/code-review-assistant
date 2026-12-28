@@ -351,6 +351,12 @@ const (
 	TrendStable TrendDirection = iota
 	TrendImproving
 	TrendWorsening
+
+	// Only a History uses these. --compare writes the numbers to JSON, so the
+	// order must not change.
+	TrendIncreasing // A size grew, which is neither good nor bad
+	TrendDecreasing // A size shrank
+	TrendUnknown    // Fewer than two runs measured the metric
 )
 
 // String returns a human-readable representation of the trend.
@@ -362,6 +368,10 @@ func (t TrendDirection) String() string {
 		return "WORSENING"
 	case TrendStable:
 		return "STABLE"
+	case TrendIncreasing:
+		return "INCREASING"
+	case TrendDecreasing:
+		return "DECREASING"
 	default:
 		return "UNKNOWN"
 	}
@@ -376,6 +386,10 @@ func (t TrendDirection) Icon() string {
 		return "📉"
 	case TrendStable:
 		return "➡️"
+	case TrendIncreasing:
+		return "🔼"
+	case TrendDecreasing:
+		return "🔽"
 	default:
 		return "❓"
 	}

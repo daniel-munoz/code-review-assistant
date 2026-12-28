@@ -7,6 +7,7 @@
 // # Commands
 //
 // - analyze: Run code analysis on a Go project
+// - trends: Show how the metrics changed over the stored runs
 // - config validate, config show: Check or print the configuration
 //
 // # Usage
