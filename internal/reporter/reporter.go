@@ -42,8 +42,13 @@ type Reporter interface {
 //   - "json": JSON output for programmatic consumption
 //   - "html": Interactive HTML dashboard with charts and visualizations
 //
+// A DepGraphFormat takes precedence: the output is then only the dependency graph.
+//
 // Returns an error if the configured format is not supported.
 func NewReporter(cfg *config.OutputConfig) (Reporter, error) {
+	if cfg.DepGraphFormat != "" {
+		return newDepGraphReporter(cfg)
+	}
 	switch cfg.Format {
 	case "console", "":
 		return NewConsoleReporter(cfg), nil

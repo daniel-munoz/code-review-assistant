@@ -3,6 +3,7 @@ package analyzer
 import (
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer/detectors"
 	"github.com/daniel-munoz/code-review-assistant/internal/coverage"
+	"github.com/daniel-munoz/code-review-assistant/internal/dependencies"
 	"github.com/daniel-munoz/code-review-assistant/internal/git"
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
 )
@@ -166,6 +167,10 @@ type DependencyReport struct {
 	// DeclaredDependencies are the packages that the project's manifest files
 	// ask for. Only Python reports them.
 	DeclaredDependencies []string `json:"declared_dependencies,omitempty"`
+
+	// Graph is what the graph in the HTML report and --dep-graph-format draw.
+	// It isn't part of JSON output or saved reports.
+	Graph *dependencies.Graph `json:"-"`
 }
 
 // PackageDependencies represents import analysis for a single Go package.

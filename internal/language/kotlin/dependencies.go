@@ -3,6 +3,7 @@ package kotlin
 import (
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/dependencies"
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
@@ -79,8 +80,45 @@ func (a *DependencyAnalyzer) Analyze(files []*parser.FileMetrics) ([]*dependenci
 // packages. Only internal (project-declared) targets become graph edges;
 // self-edges are excluded so intra-package imports never report a cycle.
 func (a *DependencyAnalyzer) DetectCircularDependencies(files []*parser.FileMetrics) ([]*dependencies.CircularDependency, error) {
-	declared := declaredPackages(files)
+	return dependencies.FindCycles(internalImports(files, declaredPackages(files))), nil
+}
 
+// DependencyGraph returns the graph of the declared packages. Imports name a
+// class or function, so they are drawn as the package that has it.
+func (a *DependencyAnalyzer) DependencyGraph(files []*parser.FileMetrics) (*dependencies.Graph, error) {
+	declared := declaredPackages(files)
+	b := dependencies.NewGraphBuilder(dependencies.CyclicLinks(internalImports(files, declared)))
+	for pkgName, pkgFiles := range groupByPackage(files) {
+		b.AddPackage(pkgName)
+		for _, file := range pkgFiles {
+			for _, imp := range file.Imports {
+				target := internalTarget(imp, declared)
+				if target == "" {
+					target = importedPackage(imp)
+				}
+				b.AddImport(pkgName, target, categorizeImport(imp, declared))
+			}
+		}
+	}
+	return b.Build(), nil
+}
+
+// importedPackage guesses the package of an import from outside the project.
+// The last part names a class or function, and by convention only classes start
+// with a capital letter, so java.util.Map.Entry is in java.util.
+func importedPackage(imp string) string {
+	segments := strings.Split(imp, ".")
+	end := max(1, len(segments)-1)
+	for i := 1; i < end; i++ {
+		if unicode.IsUpper([]rune(segments[i] + " ")[0]) {
+			end = i
+		}
+	}
+	return strings.Join(segments[:end], ".")
+}
+
+// internalImports maps each declared package to the ones it imports.
+func internalImports(files []*parser.FileMetrics, declared map[string]bool) map[string][]string {
 	graph := make(map[string][]string)
 	for pkgName, pkgFiles := range groupByPackage(files) {
 		seen := make(map[string]bool)
@@ -98,8 +136,7 @@ func (a *DependencyAnalyzer) DetectCircularDependencies(files []*parser.FileMetr
 		sort.Strings(edges)
 		graph[pkgName] = edges
 	}
-
-	return dependencies.FindCycles(graph), nil
+	return graph
 }
 
 // declaredPackages collects the set of packages declared in the project.

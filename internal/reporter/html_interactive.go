@@ -19,6 +19,11 @@ var htmlFiltersJS string
 //go:embed assets/html_dashboard.js
 var htmlDashboardJS string
 
+// htmlGraphJS draws the dependency graph with vis-network.
+//
+//go:embed assets/html_graph.js
+var htmlGraphJS string
+
 //go:embed assets/html_dashboard.css
 var htmlDashboardCSS string
 
@@ -31,6 +36,11 @@ func dashboardStyles() template.CSS {
 // It has no dependencies, unlike the charts, so it also works offline.
 func dashboardScript() template.JS {
 	return template.JS("(function () {\n'use strict';\n" + htmlFiltersJS + htmlDashboardJS + "})();\n")
+}
+
+// graphScript returns the JavaScript that draws the dependency graph.
+func graphScript() template.JS {
+	return template.JS(htmlGraphJS)
 }
 
 // detectorOption is one entry in the detector filter.

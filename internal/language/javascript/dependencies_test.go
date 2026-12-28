@@ -1,11 +1,14 @@
 package javascript
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/daniel-munoz/code-review-assistant/internal/dependencies"
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
 )
 
@@ -227,4 +230,43 @@ func TestAreCyclesEquivalent(t *testing.T) {
 			assert.Equal(t, tt.expected, result)
 		})
 	}
+}
+
+func TestDependencyGraph(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name string, imports ...string) *parser.FileMetrics {
+		path := filepath.Join(dir, filepath.FromSlash(name))
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+		require.NoError(t, os.WriteFile(path, nil, 0o644))
+		return &parser.FileMetrics{FilePath: path, Imports: imports}
+	}
+	files := []*parser.FileMetrics{
+		write("app.ts", "./src/ui", "./helper", "lodash/fp", "lodash", "@scope/kit/button"),
+		write("helper.ts", "node:fs", "fs/promises"),
+		write("src/ui/index.ts", "../data/store", "../missing/thing"),
+		write("src/ui/view.ts", "./index"),
+		write("src/data/store.ts", "../ui/view"),
+		// one and two import each other, but no file is in a cycle
+		write("one/a.ts", "../two/a"),
+		write("one/b.ts"),
+		write("two/a.ts"),
+		write("two/b.ts", "../one/b"),
+	}
+
+	a, err := NewDependencyAnalyzer(dir)
+	require.NoError(t, err)
+	graph, err := a.DependencyGraph(files)
+	require.NoError(t, err)
+
+	assert.Equal(t, []dependencies.GraphEdge{
+		{From: "(root)", To: "external:@scope/kit"},
+		{From: "(root)", To: "external:lodash"},
+		{From: "(root)", To: "src/ui"},
+		{From: "(root)", To: "stdlib:fs"},
+		{From: "one", To: "two"},
+		{From: "src/data", To: "src/ui", Cyclic: true},
+		{From: "src/ui", To: "src/data", Cyclic: true},
+		{From: "src/ui", To: "src/missing"},
+		{From: "two", To: "one"},
+	}, graph.Edges)
 }

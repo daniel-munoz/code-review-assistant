@@ -25,6 +25,13 @@
 // 3. Detects back edges (cycles) during traversal
 // 4. Normalizes and deduplicates cycles
 //
+// # Dependency Graph
+//
+// GraphBuilder collects packages and imports into a Graph, which the HTML report
+// and --dep-graph-format draw. CyclicLinks finds every import that is part of a
+// cycle, where FindCycles reports a sample. A language can thus have a package
+// appear once in the graph, whatever its import statements call it.
+//
 // # Usage
 //
 // For Go analysis:

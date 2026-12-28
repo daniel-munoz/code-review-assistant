@@ -320,6 +320,7 @@ func TestHTMLReporter_Report_WithDependencies(t *testing.T) {
 		CircularDependencies: []*analyzer.CircularDependency{
 			{Cycle: []string{"pkg/a", "pkg/b", "pkg/a"}},
 		},
+		Graph: sampleGraph(),
 	}
 
 	result := &analyzer.AnalysisResult{

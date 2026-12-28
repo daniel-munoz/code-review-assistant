@@ -45,6 +45,9 @@ type DependencyAnalyzer interface {
 	Analyze(files []*parserPkg.FileMetrics) ([]*dependencies.PackageDependencies, error)
 	// DetectCircularDependencies finds circular import chains.
 	DetectCircularDependencies(files []*parserPkg.FileMetrics) ([]*dependencies.CircularDependency, error)
+	// DependencyGraph returns which packages import which, with the circular
+	// imports marked.
+	DependencyGraph(files []*parserPkg.FileMetrics) (*dependencies.Graph, error)
 }
 
 // DeclaredDependencyLister is a DependencyAnalyzer that also reads the
@@ -491,6 +494,7 @@ func (ma *MetricsAnalyzer) analyzeDependenciesWithRunner(depAnalyzer DependencyA
 		TotalPackages:        len(packageDeps),
 		HighImportCount:      0,
 		HighExternalCount:    0,
+		Graph:                ma.dependencyGraph(depAnalyzer, metrics),
 	}
 
 	// Convert package dependencies and check thresholds
@@ -551,6 +555,22 @@ func (ma *MetricsAnalyzer) analyzeDependenciesWithRunner(depAnalyzer DependencyA
 	}
 
 	return report
+}
+
+// dependencyGraph returns the project's dependency graph, or nil if it can't be
+// built. Cycles are marked only when the configuration asks to detect them.
+func (ma *MetricsAnalyzer) dependencyGraph(depAnalyzer DependencyAnalyzer, metrics []*parserPkg.FileMetrics) *dependencies.Graph {
+	graph, err := depAnalyzer.DependencyGraph(metrics)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Warning: Failed to build the dependency graph: %v\n", err)
+		return nil
+	}
+	if !ma.config.DetectCircularDeps {
+		for i := range graph.Edges {
+			graph.Edges[i].Cyclic = false
+		}
+	}
+	return graph
 }
 
 // emptyIfNil returns an empty slice for a nil one, so that JSON reports get []

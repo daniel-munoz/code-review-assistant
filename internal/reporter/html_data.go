@@ -3,10 +3,10 @@ package reporter
 import (
 	"context"
 	"encoding/json"
-	"strings"
 	"time"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer"
+	"github.com/daniel-munoz/code-review-assistant/internal/dependencies"
 	"github.com/daniel-munoz/code-review-assistant/internal/storage"
 )
 
@@ -56,13 +56,25 @@ type HeatmapCell struct {
 type DependencyGraphData struct {
 	Nodes []GraphNode `json:"nodes"`
 	Edges []GraphEdge `json:"edges"`
+	Types []GraphType `json:"-"` // Choices in the type filter
 }
+
+// GraphType is a kind of package that the graph can show or hide
+type GraphType struct {
+	Kind, Label, Color string
+	Count              int
+}
+
+// cycleWidth is the width of the edges in a circular dependency
+const cycleWidth = 3
 
 // GraphNode represents a package in the dependency graph
 type GraphNode struct {
 	ID    string `json:"id"`
+	Name  string `json:"name"` // Full package name
 	Label string `json:"label"`
 	Group string `json:"group"` // "stdlib", "internal", "external"
+	Color string `json:"color"`
 	Value int    `json:"value"` // Size based on import count
 	Title string `json:"title"` // Tooltip text
 }
@@ -94,7 +106,7 @@ func buildChartData(result *analyzer.AnalysisResult, store storage.Storage) *Cha
 
 	// Only build dependency graph if dependency data exists
 	if result.Dependencies != nil {
-		data.DependencyGraph = buildDependencyGraph(result.Dependencies)
+		data.DependencyGraph = buildDependencyGraph(result.Dependencies.Graph)
 	}
 
 	// Only build time series if storage is available
@@ -323,175 +335,53 @@ func getRelativeSize(loc int) int {
 	}
 }
 
-// buildDependencyGraph creates network graph data from dependency analysis
-func buildDependencyGraph(deps *analyzer.DependencyReport) *DependencyGraphData {
-	if deps == nil || len(deps.Packages) == 0 {
+// buildDependencyGraph creates network graph data from the dependency graph
+func buildDependencyGraph(graph *dependencies.Graph) *DependencyGraphData {
+	if graph == nil || len(graph.Nodes) == 0 {
 		return nil
 	}
 
-	graph := &DependencyGraphData{
-		Nodes: make([]GraphNode, 0),
-		Edges: make([]GraphEdge, 0),
-	}
+	imports, importedBy := make(map[string]int), make(map[string]int)
+	data := &DependencyGraphData{Edges: make([]GraphEdge, 0, len(graph.Edges))}
+	for _, edge := range graph.Edges {
+		imports[edge.From]++
+		importedBy[edge.To]++
 
-	nodeMap := make(map[string]bool)
-	circularEdges := buildCircularEdgeSet(deps.CircularDependencies)
-
-	// Create nodes for all packages first, so edges can resolve their
-	// targets against the complete set of declared packages
-	packageNames := make(map[string]bool)
-	for _, pkg := range deps.Packages {
-		addPackageNode(graph, &nodeMap, pkg)
-		packageNames[pkg.PackageName] = true
-	}
-
-	for _, pkg := range deps.Packages {
-		addDependencyEdges(graph, &nodeMap, pkg, packageNames, circularEdges)
-	}
-
-	return graph
-}
-
-// buildCircularEdgeSet creates a set of edge keys that are part of circular dependencies
-func buildCircularEdgeSet(circularDeps []*analyzer.CircularDependency) map[string]bool {
-	circularEdges := make(map[string]bool)
-
-	for _, circular := range circularDeps {
-		if len(circular.Cycle) < 2 {
-			continue
+		drawn := GraphEdge{From: edge.From, To: edge.To, Width: 1}
+		if edge.Cyclic {
+			drawn.Color, drawn.Width = cycleColor, cycleWidth
 		}
-		// Mark all edges in the circular chain
-		for i := 0; i < len(circular.Cycle)-1; i++ {
-			edgeKey := circular.Cycle[i] + "->" + circular.Cycle[i+1]
-			circularEdges[edgeKey] = true
-		}
+		data.Edges = append(data.Edges, drawn)
 	}
 
-	return circularEdges
+	count := make(map[string]int)
+	for _, node := range graph.Nodes {
+		count[node.Kind]++
+		data.Nodes = append(data.Nodes, buildGraphNode(node, imports[node.ID], importedBy[node.ID]))
+	}
+	for _, kind := range dependencies.GraphKinds {
+		data.Types = append(data.Types, GraphType{Kind: kind, Label: graphStyles[kind].label, Color: graphStyles[kind].border, Count: count[kind]})
+	}
+	return data
 }
 
-// addPackageNode adds a node for the given package if it doesn't already exist
-func addPackageNode(graph *DependencyGraphData, nodeMap *map[string]bool, pkg *analyzer.PackageDependencies) {
-	if (*nodeMap)[pkg.PackageName] {
-		return
+// buildGraphNode draws a package. Only the project's own packages have known
+// imports, so the others say just what uses them.
+func buildGraphNode(node dependencies.GraphNode, imports, importedBy int) GraphNode {
+	style := graphStyles[node.Kind]
+	title := node.Name + "\n" + style.label + "\n"
+	if node.Kind == dependencies.KindInternal {
+		title += "Imports: " + formatNumber(imports) + "\n"
 	}
-
-	label := extractShortLabel(pkg.PackageName)
-	group := determineNodeGroup(pkg)
-	title := buildNodeTooltip(pkg)
-
-	node := GraphNode{
-		ID:    pkg.PackageName,
-		Label: label,
-		Group: group,
-		Value: pkg.TotalImports,
-		Title: title,
+	return GraphNode{
+		ID:    node.ID,
+		Name:  node.Name,
+		Label: node.Label,
+		Group: node.Kind,
+		Color: style.border,
+		Value: max(1, imports),
+		Title: title + "Imported by: " + formatNumber(importedBy),
 	}
-
-	graph.Nodes = append(graph.Nodes, node)
-	(*nodeMap)[pkg.PackageName] = true
-}
-
-// addDependencyEdges creates edges for all internal dependencies of a package
-func addDependencyEdges(graph *DependencyGraphData, nodeMap *map[string]bool, pkg *analyzer.PackageDependencies, packageNames map[string]bool, circularEdges map[string]bool) {
-	seen := make(map[string]bool)
-	for _, imp := range pkg.InternalImports {
-		to := resolveImportToPackage(imp, packageNames)
-		if to == pkg.PackageName || seen[to] {
-			continue
-		}
-		seen[to] = true
-		ensureImportedNodeExists(graph, nodeMap, to)
-		addEdge(graph, pkg.PackageName, to, circularEdges)
-	}
-}
-
-// resolveImportToPackage maps an internal import to the declared package it
-// belongs to. Go and JS imports are package paths and match directly; JVM
-// imports name a class inside a package (com.example.policy.PolicyMode,
-// possibly nested like ...Alpha.Companion), so dot-segments are stripped from
-// the right until a declared package matches. Cycle chains are expressed at
-// package level, so edges must be too for circular highlighting to apply.
-func resolveImportToPackage(imp string, packageNames map[string]bool) string {
-	if packageNames[imp] || strings.Contains(imp, "/") {
-		return imp
-	}
-	for c := strings.TrimSuffix(imp, ".*"); ; {
-		i := strings.LastIndex(c, ".")
-		if i < 0 {
-			return imp
-		}
-		c = c[:i]
-		if packageNames[c] {
-			return c
-		}
-	}
-}
-
-// ensureImportedNodeExists adds a node for an imported package if it doesn't exist
-func ensureImportedNodeExists(graph *DependencyGraphData, nodeMap *map[string]bool, importPath string) {
-	if (*nodeMap)[importPath] {
-		return
-	}
-
-	node := GraphNode{
-		ID:    importPath,
-		Label: extractShortLabel(importPath),
-		Group: "internal",
-		Value: 1,
-		Title: importPath,
-	}
-
-	graph.Nodes = append(graph.Nodes, node)
-	(*nodeMap)[importPath] = true
-}
-
-// addEdge creates an edge between two packages, highlighting circular dependencies
-func addEdge(graph *DependencyGraphData, from, to string, circularEdges map[string]bool) {
-	edgeKey := from + "->" + to
-	edge := GraphEdge{
-		From:  from,
-		To:    to,
-		Width: 1,
-	}
-
-	// Highlight circular dependencies in red
-	if circularEdges[edgeKey] {
-		edge.Color = "#ef4444" // Red
-		edge.Width = 3
-	}
-
-	graph.Edges = append(graph.Edges, edge)
-}
-
-// extractShortLabel extracts the short package name from a full package path
-func extractShortLabel(fullPath string) string {
-	label := fullPath
-	if idx := len(label) - 1; idx >= 0 {
-		for i := idx; i >= 0; i-- {
-			if label[i] == '/' {
-				label = label[i+1:]
-				break
-			}
-		}
-	}
-	return label
-}
-
-// determineNodeGroup determines the visual group for a package node
-func determineNodeGroup(pkg *analyzer.PackageDependencies) string {
-	if len(pkg.ExternalImports) > 0 && len(pkg.InternalImports) == 0 {
-		return "external"
-	}
-	return "internal"
-}
-
-// buildNodeTooltip creates a tooltip with package details
-func buildNodeTooltip(pkg *analyzer.PackageDependencies) string {
-	return pkg.PackageName + "\\n" +
-		"Total imports: " + formatNumber(pkg.TotalImports) + "\\n" +
-		"Internal: " + formatNumber(len(pkg.InternalImports)) + "\\n" +
-		"External: " + formatNumber(len(pkg.ExternalImports))
 }
 
 // toJSON converts ChartData to JSON string for embedding in HTML

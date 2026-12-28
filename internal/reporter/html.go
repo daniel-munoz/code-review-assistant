@@ -203,6 +203,7 @@ func (hr *HTMLReporter) templateFuncs() template.FuncMap {
 		"detectorLabel":   formatIssueTypeForChart,
 		"dashboardScript": dashboardScript,
 		"dashboardStyles": dashboardStyles,
+		"graphScript":     graphScript,
 		"trendIcon":       trendIcon,
 		"trendClass":      trendClass,
 		"formatDelta":     formatDelta,

@@ -334,6 +334,8 @@ func resetAnalyzeFlags() {
 	withDeps = false
 	quickMode = false
 	presetFlag = ""
+	depGraphFormat = ""
+	depGraphTypes = []string{"internal"}
 }
 
 func TestGetTargetPath(t *testing.T) {

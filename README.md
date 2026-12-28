@@ -211,6 +211,10 @@ code-review-assistant analyze . --format html --output-file dashboard.html
 
 # SARIF for GitHub code scanning and reviewdog
 code-review-assistant analyze . --format sarif --output-file cra.sarif
+
+# Only the dependency graph, for Graphviz or as an image
+code-review-assistant analyze . --dep-graph-format dot --output-file deps.dot
+code-review-assistant analyze . --dep-graph-format svg --output-file deps.svg
 ```
 
 ### Historical Tracking
@@ -315,8 +319,28 @@ repos:
 - **Shareable links**: the search and filters are kept in the URL, for example `dashboard.html#severity=error&file=internal/**`.
 - **Sorting**: click a column header, and click it again to reverse the order.
 - **Navigation**: sections fold, and most numbers at the top link to their details. The error, warning and info counts also filter the issues.
+- **Dependency graph**: checkboxes show or hide internal, external and standard library packages. It starts with internal ones only. Click a package to highlight what it imports and what imports it. Circular dependencies are red, and the layout is the same every time. These choices are not part of the link.
 
 Search, filters and sorting work offline. The charts load Chart.js and vis-network from a CDN. Without JavaScript, all the tables and issues are still there.
+
+### Dependency Graph Export
+
+`--dep-graph-format` writes the dependency graph instead of a report, to stdout or to `--output-file`. The same code always gives the same DOT file.
+
+```bash
+# DOT, for Graphviz and other tools
+code-review-assistant analyze . --dep-graph-format dot -o deps.dot
+
+# SVG, with external packages too
+code-review-assistant analyze . --dep-graph-format svg --dep-graph-types internal,external -o deps.svg
+```
+
+- SVG needs the `dot` command of [Graphviz](https://graphviz.org/download/). DOT doesn't.
+- `--dep-graph-types` picks the packages to include: `internal` (default), `external` and `stdlib`.
+- A node is an import path in Go, a directory in JavaScript/TypeScript, a module in Python and a declared package in Kotlin. Imports in a circular dependency are red. A cycle between files of the same JavaScript/TypeScript directory has no link to color, so look for it in the report.
+- These runs skip test coverage and are not saved to history. `--fail-on` still works for the other checks.
+- With a diff flag, add `--with-deps`. The graph then covers the whole project.
+- An `output_file` in the config file is for reports, so the graph ignores it.
 
 ### PR Annotations with SARIF
 
@@ -856,6 +880,8 @@ code-review-assistant analyze [path] [flags]
 - `--format, -f` - Output format: console, markdown, json, html, sarif (default: console)
 - `--output-file, -o` - Write output to file instead of stdout
 - `--json-pretty` - Pretty-print JSON output (default: true)
+- `--dep-graph-format` - Write the dependency graph instead of a report: dot, or svg (needs Graphviz). See [Dependency Graph Export](#dependency-graph-export)
+- `--dep-graph-types` - Packages in that graph: internal, external, stdlib (default: internal)
 - `--save-report` - Save report to storage for historical tracking
 - `--compare` - Compare with previous report from storage
 - `--storage-backend` - Storage backend: file or sqlite (default: file)
