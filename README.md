@@ -753,7 +753,7 @@ code-review-assistant analyze [path] [flags]
 - `--config, -c` - Path to config file (default: ./config.yaml or ~/.cra/config.yaml)
 - `--verbose, -v` - Show verbose output with per-file and per-package details
 - `--exclude` - Additional exclude patterns (can be repeated)
-- `--quiet, -q` - Disable live status reporting
+- `--quiet, -q` - Disable the live status line. In a terminal it shows the stage, the files or packages done so far and, for a stage that runs longer than a second, about how much time is left: `[COVERAGE] Running tests... (5/23, about 1m10s left) example.com/app/store`
 - `--staged` - Analyze only files staged for commit
 - `--since` - Analyze only files changed since a ref (e.g. `--since=HEAD~1`)
 - `--branch` - Analyze only files changed since the merge-base with a branch (e.g. `--branch=main`)

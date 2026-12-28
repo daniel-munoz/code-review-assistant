@@ -531,3 +531,22 @@ func TestParseDirectory_ParallelVsSequential(t *testing.T) {
 		assert.Equal(t, len(seqFile.Functions), len(parFile.Functions), "Function count should match for %s", path)
 	}
 }
+
+func TestParseDirectory_OneWorkerShowsTotal(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"a.js", "b.js", "c.js"} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte("let x = 1\n"), 0o600))
+	}
+	reporter := status.NewTestReporter()
+
+	metrics, errs := NewParser(1).ParseDirectory(dir, nil, []string{".js"}, reporter)
+
+	require.Empty(t, errs)
+	assert.Len(t, metrics, 3)
+	assert.Equal(t, []string{
+		"[PARSE] Discovering files...",
+		"[PARSE] Parsing files... (1/3) a.js",
+		"[PARSE] Parsing files... (2/3) b.js",
+		"[PARSE] Parsing files... (3/3) c.js",
+	}, reporter.GetMessages())
+}
