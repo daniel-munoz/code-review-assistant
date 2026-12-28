@@ -31,4 +31,8 @@
 //
 // The runner automatically skips packages without tests and handles
 // compilation errors gracefully.
+//
+// Runners for other languages live in internal/language and share this
+// package's result and error types: PackageCoverage, IncompleteError for
+// partial results and UnavailableError for a missing tool.
 package coverage

@@ -436,3 +436,24 @@ func TestDiffConfig_NotReadFromYAML(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, cfg.Analysis.Diff.Enabled(), "diff mode is CLI-only")
 }
+
+func TestCoverageTimeoutOr(t *testing.T) {
+	timeout := func(t *testing.T, yaml string) int {
+		cfg, err := LoadConfig(writeConfig(t, t.TempDir(), yaml))
+		require.NoError(t, err)
+		return cfg.Analysis.CoverageTimeoutOr(300)
+	}
+
+	assert.Equal(t, 300, timeout(t, "analysis:\n  max_imports: 5\n"), "not set")
+	assert.Equal(t, 30, timeout(t, "analysis:\n  coverage_timeout_seconds: 30\n"), "set to the default in the file")
+
+	t.Setenv("CRA_ANALYSIS_COVERAGE_TIMEOUT_SECONDS", "30")
+	assert.Equal(t, 30, timeout(t, ""), "set in the environment")
+
+	t.Setenv("CRA_ANALYSIS_COVERAGE_TIMEOUT_SECONDS", "")
+	assert.Equal(t, 300, timeout(t, ""), "empty variables are ignored")
+
+	cfg := Default()
+	cfg.Merge(map[string]interface{}{"coverage_timeout": 30})
+	assert.Equal(t, 30, cfg.Analysis.CoverageTimeoutOr(300), "set by the flag")
+}

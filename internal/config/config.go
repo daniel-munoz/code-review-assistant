@@ -56,6 +56,7 @@ type AnalysisConfig struct {
 	EnableCoverage       bool    `mapstructure:"enable_coverage"`
 	MinCoverageThreshold float64 `mapstructure:"min_coverage_threshold"`
 	CoverageTimeout      int     `mapstructure:"coverage_timeout_seconds"`
+	CoverageTimeoutSet   bool    `mapstructure:"-"` // The user chose CoverageTimeout; see CoverageTimeoutOr
 
 	// Dependency analysis
 	MaxImports              int  `mapstructure:"max_imports"`
@@ -70,6 +71,16 @@ type AnalysisConfig struct {
 
 	// Diff-based analysis (CLI-only; never read from config files)
 	Diff DiffConfig `mapstructure:"-"`
+}
+
+// CoverageTimeoutOr returns the coverage timeout in seconds, or fallback if the
+// user didn't choose one. It is for languages whose test runs need a longer
+// default than the general one.
+func (a *AnalysisConfig) CoverageTimeoutOr(fallback int) int {
+	if a.CoverageTimeoutSet {
+		return a.CoverageTimeout
+	}
+	return fallback
 }
 
 // DiffConfig holds diff-based analysis settings. They come only from CLI
@@ -341,7 +352,10 @@ func (c *Config) mergeAntiPatternSettings(overrides map[string]interface{}) {
 func (c *Config) mergeCoverageSettings(overrides map[string]interface{}) {
 	mergeBool(&c.Analysis.EnableCoverage, overrides, "enable_coverage")
 	mergeFloatIfPositive(&c.Analysis.MinCoverageThreshold, overrides, "min_coverage_threshold")
-	mergeIntIfPositive(&c.Analysis.CoverageTimeout, overrides, "coverage_timeout")
+	if val, ok := overrides["coverage_timeout"].(int); ok && val > 0 {
+		c.Analysis.CoverageTimeout = val
+		c.Analysis.CoverageTimeoutSet = true
+	}
 }
 
 // mergeDependencySettings merges Phase 2.4 dependency analysis settings

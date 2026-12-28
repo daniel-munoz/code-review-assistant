@@ -81,6 +81,7 @@ type CoverageRunner interface {
 	// (e.g. reports salvaged from a run where some tests failed); callers
 	// should use the results and still surface the error. Return a
 	// *coverage.IncompleteError then, so reports can say what is missing.
+	// Return a *coverage.UnavailableError when a tool or the tests are missing.
 	RunCoverage(projectPath string, excludePatterns []string) ([]*coverage.PackageCoverage, error)
 }
 
