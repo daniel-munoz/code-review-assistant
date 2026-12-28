@@ -349,12 +349,14 @@ func TestCoverageRunner_TimeoutDefaultsToFiveMinutes(t *testing.T) {
 const mathModule = "def sign(x):\n    if x < 0:\n        return -1\n    return 1\n"
 
 // TestRunCoverage_RealPytest runs the real tools on small projects. It needs a
-// Python with pytest-cov: an active virtualenv or one on PATH.
+// Python with pytest-cov: an active virtualenv or one on PATH. Without one it is
+// skipped, or fails if CRA_TEST_REQUIRE_PYTEST is set, as it is in CI.
 func TestRunCoverage_RealPytest(t *testing.T) {
 	if testing.Short() {
 		t.Skip("runs pytest")
 	}
 	if _, err := findPython(t.Context(), t.TempDir()); err != nil {
+		require.Empty(t, os.Getenv("CRA_TEST_REQUIRE_PYTEST"), "needs pytest-cov: %v", err)
 		t.Skipf("needs pytest-cov: %v", err)
 	}
 	test := "from calc.signs import sign\n\ndef test_sign():\n    assert sign(1) == 1\n"
