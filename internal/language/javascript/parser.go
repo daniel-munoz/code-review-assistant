@@ -4,15 +4,12 @@ package javascript
 import (
 	"bytes"
 	"fmt"
-	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 
 	sitter "github.com/tree-sitter/go-tree-sitter"
 	tsts "github.com/tree-sitter/tree-sitter-typescript/bindings/go"
 
-	"github.com/daniel-munoz/code-review-assistant/internal/parallel"
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
 	"github.com/daniel-munoz/code-review-assistant/internal/source"
 	"github.com/daniel-munoz/code-review-assistant/internal/status"
@@ -102,93 +99,7 @@ func (p *JavaScriptParser) ParseFile(path string) (*parser.FileMetrics, error) {
 // ParseDirectory recursively parses all JavaScript/TypeScript files in a directory.
 // If Workers is set to 1, parsing is sequential. Otherwise, files are parsed in parallel.
 func (p *JavaScriptParser) ParseDirectory(rootPath string, excludePatterns []string, extensions []string, statusReporter status.Reporter) ([]*parser.FileMetrics, []error) {
-	workers := p.workers
-	if workers == 0 {
-		workers = runtime.NumCPU()
-	}
-	return p.parseDirectoryParallel(rootPath, excludePatterns, extensions, statusReporter, workers)
-}
-
-// parseResult holds the result of parsing a single file.
-type parseResult struct {
-	metrics *parser.FileMetrics
-	err     error
-}
-
-// parseDirectoryParallel parses files concurrently using a worker pool.
-func (p *JavaScriptParser) parseDirectoryParallel(rootPath string, excludePatterns []string, extensions []string, statusReporter status.Reporter, workers int) ([]*parser.FileMetrics, []error) {
-	// Phase 1: Discover all files to parse
-	statusReporter.Update("[PARSE] Discovering files...")
-	var filePaths []string
-	var walkErrors []error
-
-	err := filepath.Walk(rootPath, func(path string, info os.FileInfo, err error) error {
-		if err != nil {
-			walkErrors = append(walkErrors, fmt.Errorf("error accessing path %s: %w", path, err))
-			return nil
-		}
-
-		if info.IsDir() {
-			if parser.ShouldExclude(path, rootPath, excludePatterns) {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-
-		if !parser.HasMatchingExtension(path, extensions) {
-			return nil
-		}
-
-		if parser.ShouldExclude(path, rootPath, excludePatterns) {
-			return nil
-		}
-
-		filePaths = append(filePaths, path)
-		return nil
-	})
-
-	if err != nil {
-		walkErrors = append(walkErrors, fmt.Errorf("error walking directory: %w", err))
-	}
-
-	if len(filePaths) == 0 {
-		return nil, walkErrors
-	}
-
-	// Phase 2: Parse files in parallel with progress reporting
-	progressReporter := parallel.NewProgressReporter(statusReporter, "[PARSE] Parsing files", len(filePaths))
-
-	pool := parallel.NewWorkerPool(workers, func(path string) parseResult {
-		metrics, parseErr := p.ParseFile(path)
-		progressReporter.RecordProgress(filepath.Base(path))
-		if parseErr != nil {
-			return parseResult{err: fmt.Errorf("error parsing %s: %w", path, parseErr)}
-		}
-		return parseResult{metrics: metrics}
-	})
-	pool.Start()
-
-	go func() {
-		for _, path := range filePaths {
-			pool.Submit(path)
-		}
-		pool.Close()
-	}()
-
-	// Collect results (single-threaded - no mutex needed)
-	var allMetrics []*parser.FileMetrics
-	var parseErrors []error
-
-	for result := range pool.Results() {
-		if result.err != nil {
-			parseErrors = append(parseErrors, result.err)
-		} else if result.metrics != nil {
-			allMetrics = append(allMetrics, result.metrics)
-		}
-	}
-
-	allErrors := append(walkErrors, parseErrors...)
-	return allMetrics, allErrors
+	return parser.ParseTree(p, rootPath, parser.FileFilter{Exclude: excludePatterns, Extensions: extensions}, p.workers, statusReporter)
 }
 
 // extractFunctions walks the AST and extracts function/method metrics.
