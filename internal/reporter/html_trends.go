@@ -30,6 +30,9 @@ func trendsScript() template.JS {
 	return template.JS("(function () {\n'use strict';\n" + htmlTrendsJS + htmlTrendsPageJS + "})();\n")
 }
 
+// complexityDecimals is how exact an average complexity is shown.
+const complexityDecimals = 2
+
 // maxChartRuns limits how many stored runs the charts read, since each one is
 // a full report.
 const maxChartRuns = 500
@@ -83,9 +86,6 @@ type TrendSummary struct {
 // this report, which is not stored yet. It returns nil when there is no
 // earlier run to compare with.
 func buildTrendChartData(store storage.Storage, result *analyzer.AnalysisResult, settings TrendSettings) *TrendChartData {
-	if store == nil {
-		return nil
-	}
 	comparator := comparison.NewComparator(settings.StableThreshold)
 	stored, err := comparator.History(context.Background(), store, result.ProjectPath, maxChartRuns)
 	if err != nil {
@@ -119,7 +119,7 @@ func trendMetrics(settings TrendSettings) []TrendMetric {
 		switch key {
 		case comparison.MetricComplexity:
 			limit := float64(settings.MaxComplexity)
-			m.Decimals, m.Threshold = 2, &limit
+			m.Decimals, m.Threshold = complexityDecimals, &limit
 			m.ThresholdLabel = fmt.Sprintf("Limit for one function: %g", limit)
 		case comparison.MetricCoverage:
 			m.Decimals, m.Suffix, m.Threshold = 1, "%", &settings.MinCoverage

@@ -175,7 +175,9 @@ func (hr *HTMLReporter) buildTemplateData(result *analyzer.AnalysisResult, comp 
 	// Build chart data (with optional storage for historical trends)
 	data.ChartData = buildChartData(result)
 	if data.ChartData != nil {
-		data.ChartData.Trends = buildTrendChartData(hr.storage, result, hr.trends)
+		if hr.storage != nil {
+			data.ChartData.Trends = buildTrendChartData(hr.storage, result, hr.trends)
+		}
 		data.ChartDataJSON = template.JS(data.ChartData.toJSON())
 	}
 

@@ -150,7 +150,6 @@ func TestBuildTrendChartData_SaysWhenOldRunsAreLeftOut(t *testing.T) {
 }
 
 func TestBuildTrendChartData_NothingToCompare(t *testing.T) {
-	assert.Nil(t, buildTrendChartData(nil, trendResult(4, 60), testTrendSettings))
 	assert.Nil(t, buildTrendChartData(storeRuns(t, nil), trendResult(4, 60), testTrendSettings))
 }
 
