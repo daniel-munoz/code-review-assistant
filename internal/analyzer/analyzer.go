@@ -47,6 +47,14 @@ type DependencyAnalyzer interface {
 	DetectCircularDependencies(files []*parserPkg.FileMetrics) ([]*dependencies.CircularDependency, error)
 }
 
+// DeclaredDependencyLister is a DependencyAnalyzer that also reads the
+// project's manifest files.
+type DeclaredDependencyLister interface {
+	// DeclaredDependencies returns the names of the packages that the manifest
+	// files ask for, sorted.
+	DeclaredDependencies() []string
+}
+
 // DependencyAnalyzerFactory creates a DependencyAnalyzer for a project.
 type DependencyAnalyzerFactory func(projectPath string) (DependencyAnalyzer, error)
 
@@ -378,6 +386,9 @@ func (ma *MetricsAnalyzer) runDependencyAnalysis(projectPath string, metrics []*
 	}
 
 	result.Dependencies = ma.analyzeDependenciesWithRunner(depAnalyzer, metrics, result)
+	if lister, ok := depAnalyzer.(DeclaredDependencyLister); ok && result.Dependencies != nil {
+		result.Dependencies.DeclaredDependencies = lister.DeclaredDependencies()
+	}
 }
 
 // runDetectors delegates to the language-specific detector runner

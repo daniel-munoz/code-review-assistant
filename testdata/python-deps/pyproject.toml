@@ -1,0 +1,11 @@
+[project]
+name = "shop"
+version = "1.0"
+dependencies = [
+    "PyYAML>=6.0",
+    "requests[socks]>=2.31; python_version >= '3.9'",
+    "google-cloud-storage",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]

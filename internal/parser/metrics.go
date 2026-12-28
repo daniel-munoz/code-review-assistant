@@ -21,6 +21,17 @@ type FileMetrics struct {
 	BlankLines   int                // Blank lines
 	Functions    []*FunctionMetrics // All functions/methods in the file
 	Imports      []string           // Import paths
+
+	// ImportStatements has the details that Imports leaves out. Only the
+	// Python parser fills it, for the dependency analysis; reports don't show it.
+	ImportStatements []ImportStatement `json:"-"`
+}
+
+// ImportStatement is one import, with the names that it takes from the module.
+type ImportStatement struct {
+	Module   string   // Module as written, with the leading dots of a relative import
+	Names    []string // Names in "from module import a, b", "*" for all; nil for "import module"
+	Deferred bool     // True if importing the file doesn't run this import
 }
 
 // FunctionMetrics contains comprehensive metrics for a single function or method.
