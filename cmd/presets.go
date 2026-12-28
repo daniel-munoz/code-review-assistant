@@ -17,8 +17,9 @@ var listPresetsCmd = &cobra.Command{
 Select a preset with "analyze --preset=<name>", the CRA_PRESET environment
 variable, or "preset: <name>" in a config file. Use show-preset to see the
 values a preset sets.`,
-	Args: cobra.NoArgs,
-	RunE: runListPresets,
+	Args:              cobra.NoArgs,
+	ValidArgsFunction: cobra.NoFileCompletions,
+	RunE:              runListPresets,
 }
 
 // showPresetCmd represents the show-preset command
@@ -32,8 +33,9 @@ Example usage:
   code-review-assistant show-preset strict
   code-review-assistant show-preset strict > team-preset.yaml
   code-review-assistant show-preset ./team-preset.yaml   # validate a custom preset`,
-	Args: cobra.ExactArgs(1),
-	RunE: runShowPreset,
+	Args:              cobra.ExactArgs(1),
+	ValidArgsFunction: completePresetArg,
+	RunE:              runShowPreset,
 }
 
 func init() {

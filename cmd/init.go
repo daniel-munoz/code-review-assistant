@@ -30,7 +30,8 @@ Example usage:
   code-review-assistant init              # Create ~/.cra/config.yaml
   code-review-assistant init --local      # Create ./config.yaml
   code-review-assistant init --force      # Overwrite existing config`,
-	RunE: runInit,
+	ValidArgsFunction: cobra.NoFileCompletions,
+	RunE:              runInit,
 }
 
 func init() {

@@ -87,8 +87,9 @@ Example usage:
 
 Exit codes: 0 no issues at or above --fail-on (always 0 without it),
 1 worst such issue is a warning, 2 at least one error, 3 CRA failed.`,
-	Args: cobra.MaximumNArgs(1),
-	RunE: runAnalyze,
+	Args:              cobra.MaximumNArgs(1),
+	ValidArgsFunction: completeDir,
+	RunE:              runAnalyze,
 }
 
 func init() {
@@ -136,6 +137,8 @@ func init() {
 
 	// Exit status
 	analyzeCmd.Flags().StringVar(&failOn, "fail-on", "none", "exit non-zero when issues at or above this severity are found: none, warning, error")
+
+	addAnalyzeCompletions(analyzeCmd)
 }
 
 // addDiffFlags registers the diff-based analysis flags.
