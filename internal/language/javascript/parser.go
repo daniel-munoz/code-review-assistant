@@ -106,61 +106,7 @@ func (p *JavaScriptParser) ParseDirectory(rootPath string, excludePatterns []str
 	if workers == 0 {
 		workers = runtime.NumCPU()
 	}
-
-	if workers == 1 {
-		return p.parseDirectorySequential(rootPath, excludePatterns, extensions, statusReporter)
-	}
 	return p.parseDirectoryParallel(rootPath, excludePatterns, extensions, statusReporter, workers)
-}
-
-// parseDirectorySequential parses files one at a time (original implementation).
-func (p *JavaScriptParser) parseDirectorySequential(rootPath string, excludePatterns []string, extensions []string, statusReporter status.Reporter) ([]*parser.FileMetrics, []error) {
-	var allMetrics []*parser.FileMetrics
-	var errors []error
-	var fileCount int
-
-	statusReporter.Update("[PARSE] Discovering files...")
-
-	err := filepath.Walk(rootPath, func(path string, info os.FileInfo, err error) error {
-		if err != nil {
-			errors = append(errors, fmt.Errorf("error accessing path %s: %w", path, err))
-			return nil
-		}
-
-		if info.IsDir() {
-			if parser.ShouldExclude(path, rootPath, excludePatterns) {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-
-		if !parser.HasMatchingExtension(path, extensions) {
-			return nil
-		}
-
-		if parser.ShouldExclude(path, rootPath, excludePatterns) {
-			return nil
-		}
-
-		fileCount++
-		baseName := filepath.Base(path)
-		statusReporter.UpdateProgress("[PARSE] Parsing files", len(allMetrics)+1, fileCount, baseName)
-
-		metrics, parseErr := p.ParseFile(path)
-		if parseErr != nil {
-			errors = append(errors, fmt.Errorf("error parsing %s: %w", path, parseErr))
-			return nil
-		}
-
-		allMetrics = append(allMetrics, metrics)
-		return nil
-	})
-
-	if err != nil {
-		errors = append(errors, fmt.Errorf("error walking directory: %w", err))
-	}
-
-	return allMetrics, errors
 }
 
 // parseResult holds the result of parsing a single file.

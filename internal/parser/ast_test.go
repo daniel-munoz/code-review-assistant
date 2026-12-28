@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -320,4 +321,23 @@ func TestParseDirectory_ParallelVsSequential(t *testing.T) {
 		assert.Equal(t, seqFile.CommentLines, parFile.CommentLines, "CommentLines should match for %s", path)
 		assert.Equal(t, len(seqFile.Functions), len(parFile.Functions), "Function count should match for %s", path)
 	}
+}
+
+func TestParseDirectory_OneWorkerShowsTotal(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"a.go", "b.go", "c.go"} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte("package x\n"), 0o600))
+	}
+	reporter := status.NewTestReporter()
+
+	metrics, errs := NewParser(1).ParseDirectory(dir, nil, []string{".go"}, reporter)
+
+	require.Empty(t, errs)
+	assert.Len(t, metrics, 3)
+	assert.Equal(t, []string{
+		"[PARSE] Discovering files...",
+		"[PARSE] Parsing files... (1/3) a.go",
+		"[PARSE] Parsing files... (2/3) b.go",
+		"[PARSE] Parsing files... (3/3) c.go",
+	}, reporter.GetMessages())
 }

@@ -119,3 +119,22 @@ func TestParseDirectory_Kotlin(t *testing.T) {
 	assert.Empty(t, errs)
 	assert.Len(t, metrics, 7, "sample.kt, complex.kt, antipatterns.kt, plus 4 dependency fixtures under deps/")
 }
+
+func TestParseDirectory_OneWorkerShowsTotal(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"a.kt", "b.kt", "c.kt"} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte("val x = 1\n"), 0o600))
+	}
+	reporter := status.NewTestReporter()
+
+	metrics, errs := NewParser(1).ParseDirectory(dir, nil, []string{".kt"}, reporter)
+
+	require.Empty(t, errs)
+	assert.Len(t, metrics, 3)
+	assert.Equal(t, []string{
+		"[PARSE] Discovering files...",
+		"[PARSE] Parsing files... (1/3) a.kt",
+		"[PARSE] Parsing files... (2/3) b.kt",
+		"[PARSE] Parsing files... (3/3) c.kt",
+	}, reporter.GetMessages())
+}
