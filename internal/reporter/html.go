@@ -20,6 +20,7 @@ type HTMLReporter struct {
 	config  *config.OutputConfig
 	output  io.Writer
 	storage storage.Storage // Optional storage for historical trends
+	trends  TrendSettings
 }
 
 // NewHTMLReporter creates a new HTMLReporter
@@ -33,6 +34,12 @@ func NewHTMLReporter(cfg *config.OutputConfig) *HTMLReporter {
 // WithStorage sets the storage for historical trend analysis
 func (hr *HTMLReporter) WithStorage(store storage.Storage) *HTMLReporter {
 	hr.storage = store
+	return hr
+}
+
+// WithTrendSettings sets what the trend charts show as stable, and their threshold lines
+func (hr *HTMLReporter) WithTrendSettings(settings TrendSettings) *HTMLReporter {
+	hr.trends = settings
 	return hr
 }
 
@@ -166,8 +173,9 @@ func (hr *HTMLReporter) buildTemplateData(result *analyzer.AnalysisResult, comp 
 	data.countIssues()
 
 	// Build chart data (with optional storage for historical trends)
-	data.ChartData = buildChartData(result, hr.storage)
+	data.ChartData = buildChartData(result)
 	if data.ChartData != nil {
+		data.ChartData.Trends = buildTrendChartData(hr.storage, result, hr.trends)
 		data.ChartDataJSON = template.JS(data.ChartData.toJSON())
 	}
 
@@ -204,6 +212,7 @@ func (hr *HTMLReporter) templateFuncs() template.FuncMap {
 		"dashboardScript": dashboardScript,
 		"dashboardStyles": dashboardStyles,
 		"graphScript":     graphScript,
+		"trendsScript":    trendsScript,
 		"trendIcon":       trendIcon,
 		"trendClass":      trendClass,
 		"formatDelta":     formatDelta,

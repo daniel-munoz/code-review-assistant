@@ -178,21 +178,45 @@ func TestHTMLReporter_InteractiveScriptRunsBeforeCDNScripts(t *testing.T) {
 	assert.Less(t, own, cdn, "filters must work when the chart libraries can't load")
 }
 
-// TestFilterLogic runs html_filters.js in Node, since Go has no JavaScript
-// engine. The file holds only functions that don't touch the page.
-func TestFilterLogic(t *testing.T) {
+// jsCase is a JavaScript expression and the JSON of its value.
+type jsCase struct{ name, expr, want string }
+
+// checkJS evaluates the cases in Node, after the given source.
+func checkJS(t *testing.T, source string, cases []jsCase) {
+	t.Helper()
 	node, err := exec.LookPath("node")
 	if err != nil {
 		t.Skip("node is not installed")
 	}
 
+	exprs := make([]string, len(cases))
+	for i, c := range cases {
+		exprs[i] = "() => " + c.expr
+	}
+	script := source + "\nconsole.log(JSON.stringify([" + strings.Join(exprs, ",\n") + "].map(f => f())));"
+	cmd := exec.Command(node, "-")
+	cmd.Stdin = strings.NewReader(script)
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, string(out))
+
+	var got []json.RawMessage
+	require.NoError(t, json.Unmarshal(out, &got), string(out))
+	require.Len(t, got, len(cases))
+	for i, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			assert.Equal(t, c.want, string(got[i]))
+		})
+	}
+}
+
+// TestFilterLogic runs html_filters.js in Node, since Go has no JavaScript
+// engine. The file holds only functions that don't touch the page.
+func TestFilterLogic(t *testing.T) {
 	const issue = `{severity: 'error', detector: 'magic_number', file: 'internal/a.go', text: 'magic number 42 internal/a.go'}`
 	file := func(pattern, path string) string {
 		return fmt.Sprintf(`matchesFile(%q, filePatternToRegExp(%q))`, path, pattern)
 	}
-	cases := []struct {
-		name, expr, want string
-	}{
+	checkJS(t, htmlFiltersJS, []jsCase{
 		{"empty pattern matches all", file("", "a.go"), `true`},
 		{"plain text matches anywhere", file("REPORTER", "internal/reporter/html.go"), `true`},
 		{"plain text misses", file("cmd", "internal/reporter/html.go"), `false`},
@@ -232,24 +256,5 @@ func TestFilterLogic(t *testing.T) {
 		{"blanks go last descending", `sortedOrder(['', '5', '9'], -1)`, `[2,1,0]`},
 		{"text ignores case", `sortedOrder(['b', 'A', 'c'], 1)`, `[1,0,2]`},
 		{"ties keep their order", `sortedOrder(['1', '1', '0'], -1)`, `[0,1,2]`},
-	}
-
-	exprs := make([]string, len(cases))
-	for i, c := range cases {
-		exprs[i] = "() => " + c.expr
-	}
-	script := htmlFiltersJS + "\nconsole.log(JSON.stringify([" + strings.Join(exprs, ",\n") + "].map(f => f())));"
-	cmd := exec.Command(node, "-")
-	cmd.Stdin = strings.NewReader(script)
-	out, err := cmd.CombinedOutput()
-	require.NoError(t, err, string(out))
-
-	var got []json.RawMessage
-	require.NoError(t, json.Unmarshal(out, &got), string(out))
-	require.Len(t, got, len(cases))
-	for i, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			assert.Equal(t, c.want, string(got[i]))
-		})
-	}
+	})
 }

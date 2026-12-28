@@ -320,8 +320,16 @@ repos:
 - **Sorting**: click a column header, and click it again to reverse the order.
 - **Navigation**: sections fold, and most numbers at the top link to their details. The error, warning and info counts also filter the issues.
 - **Dependency graph**: checkboxes show or hide internal, external and standard library packages. It starts with internal ones only. Click a package to highlight what it imports and what imports it. Circular dependencies are red, and the layout is the same every time. These choices are not part of the link.
+- **Historical trends**: with storage on (`--save-report`) and at least one earlier run, each metric has its own chart, with this report as the latest run. See below.
 
 Search, filters and sorting work offline. The charts load Chart.js and vis-network from a CDN. Without JavaScript, all the tables and issues are still there.
+
+The historical trends cover average complexity, issues, coverage, lines and functions:
+
+- **Period**: all runs, or the last 90, 30 or 10 days. It covers at most the latest 500 stored runs and this one. The trends are worked out again for each period, in the same way as in [`trends`](#trends).
+- **Show** turns each metric and the threshold lines on or off. The lines are `analysis.complexity_threshold`, which is a limit for one function, and `analysis.min_coverage_threshold`, which is a minimum for one package. The other metrics have no threshold.
+- Runs are placed by date. A run that didn't measure a metric, such as coverage when it was off, leaves a gap in the line.
+- **Download CSV** saves the runs of the chosen period with the metrics that are shown. A missing value is empty.
 
 ### Dependency Graph Export
 

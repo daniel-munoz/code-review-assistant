@@ -123,7 +123,11 @@ func New(cfg *config.Config, targetPath string) (*Orchestrator, error) {
 	// Inject storage into HTMLReporter for historical trends
 	if o.storage != nil {
 		if htmlReporter, ok := r.(*reporter.HTMLReporter); ok {
-			htmlReporter.WithStorage(o.storage)
+			htmlReporter.WithStorage(o.storage).WithTrendSettings(reporter.TrendSettings{
+				StableThreshold: cfg.Comparison.StableThreshold,
+				MaxComplexity:   cfg.Analysis.ComplexityThreshold,
+				MinCoverage:     cfg.Analysis.MinCoverageThreshold,
+			})
 		}
 	}
 
