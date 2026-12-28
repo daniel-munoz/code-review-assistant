@@ -1,11 +1,13 @@
 package analyzer
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strings"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer/detectors"
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
@@ -326,6 +328,7 @@ func (ma *MetricsAnalyzer) runCoverageIfEnabled(projectPath string, result *Anal
 
 	coverageResults, err := ma.coverageRunner.RunCoverage(projectPath, ma.config.ExcludePatterns)
 	if err != nil {
+		ma.status.Clear() // the status line has no newline to end it
 		if len(coverageResults) == 0 {
 			fmt.Fprintf(os.Stderr, "Warning: Coverage analysis failed: %v\n", err)
 			return
@@ -336,6 +339,20 @@ func (ma *MetricsAnalyzer) runCoverageIfEnabled(projectPath string, result *Anal
 	}
 
 	result.Coverage = ma.analyzeCoverage(coverageResults, result)
+	if err != nil {
+		result.Coverage.Incomplete = incompleteDetails(err)
+	}
+}
+
+// incompleteDetails describes partial coverage from the error that came with
+// it. An error without details gives only its first line as the reason.
+func incompleteDetails(err error) *coverage.Incomplete {
+	var incomplete *coverage.IncompleteError
+	if errors.As(err, &incomplete) {
+		return &incomplete.Details
+	}
+	reason, _, _ := strings.Cut(err.Error(), "\n")
+	return &coverage.Incomplete{Reason: reason, MissingModules: []coverage.MissingModule{}}
 }
 
 // runDependencyAnalysis runs dependency analysis if possible

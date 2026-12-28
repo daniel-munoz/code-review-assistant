@@ -655,6 +655,59 @@ func TestAnalyze_PartialCoverageResultsAreUsed(t *testing.T) {
 	result, err := analyzer.Analyze("/test/project", metrics)
 	require.NoError(t, err)
 	require.NotNil(t, result.Coverage, "salvaged partial coverage must be analyzed, not discarded")
+	require.NotNil(t, result.Coverage.Incomplete, "partial coverage must not look complete")
+	assert.Equal(t, "coverage may be incomplete — 1 report(s) parsed from a failed Gradle run", result.Coverage.Incomplete.Reason)
+	assert.NotNil(t, result.Coverage.Incomplete.MissingModules, "JSON lists are never null")
+}
+
+// fixedCoverageRunner returns the given results and error.
+type fixedCoverageRunner struct {
+	results []*coverage.PackageCoverage
+	err     error
+}
+
+func (m *fixedCoverageRunner) RunCoverage(string, []string) ([]*coverage.PackageCoverage, error) {
+	return m.results, m.err
+}
+
+func analyzeWithCoverage(t *testing.T, runner CoverageRunner, st status.Reporter) *AnalysisResult {
+	t.Helper()
+	cfg := config.Default()
+	cfg.Analysis.EnableCoverage = true
+	a := NewAnalyzer(&cfg.Analysis, st, &mockDetectorRunner{}, runner, nil)
+	result, err := a.Analyze("/test/project", []*parser.FileMetrics{{FilePath: "test.go", PackageName: "test"}})
+	require.NoError(t, err)
+	return result
+}
+
+func TestAnalyze_IncompleteCoverageDetailsReachTheReport(t *testing.T) {
+	alpha := []*coverage.PackageCoverage{{PackagePath: "com.example.alpha", Coverage: 100}}
+	details := coverage.Incomplete{
+		Reason: "the Gradle run failed", ModulesReported: 1, ModulesExpected: 2,
+		MissingModules: []coverage.MissingModule{{Name: "server", Reason: "no new report"}},
+	}
+
+	partial := analyzeWithCoverage(t, &fixedCoverageRunner{alpha, &coverage.IncompleteError{Details: details, Err: errors.New("exit 1")}}, status.NewSilentReporter())
+	require.NotNil(t, partial.Coverage.Incomplete)
+	assert.Equal(t, details, *partial.Coverage.Incomplete)
+
+	complete := analyzeWithCoverage(t, &fixedCoverageRunner{results: alpha}, status.NewSilentReporter())
+	assert.Nil(t, complete.Coverage.Incomplete)
+}
+
+// The status line has no trailing newline, so a warning printed without
+// clearing it first lands on the same line.
+func TestAnalyze_CoverageWarningsClearTheStatusLine(t *testing.T) {
+	for name, runner := range map[string]CoverageRunner{
+		"partial": &partialCoverageRunner{},
+		"failed":  &erroringCoverageRunner{},
+	} {
+		t.Run(name, func(t *testing.T) {
+			st := status.NewTestReporter()
+			analyzeWithCoverage(t, runner, st)
+			assert.Contains(t, st.GetMessages(), "[CLEAR]")
+		})
+	}
 }
 
 // erroringDependencyAnalyzerFactory always fails to build a DependencyAnalyzer.

@@ -2,6 +2,7 @@ package analyzer
 
 import (
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer/detectors"
+	"github.com/daniel-munoz/code-review-assistant/internal/coverage"
 	"github.com/daniel-munoz/code-review-assistant/internal/git"
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
 )
@@ -127,6 +128,10 @@ type CoverageReport struct {
 	Packages         []*PackageCoverage `json:"packages"`
 	AverageCoverage  float64            `json:"average_coverage"`
 	LowCoverageCount int                `json:"low_coverage_count"`
+
+	// Incomplete is set only when the results are partial, e.g. salvaged from
+	// a failed run. The numbers above then cover only what was reported.
+	Incomplete *coverage.Incomplete `json:"incomplete,omitempty"`
 }
 
 // PackageCoverage represents test coverage results for a single Go package.

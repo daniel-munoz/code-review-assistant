@@ -282,6 +282,28 @@ func (r *ComparisonResult) PresetMismatchNote() string {
 	return fmt.Sprintf("comparing runs with different presets (%s → %s); deltas include rule changes", previous, current)
 }
 
+// CoverageIncompleteNote warns that the coverage change can't be trusted
+// because a run covered only part of the project, or returns "" when the
+// compared coverage is complete.
+func (r *ComparisonResult) CoverageIncompleteNote() string {
+	if r.Previous == nil || r.Current == nil || r.Previous.Coverage == nil || r.Current.Coverage == nil {
+		return ""
+	}
+	previous, current := r.Previous.Coverage.Incomplete != nil, r.Current.Coverage.Incomplete != nil
+	var runs string
+	switch {
+	case previous && current:
+		runs = "both runs"
+	case previous:
+		runs = "the previous run"
+	case current:
+		runs = "the current run"
+	default:
+		return ""
+	}
+	return fmt.Sprintf("coverage is incomplete in %s; its change may not be real", runs)
+}
+
 func presetOrNone(result *analyzer.AnalysisResult) string {
 	if result == nil || result.Preset == "" {
 		return "none"
