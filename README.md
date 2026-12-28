@@ -13,7 +13,7 @@ A comprehensive CLI tool that analyzes codebases to provide actionable insights 
 | Language | Parsing | Metrics | Anti-Patterns | Coverage | Dependencies |
 |----------|---------|---------|---------------|----------|--------------|
 | **Go** | Go AST | Full | Full | Yes | Yes |
-| **Python** | tree-sitter | Full | Full | No | No |
+| **Python** | tree-sitter | Full | Full | Yes (pytest-cov) | No |
 | **JavaScript/TypeScript** | tree-sitter | Full | Full | Yes (Jest/Vitest) | Yes |
 | **Kotlin** | tree-sitter | Full | Full | Yes (Kover/JaCoCo) | Yes |
 
@@ -435,6 +435,35 @@ Tree-sitter based parsing with:
 - Docstring handling for comment counting
 - Comprehension complexity (list, dict, set, generator)
 - Match statement support (Python 3.10+)
+- Test coverage via pytest and pytest-cov, for each analyzed file
+
+**Coverage.** CRA runs `python -m pytest` with coverage in the project directory, so
+your tests run on every full analysis. To turn that off, pass `--enable-coverage=false`
+or `--quick`.
+
+- It needs pytest-cov 4.1 or newer: `pip install pytest-cov`. Without it, or without
+  tests, CRA prints a hint and carries on with the rest of the analysis.
+- It uses the first Python that has pytest-cov: the active virtualenv, then `.venv`,
+  `venv` or `env` in the project, then `python3` or `python` on `PATH`. For Poetry or
+  another tool that keeps the virtualenv elsewhere, run CRA inside it, for example
+  `poetry run code-review-assistant analyze .`
+- If your tests import the project as an installed package, install it in editable
+  mode (`pip install -e .`). Otherwise they test the installed copy, and your files
+  show 0%.
+- The whole run may take 5 minutes. Change that with `coverage_timeout_seconds` or
+  `--coverage-timeout`.
+- Your pytest and coverage settings apply, except that CRA uses its own
+  `min_coverage_threshold` in place of `fail_under`. `.coverage` and `coverage.json`
+  stay untouched.
+- If some tests fail, the coverage is kept and marked as incomplete, for example
+  `72.5% (INCOMPLETE — 2 of 40 tests failed)`. JSON gives the reason in
+  `result.coverage.incomplete`.
+- Excluded files, such as the tests, and files without statements are left out. The
+  average is the mean of the files' percentages, so it differs from pytest's total,
+  which counts statements.
+- Files that no test imports count as 0% when they are in the project directory, in
+  `src/`, or in a package below them. Coverage doesn't find them below other
+  directories without an `__init__.py`.
 
 Default exclude patterns:
 ```
@@ -554,10 +583,12 @@ analysis:
   detect_non_null_assertions: true # Detect !! usage (Kotlin)
   detect_run_blocking: true        # Detect runBlocking outside main (Kotlin)
 
-  # Coverage and dependency settings (Go, JavaScript/TypeScript, and Kotlin)
+  # Coverage and dependency settings (Python has no dependency analysis yet)
   enable_coverage: true          # Run test coverage analysis
   min_coverage_threshold: 50.0   # Minimum coverage percentage (0-100)
-  coverage_timeout_seconds: 30   # Timeout: per package (Go); whole test run (JS, Kotlin/Gradle — use 300+ for cold Gradle builds)
+  # Timeout: per package (Go, default 30); whole test run (Python, default 300;
+  # JS and Kotlin/Gradle, default 30 — use 300+ for cold Gradle builds)
+  # coverage_timeout_seconds: 30
   max_imports: 10                # Maximum imports per package
   max_external_dependencies: 10  # Maximum external dependencies per package
   detect_circular_deps: true     # Detect circular dependencies
@@ -604,7 +635,7 @@ comparison:
 | `analysis.detect_run_blocking` | `true` | true or false |  | Report `runBlocking` outside `main` (Kotlin) |
 | `analysis.enable_coverage` | `true` | true or false |  | Run test coverage |
 | `analysis.min_coverage_threshold` | `50` | a number, 0 to 100 | 0 to 100 | Lowest coverage percentage |
-| `analysis.coverage_timeout_seconds` | `30` | a whole number, 0 or more | 1 to 3600 | Per package for Go; whole run for JS and Kotlin |
+| `analysis.coverage_timeout_seconds` | `30` | a whole number, 0 or more | 1 to 3600 | Per package for Go; whole run for Python (300 unless you set it), JS and Kotlin |
 | `analysis.max_imports` | `10` | a whole number, 0 or more | 1 to 100 | Imports allowed per package |
 | `analysis.max_external_dependencies` | `10` | a whole number, 0 or more | 0 to 200 | External dependencies allowed per package |
 | `analysis.detect_circular_deps` | `true` | true or false |  | Report circular dependencies |
@@ -897,7 +928,7 @@ CLI (Cobra) → Orchestrator → Language Provider → Parser → Analyzer → R
 - **Parser**: Extracts metrics (LOC, functions, imports, complexity) per language
 - **Analyzer**: Aggregates metrics, applies thresholds, coordinates sub-analyzers
   - **Detector Runner**: Language-specific anti-pattern detection
-  - **Coverage Runner**: Language-specific test coverage (Go, JavaScript/TypeScript, Kotlin)
+  - **Coverage Runner**: Language-specific test coverage (Go, Python, JavaScript/TypeScript, Kotlin)
   - **Dependency Analyzer**: Language-specific dependency analysis (Go, JavaScript/TypeScript, Kotlin)
 - **Reporter**: Formats and outputs results in console, Markdown, JSON, or HTML
 - **Storage**: Persists reports for historical tracking (file or SQLite backend)
@@ -924,7 +955,9 @@ code-review-assistant/
 │   │   ├── python/               # Python language support
 │   │   │   ├── provider.go
 │   │   │   ├── parser.go
-│   │   │   └── detectors.go
+│   │   │   ├── detectors.go
+│   │   │   ├── coverage.go
+│   │   │   └── pytest_reports.go
 │   │   ├── javascript/           # JavaScript/TypeScript language support
 │   │   │   ├── provider.go
 │   │   │   ├── parser.go

@@ -6,6 +6,7 @@ package python
 
 import (
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
+	"github.com/daniel-munoz/code-review-assistant/internal/constants"
 	"github.com/daniel-munoz/code-review-assistant/internal/language"
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
 	"github.com/daniel-munoz/code-review-assistant/internal/status"
@@ -61,10 +62,9 @@ func (p *PythonLanguage) DetectorRunner(cfg *config.AnalysisConfig) language.Det
 	return NewDetectorRunner(cfg)
 }
 
-// CoverageRunner returns nil as Python coverage is not yet implemented.
-// Python coverage support will be added in a future phase using pytest-cov.
+// CoverageRunner returns a coverage runner based on pytest and pytest-cov.
 func (p *PythonLanguage) CoverageRunner(cfg *config.AnalysisConfig, statusReporter status.Reporter) language.CoverageRunner {
-	return nil
+	return NewCoverageRunner(cfg.CoverageTimeoutOr(constants.DefaultPythonCoverageTimeout), statusReporter)
 }
 
 // DependencyAnalyzer returns nil as Python dependency analysis is not yet implemented.

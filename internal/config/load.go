@@ -78,6 +78,7 @@ func resolveConfig(file *viper.Viper, explicit string) (*Config, *Preset, error)
 	if err := v.Unmarshal(&cfg); err != nil {
 		return nil, nil, fmt.Errorf("error parsing config: %w", err)
 	}
+	cfg.Analysis.CoverageTimeoutSet = file.IsSet(coverageTimeoutKey) || os.Getenv(envVarFor(coverageTimeoutKey)) != ""
 	return withPreset(&cfg, preset, explicit)
 }
 

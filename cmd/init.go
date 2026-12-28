@@ -127,7 +127,7 @@ analysis:
   # Test coverage settings
   # enable_coverage: true           # Run test coverage analysis
   # min_coverage_threshold: 50.0    # Minimum required coverage percentage (0 = no minimum)
-  # coverage_timeout_seconds: 30    # coverage timeout in seconds (per package for Go; whole run for JS and Kotlin/Gradle)
+  # coverage_timeout_seconds: 30    # coverage timeout in seconds (per package for Go; whole run for Python, JS and Kotlin/Gradle; Python defaults to 300)
 
   # Dependency analysis settings
   # max_imports: 10                 # Max imports per file before warning

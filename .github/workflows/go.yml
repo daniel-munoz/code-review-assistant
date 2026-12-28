@@ -25,5 +25,14 @@ jobs:
     - name: Build
       run: go build -v ./...
 
+    # The Python coverage tests run real pytest in the active virtualenv
+    - name: Install pytest-cov
+      run: |
+        python3 -m venv "$RUNNER_TEMP/venv"
+        "$RUNNER_TEMP/venv/bin/pip" install pytest-cov
+        echo "VIRTUAL_ENV=$RUNNER_TEMP/venv" >> "$GITHUB_ENV"
+
     - name: Test
       run: go test -v ./...
+      env:
+        CRA_TEST_REQUIRE_PYTEST: "1" # fail instead of skipping those tests

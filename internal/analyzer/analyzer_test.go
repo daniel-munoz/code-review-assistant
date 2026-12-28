@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer/detectors"
@@ -708,6 +709,34 @@ func TestAnalyze_CoverageWarningsClearTheStatusLine(t *testing.T) {
 			assert.Contains(t, st.GetMessages(), "[CLEAR]")
 		})
 	}
+}
+
+// captureStderr returns what run writes to stderr.
+func captureStderr(t *testing.T, run func()) string {
+	t.Helper()
+	file, err := os.Create(filepath.Join(t.TempDir(), "stderr"))
+	require.NoError(t, err)
+	defer file.Close()
+	old := os.Stderr
+	os.Stderr = file
+	defer func() { os.Stderr = old }()
+	run()
+	data, err := os.ReadFile(file.Name())
+	require.NoError(t, err)
+	return string(data)
+}
+
+// A missing coverage tool is a setup hint, not a failed analysis.
+func TestAnalyze_UnavailableCoverageIsNotAFailure(t *testing.T) {
+	stderr := func(runErr error) string {
+		return captureStderr(t, func() {
+			result := analyzeWithCoverage(t, &fixedCoverageRunner{err: runErr}, status.NewSilentReporter())
+			assert.Nil(t, result.Coverage)
+		})
+	}
+
+	assert.Equal(t, "Coverage skipped: install pytest-cov\n", stderr(&coverage.UnavailableError{Reason: "install pytest-cov"}))
+	assert.Equal(t, "Warning: Coverage analysis failed: exit 1\n", stderr(errors.New("exit 1")))
 }
 
 // erroringDependencyAnalyzerFactory always fails to build a DependencyAnalyzer.
