@@ -18,6 +18,7 @@ import (
 	_ "github.com/daniel-munoz/code-review-assistant/internal/language/python"     // Register Python language
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
 	"github.com/daniel-munoz/code-review-assistant/internal/reporter"
+	"github.com/daniel-munoz/code-review-assistant/internal/rules"
 	"github.com/daniel-munoz/code-review-assistant/internal/status"
 	"github.com/daniel-munoz/code-review-assistant/internal/storage"
 	"github.com/google/uuid"
@@ -92,7 +93,10 @@ func New(cfg *config.Config, targetPath string) (*Orchestrator, error) {
 		stderr: os.Stderr,
 	}
 
-	detectorRunner := lang.DetectorRunner(&cfg.Analysis)
+	detectorRunner, err := rules.NewRegexRunner(lang.DetectorRunner(&cfg.Analysis), cfg.CustomRules.Regex, targetPath)
+	if err != nil {
+		return nil, err
+	}
 	coverageRunner := lang.CoverageRunner(&cfg.Analysis, statusReporter)
 	o.analyzer = analyzer.NewAnalyzer(&cfg.Analysis, statusReporter, detectorRunner, coverageRunner, o.depFactory())
 

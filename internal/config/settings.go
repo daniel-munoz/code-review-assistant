@@ -21,6 +21,7 @@ const (
 	kindFloat
 	kindBool
 	kindList
+	kindRules
 )
 
 // kindNames says what each kind expects, for error messages.
@@ -30,6 +31,7 @@ var kindNames = map[settingKind]string{
 	kindFloat:  "a number",
 	kindBool:   "true or false",
 	kindList:   "a list of text",
+	kindRules:  "a list of rules",
 }
 
 // setting describes one key a config file may set.
@@ -82,6 +84,9 @@ func kindOf(typ reflect.Type) settingKind {
 	case reflect.Bool:
 		return kindBool
 	case reflect.Slice:
+		if typ.Elem().Kind() == reflect.Struct {
+			return kindRules
+		}
 		return kindList
 	case reflect.String:
 		return kindString
@@ -158,6 +163,10 @@ var deprecatedKeys = map[string]string{}
 func (s setting) check(value any) (invalid, unusual string) {
 	if s.kind == kindList {
 		return checkList(value), ""
+	}
+	if s.kind == kindRules {
+		// Lists of rules in a config file go to checkRegexRules instead.
+		return fmt.Sprintf("expected %s, got %s", kindNames[kindRules], describe(value)), ""
 	}
 	parsed, ok := s.parse(value)
 	if !ok {
