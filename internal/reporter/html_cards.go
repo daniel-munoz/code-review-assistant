@@ -3,6 +3,8 @@ package reporter
 import (
 	"fmt"
 	"strconv"
+
+	"github.com/daniel-munoz/code-review-assistant/internal/constants"
 )
 
 // IDs of the elements that stat cards link to.
@@ -88,7 +90,7 @@ func metricsCards(data *TemplateData) []StatCard {
 			Secondary: fmt.Sprintf("95th percentile: %d", data.Metrics.ComplexityP95),
 			Target:    complexFunctionsAnchor(data),
 		},
-		detectorCard(data, StatCard{Label: "Comment Ratio", Value: formatFloat(data.Metrics.CommentRatio) + "%"}, "low_comment_ratio"),
+		detectorCard(data, StatCard{Label: "Comment Ratio", Value: formatFloat(data.Metrics.CommentRatio*constants.PercentageMultiplier) + "%"}, "low_comment_ratio"),
 	}
 }
 
