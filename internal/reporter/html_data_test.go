@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer"
+	"github.com/daniel-munoz/code-review-assistant/internal/dependencies"
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -306,171 +307,31 @@ func TestGetRelativeSize(t *testing.T) {
 }
 
 func TestBuildDependencyGraph(t *testing.T) {
-	deps := &analyzer.DependencyReport{
-		Packages: []*analyzer.PackageDependencies{
-			{
-				PackageName:     "github.com/user/proj/internal/pkg/handler",
-				TotalImports:    5,
-				InternalImports: []string{"github.com/user/proj/internal/pkg/models"},
-				ExternalImports: []string{"github.com/gorilla/mux"},
-			},
-			{
-				PackageName:     "github.com/user/proj/internal/pkg/models",
-				TotalImports:    2,
-				InternalImports: []string{},
-				ExternalImports: []string{},
-			},
-		},
-		CircularDependencies: []*analyzer.CircularDependency{
-			{
-				Cycle: []string{
-					"github.com/user/proj/pkg/a",
-					"github.com/user/proj/pkg/b",
-					"github.com/user/proj/pkg/a",
-				},
-			},
-		},
-	}
-
-	graph := buildDependencyGraph(deps)
-
+	graph := buildDependencyGraph(sampleGraph())
 	require.NotNil(t, graph)
-	assert.Len(t, graph.Nodes, 2)
-	assert.Len(t, graph.Edges, 1)
 
-	// Verify nodes
-	handlerNode := graph.Nodes[0]
-	assert.Equal(t, "github.com/user/proj/internal/pkg/handler", handlerNode.ID)
-	assert.Equal(t, "handler", handlerNode.Label) // Short label
-	assert.Equal(t, "internal", handlerNode.Group)
-	assert.Equal(t, 5, handlerNode.Value)
-	assert.Contains(t, handlerNode.Title, "Total imports: 5")
+	nodes := map[string]GraphNode{}
+	for _, node := range graph.Nodes {
+		nodes[node.ID] = node
+	}
+	require.Len(t, nodes, 5)
+	assert.Equal(t, GraphNode{
+		ID: "m/a", Name: "m/a", Label: "a", Group: "internal", Color: "#10b981", Value: 3,
+		Title: "m/a\nInternal\nImports: 3\nImported by: 2",
+	}, nodes["m/a"])
+	assert.Equal(t, GraphNode{
+		ID: "external:x.com/lib", Name: "x.com/lib", Label: "lib", Group: "external", Color: "#f59e0b", Value: 1,
+		Title: "x.com/lib\nExternal\nImported by: 1",
+	}, nodes["external:x.com/lib"])
 
-	// Verify edge
-	edge := graph.Edges[0]
-	assert.Equal(t, "github.com/user/proj/internal/pkg/handler", edge.From)
-	assert.Equal(t, "github.com/user/proj/internal/pkg/models", edge.To)
-	assert.Equal(t, 1, edge.Width)
+	assert.Contains(t, graph.Edges, GraphEdge{From: "m/a", To: "m/b", Color: "#ef4444", Width: 3})
+	assert.Contains(t, graph.Edges, GraphEdge{From: "m/b", To: "m/a", Color: "#ef4444", Width: 3})
+	assert.Contains(t, graph.Edges, GraphEdge{From: "m/c", To: "m/a", Width: 1})
 }
 
-func TestBuildDependencyGraph_CircularDepsHighlighted(t *testing.T) {
-	deps := &analyzer.DependencyReport{
-		Packages: []*analyzer.PackageDependencies{
-			{
-				PackageName:     "pkg/a",
-				TotalImports:    1,
-				InternalImports: []string{"pkg/b"},
-			},
-			{
-				PackageName:     "pkg/b",
-				TotalImports:    1,
-				InternalImports: []string{"pkg/a"},
-			},
-		},
-		CircularDependencies: []*analyzer.CircularDependency{
-			{
-				Cycle: []string{"pkg/a", "pkg/b", "pkg/a"},
-			},
-		},
-	}
-
-	graph := buildDependencyGraph(deps)
-
-	require.NotNil(t, graph)
-	assert.Len(t, graph.Edges, 2)
-
-	// Both edges should be highlighted as circular
-	for _, edge := range graph.Edges {
-		if edge.From == "pkg/a" && edge.To == "pkg/b" {
-			assert.Equal(t, "#ef4444", edge.Color)
-			assert.Equal(t, 3, edge.Width)
-		}
-		if edge.From == "pkg/b" && edge.To == "pkg/a" {
-			assert.Equal(t, "#ef4444", edge.Color)
-			assert.Equal(t, 3, edge.Width)
-		}
-	}
-}
-
-func TestBuildDependencyGraph_ClassImportsCollapseToPackageNodes(t *testing.T) {
-	// Kotlin-style: InternalImports are fully-qualified class names, while
-	// package names (and cycle chains) are dot-separated package names.
-	deps := &analyzer.DependencyReport{
-		Packages: []*analyzer.PackageDependencies{
-			{
-				PackageName:  "com.example.metrics",
-				TotalImports: 3,
-				InternalImports: []string{
-					"com.example.policy.PolicyMode",
-					"com.example.policy.PolicyStore",
-					"com.example.metrics.Recorder",
-				},
-			},
-			{
-				PackageName:     "com.example.policy",
-				TotalImports:    1,
-				InternalImports: []string{"com.example.metrics.Recorder"},
-			},
-		},
-	}
-
-	graph := buildDependencyGraph(deps)
-
-	require.NotNil(t, graph)
-	// Class imports resolve to their declared package: no class-level nodes.
-	assert.Len(t, graph.Nodes, 2)
-	// The two imports into com.example.policy collapse into one edge, and the
-	// same-package import (metrics.Recorder from metrics) adds no self-edge.
-	require.Len(t, graph.Edges, 2)
-	targets := map[string]string{}
-	for _, edge := range graph.Edges {
-		targets[edge.From] = edge.To
-	}
-	assert.Equal(t, "com.example.policy", targets["com.example.metrics"])
-	assert.Equal(t, "com.example.metrics", targets["com.example.policy"])
-}
-
-func TestBuildDependencyGraph_CircularDepsHighlightedWithClassImports(t *testing.T) {
-	deps := &analyzer.DependencyReport{
-		Packages: []*analyzer.PackageDependencies{
-			{
-				PackageName:     "com.example.metrics",
-				TotalImports:    1,
-				InternalImports: []string{"com.example.policy.PolicyMode"},
-			},
-			{
-				PackageName:     "com.example.policy",
-				TotalImports:    1,
-				InternalImports: []string{"com.example.metrics.Recorder"},
-			},
-		},
-		CircularDependencies: []*analyzer.CircularDependency{
-			{Cycle: []string{"com.example.metrics", "com.example.policy", "com.example.metrics"}},
-		},
-	}
-
-	graph := buildDependencyGraph(deps)
-
-	require.NotNil(t, graph)
-	require.Len(t, graph.Edges, 2)
-	for _, edge := range graph.Edges {
-		assert.Equal(t, "#ef4444", edge.Color)
-		assert.Equal(t, 3, edge.Width)
-	}
-}
-
-func TestBuildDependencyGraph_Nil(t *testing.T) {
-	graph := buildDependencyGraph(nil)
-	assert.Nil(t, graph)
-}
-
-func TestBuildDependencyGraph_EmptyPackages(t *testing.T) {
-	deps := &analyzer.DependencyReport{
-		Packages: []*analyzer.PackageDependencies{},
-	}
-
-	graph := buildDependencyGraph(deps)
-	assert.Nil(t, graph)
+func TestBuildDependencyGraph_Empty(t *testing.T) {
+	assert.Nil(t, buildDependencyGraph(nil))
+	assert.Nil(t, buildDependencyGraph(&dependencies.Graph{}))
 }
 
 func TestChartDataToJSON(t *testing.T) {
@@ -519,6 +380,7 @@ func TestBuildChartData(t *testing.T) {
 			},
 		},
 		Dependencies: &analyzer.DependencyReport{
+			Graph: sampleGraph(),
 			Packages: []*analyzer.PackageDependencies{
 				{
 					PackageName:  "pkg/test",

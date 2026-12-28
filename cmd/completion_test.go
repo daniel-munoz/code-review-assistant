@@ -50,6 +50,8 @@ func TestCompletion_Values(t *testing.T) {
 		{"analyze -f", formats, noFile},
 		{"analyze --storage-backend", []string{"file", "sqlite"}, noFile},
 		{"analyze --fail-on", severities, noFile},
+		{"analyze --dep-graph-format", []string{"dot", "svg"}, noFile},
+		{"analyze --dep-graph-types", []string{"internal", "external", "stdlib"}, noFile},
 		{"analyze --preset", presets, anyFile},
 		{"config show --preset", presets, anyFile},
 		{"config validate --preset", presets, anyFile},

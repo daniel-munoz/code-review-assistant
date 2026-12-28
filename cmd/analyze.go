@@ -84,6 +84,7 @@ Example usage:
   code-review-assistant analyze . --branch=origin/main --fail-on=error
   code-review-assistant analyze . --branch=origin/main --changed-lines
   code-review-assistant analyze . --diff-file=patch.diff --changed-lines
+  code-review-assistant analyze . --dep-graph-format svg -o graph.svg
 
 Exit codes: 0 no issues at or above --fail-on (always 0 without it),
 1 worst such issue is a warning, 2 at least one error, 3 CRA failed.`,
@@ -138,6 +139,8 @@ func init() {
 	// Exit status
 	analyzeCmd.Flags().StringVar(&failOn, "fail-on", "none", "exit non-zero when issues at or above this severity are found: none, warning, error")
 
+	addDepGraphFlags(analyzeCmd)
+
 	addAnalyzeCompletions(analyzeCmd)
 }
 
@@ -161,6 +164,9 @@ func runAnalyze(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	if err := validateDiffFlags(cmd); err != nil {
+		return err
+	}
+	if err := validateDepGraphFlags(cmd); err != nil {
 		return err
 	}
 	if err := validateFailOn(failOn); err != nil {
@@ -206,6 +212,7 @@ func loadAndMergeConfig(cmd *cobra.Command) (*config.Config, error) {
 	overrides := buildOverridesMap(cmd)
 	cfg.Merge(overrides)
 	cfg.Output.ToolVersion = rootCmd.Version
+	applyDepGraphFlags(cfg)
 	return cfg, nil
 }
 

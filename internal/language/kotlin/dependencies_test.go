@@ -198,3 +198,31 @@ func TestDependencyAnalyzer_DetectCircularDependencies_SelfImportExcluded(t *tes
 	require.NoError(t, err)
 	assert.Empty(t, cycles)
 }
+
+func TestDependencyAnalyzer_DependencyGraph(t *testing.T) {
+	analyzer, err := NewDependencyAnalyzer(".")
+	require.NoError(t, err)
+
+	graph, err := analyzer.DependencyGraph([]*parser.FileMetrics{
+		{FilePath: "a.kt", PackageName: "com.example.metrics", Imports: []string{
+			"com.example.policy.PolicyMode",
+			"com.example.policy.PolicyStore.Companion",
+			"com.example.metrics.Recorder",
+			"java.util.UUID",
+			"java.util.Map.Entry",
+			"kotlinx.coroutines.launch",
+			"kotlinx.coroutines.flow.*",
+		}},
+		{FilePath: "b.kt", PackageName: "com.example.policy", Imports: []string{"com.example.metrics.Recorder"}},
+		{FilePath: "main.kt", Imports: []string{"com.example.policy.PolicyMode"}},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, []dependencies.GraphEdge{
+		{From: rootPackage, To: "com.example.policy"},
+		{From: "com.example.metrics", To: "com.example.policy", Cyclic: true},
+		{From: "com.example.metrics", To: "external:kotlinx.coroutines"},
+		{From: "com.example.metrics", To: "external:kotlinx.coroutines.flow"},
+		{From: "com.example.metrics", To: "stdlib:java.util"},
+		{From: "com.example.policy", To: "com.example.metrics", Cyclic: true},
+	}, graph.Edges)
+}

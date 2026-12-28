@@ -97,4 +97,8 @@ type DependencyAnalyzer interface {
 	// DetectCircularDependencies finds circular import chains.
 	// Returns a list of detected cycles.
 	DetectCircularDependencies(files []*parser.FileMetrics) ([]*dependencies.CircularDependency, error)
+
+	// DependencyGraph returns which packages import which, with the circular
+	// imports marked.
+	DependencyGraph(files []*parser.FileMetrics) (*dependencies.Graph, error)
 }
