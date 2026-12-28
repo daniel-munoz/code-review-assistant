@@ -253,3 +253,14 @@ func TestFilterLogic(t *testing.T) {
 		})
 	}
 }
+
+func TestHTMLReporter_CommentRatioIsAPercentage(t *testing.T) {
+	result := dashboardResult()
+	result.Metrics.CommentRatio = 0.187
+
+	html := renderDashboard(t, result, nil, false)
+
+	card := regexp.MustCompile(`<div class="stat-label">Comment Ratio</div>\s*<div class="stat-value">([^<]*)</div>`).FindStringSubmatch(html)
+	require.NotNil(t, card)
+	assert.Equal(t, "18.7%", card[1])
+}
