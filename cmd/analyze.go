@@ -163,10 +163,7 @@ func runAnalyze(cmd *cobra.Command, args []string) error {
 	if err := validatePath(targetPath); err != nil {
 		return err
 	}
-	if err := validateDiffFlags(cmd); err != nil {
-		return err
-	}
-	if err := validateDepGraphFlags(cmd); err != nil {
+	if err := errors.Join(validateDiffFlags(cmd), validateDepGraphFlags(cmd)); err != nil {
 		return err
 	}
 	if err := validateFailOn(failOn); err != nil {

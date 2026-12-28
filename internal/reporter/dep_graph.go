@@ -52,19 +52,12 @@ func newDepGraphReporter(cfg *config.OutputConfig) (*DepGraphReporter, error) {
 	return r, nil
 }
 
-// Report writes the graph. It leaves an existing output file alone on failure.
+// Report writes the graph. It leaves an existing output file alone if the graph
+// can't be drawn.
 func (r *DepGraphReporter) Report(result *analyzer.AnalysisResult, _ *comparison.ComparisonResult) error {
-	if result.Dependencies == nil || result.Dependencies.Graph == nil {
-		return errors.New("there is no dependency graph to export")
-	}
-
-	content := []byte(dependencyGraphDOT(result.Dependencies.Graph.Filter(r.config.DepGraphTypes)))
-	if r.config.DepGraphFormat == "svg" {
-		svg, err := r.renderSVG(content)
-		if err != nil {
-			return err
-		}
-		content = svg
+	content, err := r.render(result.Dependencies)
+	if err != nil {
+		return err
 	}
 
 	if r.config.OutputFile != "" {
@@ -79,6 +72,17 @@ func (r *DepGraphReporter) Report(result *analyzer.AnalysisResult, _ *comparison
 		return fmt.Errorf("failed to write the dependency graph: %w", err)
 	}
 	return nil
+}
+
+func (r *DepGraphReporter) render(deps *analyzer.DependencyReport) ([]byte, error) {
+	if deps == nil || deps.Graph == nil {
+		return nil, errors.New("there is no dependency graph to export")
+	}
+	dot := []byte(dependencyGraphDOT(deps.Graph.Filter(r.config.DepGraphTypes)))
+	if r.config.DepGraphFormat == "svg" {
+		return r.renderSVG(dot)
+	}
+	return dot, nil
 }
 
 func (r *DepGraphReporter) renderSVG(dot []byte) ([]byte, error) {

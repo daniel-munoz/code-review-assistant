@@ -119,6 +119,9 @@ func (b *GraphBuilder) Build() *Graph {
 
 var versionSuffix = regexp.MustCompile(`^v[0-9]+$`)
 
+// withVersion is how many parts a label like blackfriday/v2 has.
+const withVersion = 2
+
 // labelNodes labels each package with the end of its path: the last part, or
 // as many as it takes to tell it from the others.
 func labelNodes(nodes []GraphNode) {
@@ -150,7 +153,7 @@ func initialLabelParts(node GraphNode) int {
 	case node.Kind == KindStdlib, strings.HasPrefix(node.Name, "@"): // net/http, @babel/core
 		return len(segments)
 	case versionSuffix.MatchString(last):
-		return 2
+		return withVersion
 	default:
 		return 1
 	}

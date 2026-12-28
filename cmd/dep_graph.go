@@ -28,24 +28,28 @@ func addDepGraphFlags(cmd *cobra.Command) {
 
 // validateDepGraphFlags checks the dependency graph flags before the analysis.
 func validateDepGraphFlags(cmd *cobra.Command) error {
-	if !cmd.Flags().Changed("dep-graph-format") {
-		if cmd.Flags().Changed("dep-graph-types") {
-			return errors.New("--dep-graph-types needs --dep-graph-format")
-		}
-		return nil
+	if cmd.Flags().Changed("dep-graph-format") {
+		return errors.Join(validateDepGraphOptions(), validateDepGraphRun())
 	}
+	if cmd.Flags().Changed("dep-graph-types") {
+		return errors.New("--dep-graph-types needs --dep-graph-format")
+	}
+	return nil
+}
 
-	if err := checkOption("--dep-graph-format", depGraphFormat, reporter.DepGraphFormats); err != nil {
-		return err
-	}
+func validateDepGraphOptions() error {
+	errs := []error{checkOption("--dep-graph-format", depGraphFormat, reporter.DepGraphFormats)}
 	if len(depGraphTypes) == 0 {
-		return errors.New("--dep-graph-types can't be empty")
+		errs = append(errs, errors.New("--dep-graph-types can't be empty"))
 	}
 	for _, kind := range depGraphTypes {
-		if err := checkOption("--dep-graph-types", kind, dependencies.GraphKinds); err != nil {
-			return err
-		}
+		errs = append(errs, checkOption("--dep-graph-types", kind, dependencies.GraphKinds))
 	}
+	return errors.Join(errs...)
+}
+
+// validateDepGraphRun rejects runs that have no graph, or that go to history.
+func validateDepGraphRun() error {
 	if mode, _ := diffMode(); mode != "" && !withDeps {
 		return fmt.Errorf("--dep-graph-format needs --with-deps when combined with --%s", mode)
 	}
