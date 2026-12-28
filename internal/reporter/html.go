@@ -172,19 +172,23 @@ func (hr *HTMLReporter) buildTemplateData(result *analyzer.AnalysisResult, comp 
 
 	data.countIssues()
 
-	// Build chart data (with optional storage for historical trends)
-	data.ChartData = buildChartData(result)
-	if data.ChartData != nil {
-		if hr.storage != nil {
-			data.ChartData.Trends = buildTrendChartData(hr.storage, result, hr.trends)
-		}
-		data.ChartDataJSON = template.JS(data.ChartData.toJSON())
-	}
-
+	hr.addChartData(data, result)
 	data.Detectors = buildDetectorOptions(result.Issues)
 	data.Cards = buildStatCards(data)
 
 	return data
+}
+
+// addChartData fills in the chart data, with the trends if there is a storage.
+func (hr *HTMLReporter) addChartData(data *TemplateData, result *analyzer.AnalysisResult) {
+	data.ChartData = buildChartData(result)
+	if data.ChartData == nil {
+		return
+	}
+	if hr.storage != nil {
+		data.ChartData.Trends = buildTrendChartData(hr.storage, result, hr.trends)
+	}
+	data.ChartDataJSON = template.JS(data.ChartData.toJSON())
 }
 
 // countIssues fills in the number of issues per severity.
