@@ -82,6 +82,8 @@ func TestCompletion_Values(t *testing.T) {
 		{"list-presets", nil, noFile},
 		{"config show", nil, noFile},
 		{"config validate", nil, noFile},
+		{"validate-rules --preset", presets, anyFile},
+		{"validate-rules", nil, anyFile},
 	}
 	for _, tt := range tests {
 		t.Run(tt.args, func(t *testing.T) {

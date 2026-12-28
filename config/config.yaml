@@ -73,3 +73,10 @@ custom_rules:
   #     pattern: '\b(TODO|FIXME)\b:?\s*(.*)'
   #     severity: info               # info, warning or error
   #     message: "Found {1}: {2}"    # {1} is the first capture group
+  ast: []
+  # ast:                             # Try these with: code-review-assistant validate-rules <file>
+  #   - name: bare_except
+  #     language: python             # go, python, javascript or kotlin
+  #     query: '(except_clause !value) @issue'
+  #     severity: warning
+  #     message: Catch a specific exception

@@ -165,7 +165,7 @@ func (s setting) check(value any) (invalid, unusual string) {
 		return checkList(value), ""
 	}
 	if s.kind == kindRules {
-		// Lists of rules in a config file go to checkRegexRules instead.
+		// Lists of rules in a config file go to checkRules instead.
 		return fmt.Sprintf("expected %s, got %s", kindNames[kindRules], describe(value)), ""
 	}
 	parsed, ok := s.parse(value)

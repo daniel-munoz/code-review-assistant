@@ -70,7 +70,7 @@ func (r *regexRunner) RunDetectors(cfg *config.AnalysisConfig, file *parser.File
 	var text *content // read when the first rule needs it
 	for i := range r.rules {
 		rule := &r.rules[i]
-		if !rule.appliesTo(file.FilePath, r.root) {
+		if !selects(rule.FilePatterns, file.FilePath, r.root) {
 			continue
 		}
 		if text == nil {
@@ -83,15 +83,6 @@ func (r *regexRunner) RunDetectors(cfg *config.AnalysisConfig, file *parser.File
 		issues = append(issues, rule.check(file.FilePath, text)...)
 	}
 	return issues
-}
-
-// appliesTo reports whether the rule's file patterns select path.
-func (r *regexRule) appliesTo(path, root string) bool {
-	include, exclude := r.FilePatterns.Include, r.FilePatterns.Exclude
-	if len(include) > 0 && !parser.ShouldExclude(path, root, include) {
-		return false
-	}
-	return !parser.ShouldExclude(path, root, exclude)
 }
 
 // check returns an issue for every match in the file.

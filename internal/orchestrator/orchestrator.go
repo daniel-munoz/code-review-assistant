@@ -93,7 +93,7 @@ func New(cfg *config.Config, targetPath string) (*Orchestrator, error) {
 		stderr: os.Stderr,
 	}
 
-	detectorRunner, err := rules.NewRegexRunner(lang.DetectorRunner(&cfg.Analysis), cfg.CustomRules.Regex, targetPath)
+	detectorRunner, err := rules.NewRunner(lang.DetectorRunner(&cfg.Analysis), cfg.CustomRules, lang.Name(), targetPath)
 	if err != nil {
 		return nil, err
 	}
