@@ -18,6 +18,9 @@ const (
 // failOnLevels ranks the severities --fail-on accepts. Info issues never fail a run.
 var failOnLevels = map[string]int{"warning": 1, "error": 2}
 
+// failOnValues lists what --fail-on accepts, for shell completion.
+var failOnValues = []string{"none", "warning", "error"}
+
 // ExitError is returned when analysis succeeded but found issues at or above
 // the --fail-on level. Code is the process exit code.
 type ExitError struct {

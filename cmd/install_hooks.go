@@ -34,8 +34,9 @@ Example usage:
   code-review-assistant install-hooks --fail-on=warning    # Block on warnings too
   code-review-assistant install-hooks ./backend            # Analyze a subdirectory
   code-review-assistant install-hooks --force              # Overwrite existing hooks`,
-	Args: cobra.MaximumNArgs(1),
-	RunE: runInstallHooks,
+	Args:              cobra.MaximumNArgs(1),
+	ValidArgsFunction: completeDir,
+	RunE:              runInstallHooks,
 }
 
 func init() {
@@ -44,6 +45,9 @@ func init() {
 	installHooksCmd.Flags().StringSliceVar(&hookNames, "hook", hooks.Names, "hooks to install: pre-commit, pre-push")
 	installHooksCmd.Flags().StringVar(&hookFailOn, "fail-on", "error", "what blocks a commit or push: error, warning (and errors) or none")
 	installHooksCmd.Flags().BoolVar(&hookForce, "force", false, "overwrite existing hooks, and allow a core.hooksPath outside the repository")
+
+	completeFlag(installHooksCmd, "hook", completeValues(hooks.Names...))
+	completeFlag(installHooksCmd, "fail-on", completeValues(failOnValues...))
 }
 
 func runInstallHooks(cmd *cobra.Command, args []string) error {

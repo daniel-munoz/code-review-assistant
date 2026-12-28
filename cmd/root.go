@@ -31,6 +31,8 @@ func init() {
 	// Global flags
 	rootCmd.PersistentFlags().StringVarP(&cfgFile, "config", "c", "", "config file (default is ./config.yaml or ~/.cra/config.yaml)")
 	rootCmd.PersistentFlags().BoolVarP(&verbose, "verbose", "v", false, "verbose output with detailed per-file metrics")
+
+	completeFlag(rootCmd, "config", completeConfigFile)
 }
 
 // GetConfigFile returns the configured config file path
