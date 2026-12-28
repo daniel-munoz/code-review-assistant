@@ -57,6 +57,13 @@ func TestCompletion_Values(t *testing.T) {
 		{"install-hooks --fail-on", severities, noFile},
 		{"install-hooks --hook", []string{"pre-commit", "pre-push"}, noFile},
 
+		{"trends --format", []string{"console", "json", "html"}, noFile},
+		{"trends --storage-backend", []string{"file", "sqlite"}, noFile},
+		{"trends --storage-path", nil, dirsOnly},
+		{"trends --last", nil, noFile},
+		{"trends", nil, dirsOnly},
+		{"trends .", nil, noFile},
+
 		{"analyze --config", []string{"yaml", "yml"}, fileExts},
 		{"analyze --output-file", nil, anyFile},
 		{"analyze --diff-file", nil, anyFile},
