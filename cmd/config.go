@@ -34,8 +34,9 @@ settings and unusual values are warnings, and the command still exits with 0.
 Example usage:
   code-review-assistant config validate
   code-review-assistant config validate --config ./ci/config.yaml`,
-	Args: cobra.NoArgs,
-	RunE: runConfigValidate,
+	Args:              cobra.NoArgs,
+	ValidArgsFunction: cobra.NoFileCompletions,
+	RunE:              runConfigValidate,
 }
 
 var configShowCmd = &cobra.Command{
@@ -48,14 +49,16 @@ valid config file.
 Example usage:
   code-review-assistant config show
   code-review-assistant config show --preset strict`,
-	Args: cobra.NoArgs,
-	RunE: runConfigShow,
+	Args:              cobra.NoArgs,
+	ValidArgsFunction: cobra.NoFileCompletions,
+	RunE:              runConfigShow,
 }
 
 func init() {
 	rootCmd.AddCommand(configCmd)
 	configCmd.AddCommand(configValidateCmd, configShowCmd)
 	configCmd.PersistentFlags().StringVar(&configPreset, "preset", "", "analysis preset: strict, standard, relaxed, or path to a preset YAML file")
+	completeFlag(configCmd, "preset", completePreset)
 }
 
 func runConfigValidate(cmd *cobra.Command, _ []string) error {

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -136,6 +137,12 @@ var settingOptions = map[string][]string{
 	"language":        {"auto", "go", "python", "javascript", "kotlin"},
 	"output.format":   {"console", "markdown", "md", "json", "html", "sarif"},
 	"storage.backend": {"file", "sqlite"},
+}
+
+// Options returns the values a setting accepts, such as "output.format", or nil
+// when it isn't limited to a fixed set.
+func Options(key string) []string {
+	return slices.Clone(settingOptions[key])
 }
 
 // deprecatedKeys maps a setting that was removed or renamed to what to do

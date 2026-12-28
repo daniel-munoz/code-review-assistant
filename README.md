@@ -116,6 +116,46 @@ go build -o code-review-assistant
 
 **Note**: Building requires CGO for tree-sitter support. Make sure you have a C compiler available.
 
+### Shell Completion
+
+`code-review-assistant completion <shell>` prints a script that completes commands, flags and flag values such as `--format` and `--language` when you press Tab. The binary must be on your `PATH`. Set it up once, then start a new shell:
+
+**bash** (needs the `bash-completion` package, version 2):
+
+```bash
+mkdir -p ~/.local/share/bash-completion/completions
+code-review-assistant completion bash > ~/.local/share/bash-completion/completions/code-review-assistant
+```
+
+**zsh**:
+
+```zsh
+mkdir -p ~/.zfunc
+code-review-assistant completion zsh > ~/.zfunc/_code-review-assistant
+```
+
+Then add these lines to `~/.zshrc`. If it already runs `compinit`, only add the first one, above it:
+
+```zsh
+fpath=(~/.zfunc $fpath)
+autoload -U compinit; compinit
+```
+
+**fish**:
+
+```fish
+mkdir -p ~/.config/fish/completions
+code-review-assistant completion fish > ~/.config/fish/completions/code-review-assistant.fish
+```
+
+**PowerShell**: add this line to your profile (`$PROFILE`):
+
+```powershell
+code-review-assistant completion powershell | Out-String | Invoke-Expression
+```
+
+To try it in the current shell only, or to install it for all users, see `code-review-assistant completion <shell> --help`. Run the bash, zsh or fish command again after upgrading.
+
 ## Quick Start
 
 ### Analyze with Auto-Detection
@@ -720,6 +760,14 @@ code-review-assistant install-hooks [path] [flags]
 - `--hook` - Hooks to install: `pre-commit`, `pre-push` (default: both)
 - `--fail-on` - What blocks a commit or push: `error`, `warning` (and errors) or `none` (default: `error`)
 - `--force` - Overwrite existing hooks, and allow a `core.hooksPath` outside the repository
+
+### completion
+
+Print the completion script for a shell: `bash`, `zsh`, `fish` or `powershell`. See [Shell Completion](#shell-completion).
+
+```bash
+code-review-assistant completion <shell>
+```
 
 ### config validate
 
