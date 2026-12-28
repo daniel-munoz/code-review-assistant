@@ -65,7 +65,7 @@ Modular detector system identifies common code smells:
 - **Console**: Rich terminal output with tables and color-coded severity (default)
 - **Markdown**: GitHub-flavored Markdown with tables and collapsible sections
 - **JSON**: Structured JSON output for programmatic consumption and CI/CD integration
-- **HTML**: Interactive dashboard with charts, heatmaps, and dependency graphs
+- **HTML**: Interactive dashboard with search, issue filters, sortable tables, charts, heatmaps, and dependency graphs
 - File output capability for all formats
 - Pretty-print option for JSON
 
@@ -300,6 +300,18 @@ repos:
 - pre-commit builds CRA from source, so it needs a C compiler. It downloads Go if you don't have it.
 - To change the options, set `args`, which replaces the default `[--fail-on=error]`. For example, `args: [backend, --fail-on=warning]` analyzes a subdirectory and blocks on warnings.
 - pre-commit hides the output of hooks that pass. Set `verbose: true` on the hook to see warnings that don't block; it prints the full report.
+
+### HTML Dashboard
+
+`--format html` writes a single page that you can open, email or attach to a build:
+
+- **Search** covers issues, table rows, heatmap files and package details. Every word must match, in any order.
+- **Issue filters** narrow the list by severity, detector and file path. A path without wildcards matches anywhere (`reporter`). A glob matches from a directory or file name to the end of the path (`*_test.go`, `internal/**/*.go`), and only `**` crosses directories.
+- **Shareable links**: the search and filters are kept in the URL, for example `dashboard.html#severity=error&file=internal/**`.
+- **Sorting**: click a column header, and click it again to reverse the order.
+- **Navigation**: sections fold, and most numbers at the top link to their details. The error, warning and info counts also filter the issues.
+
+Search, filters and sorting work offline. The charts load Chart.js and vis-network from a CDN. Without JavaScript, all the tables and issues are still there.
 
 ### PR Annotations with SARIF
 

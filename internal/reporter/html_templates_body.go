@@ -1,7 +1,15 @@
 package reporter
 
 // htmlTemplateBody contains the main HTML body structure with all dashboard sections
-const htmlTemplateBody = `<body>
+const htmlTemplateBody = `{{define "stat-cards"}}<div class="stats-grid">
+                {{range .}}
+                {{if .Target}}<a class="stat-card{{with .Tone}} tone-{{.}}{{end}}" href="#{{.Target}}"{{with .Severity}} data-severity="{{.}}"{{end}}{{with .Detector}} data-detector="{{.}}"{{end}}>{{else}}<div class="stat-card{{with .Tone}} tone-{{.}}{{end}}">{{end}}
+                    <div class="stat-label">{{.Label}}</div>
+                    <div class="stat-value">{{.Value}}</div>
+                    {{with .Secondary}}<div class="stat-secondary">{{.}}</div>{{end}}
+                {{if .Target}}</a>{{else}}</div>{{end}}
+                {{end}}
+            </div>{{end}}<body>
     <div class="dashboard">
         <header>
             <h1>📊 Code Review Dashboard</h1>
@@ -29,9 +37,28 @@ const htmlTemplateBody = `<body>
             </div>
         </header>
 
+        <noscript>
+            <p class="notice">JavaScript is off, so the charts, search, filters and sorting are not available. Every table and section below still works.</p>
+        </noscript>
+
+        <div class="toolbar" id="toolbar" role="search" data-needs-js hidden>
+            <div class="toolbar-row">
+                <label class="filter-field">Search
+                    <input type="search" id="search" placeholder="Issues, files, functions, packages" autocomplete="off" autocapitalize="off" spellcheck="false">
+                </label>
+                <button type="button" class="button" id="expand-all">Expand all</button>
+                <button type="button" class="button" id="collapse-all">Collapse all</button>
+            </div>
+            <div class="toolbar-row">
+                <span id="filter-status" role="status"></span>
+                <span id="active-filters"></span>
+                <button type="button" class="button" id="clear-filters" hidden>Clear all filters</button>
+            </div>
+        </div>
+
         {{if .Comparison}}
-        <div class="comparison-section">
-            <h2 class="section-title">📊 Comparison with Previous Report</h2>
+        <details class="section comparison-section" id="comparison" open>
+            <summary><h2 class="section-title">📊 Comparison with Previous Report</h2></summary>
             <p><strong>Previous Report:</strong> {{.Comparison.PreviousTimestamp.Format "2006-01-02 15:04:05"}}</p>
             {{with .Comparison.CoverageIncompleteNote}}
             <p><strong>Note:</strong> {{.}}</p>
@@ -52,7 +79,7 @@ const htmlTemplateBody = `<body>
                 </div>
             </div>
 
-            <table style="margin-top: 1rem;">
+            <table data-sortable>
                 <thead>
                     <tr>
                         <th>Metric</th>
@@ -64,112 +91,61 @@ const htmlTemplateBody = `<body>
                 <tbody>
                     <tr>
                         <td>Files</td>
-                        <td>{{formatNumber .Comparison.Deltas.TotalFiles.Previous}}</td>
-                        <td>{{formatNumber .Comparison.Deltas.TotalFiles.Current}}</td>
-                        <td>{{formatDelta .Comparison.Deltas.TotalFiles.Change .Comparison.Deltas.TotalFiles.Percent}}</td>
+                        <td data-sort="{{.Comparison.Deltas.TotalFiles.Previous}}">{{formatNumber .Comparison.Deltas.TotalFiles.Previous}}</td>
+                        <td data-sort="{{.Comparison.Deltas.TotalFiles.Current}}">{{formatNumber .Comparison.Deltas.TotalFiles.Current}}</td>
+                        <td data-sort="{{.Comparison.Deltas.TotalFiles.Percent}}">{{formatDelta .Comparison.Deltas.TotalFiles.Change .Comparison.Deltas.TotalFiles.Percent}}</td>
                     </tr>
                     <tr>
                         <td>Lines</td>
-                        <td>{{formatNumber .Comparison.Deltas.TotalLines.Previous}}</td>
-                        <td>{{formatNumber .Comparison.Deltas.TotalLines.Current}}</td>
-                        <td>{{formatDelta .Comparison.Deltas.TotalLines.Change .Comparison.Deltas.TotalLines.Percent}}</td>
+                        <td data-sort="{{.Comparison.Deltas.TotalLines.Previous}}">{{formatNumber .Comparison.Deltas.TotalLines.Previous}}</td>
+                        <td data-sort="{{.Comparison.Deltas.TotalLines.Current}}">{{formatNumber .Comparison.Deltas.TotalLines.Current}}</td>
+                        <td data-sort="{{.Comparison.Deltas.TotalLines.Percent}}">{{formatDelta .Comparison.Deltas.TotalLines.Change .Comparison.Deltas.TotalLines.Percent}}</td>
                     </tr>
                     <tr>
                         <td>Functions</td>
-                        <td>{{formatNumber .Comparison.Deltas.TotalFunctions.Previous}}</td>
-                        <td>{{formatNumber .Comparison.Deltas.TotalFunctions.Current}}</td>
-                        <td>{{formatDelta .Comparison.Deltas.TotalFunctions.Change .Comparison.Deltas.TotalFunctions.Percent}}</td>
+                        <td data-sort="{{.Comparison.Deltas.TotalFunctions.Previous}}">{{formatNumber .Comparison.Deltas.TotalFunctions.Previous}}</td>
+                        <td data-sort="{{.Comparison.Deltas.TotalFunctions.Current}}">{{formatNumber .Comparison.Deltas.TotalFunctions.Current}}</td>
+                        <td data-sort="{{.Comparison.Deltas.TotalFunctions.Percent}}">{{formatDelta .Comparison.Deltas.TotalFunctions.Change .Comparison.Deltas.TotalFunctions.Percent}}</td>
                     </tr>
                     <tr>
                         <td>Avg Complexity</td>
-                        <td>{{formatFloat .Comparison.Deltas.AvgComplexity.Previous}}</td>
-                        <td>{{formatFloat .Comparison.Deltas.AvgComplexity.Current}}</td>
-                        <td>{{printf "%+.2f (%+.1f%%)" .Comparison.Deltas.AvgComplexity.Change .Comparison.Deltas.AvgComplexity.Percent}}</td>
+                        <td data-sort="{{.Comparison.Deltas.AvgComplexity.Previous}}">{{formatFloat .Comparison.Deltas.AvgComplexity.Previous}}</td>
+                        <td data-sort="{{.Comparison.Deltas.AvgComplexity.Current}}">{{formatFloat .Comparison.Deltas.AvgComplexity.Current}}</td>
+                        <td data-sort="{{.Comparison.Deltas.AvgComplexity.Percent}}">{{printf "%+.2f (%+.1f%%)" .Comparison.Deltas.AvgComplexity.Change .Comparison.Deltas.AvgComplexity.Percent}}</td>
                     </tr>
                     <tr>
                         <td>Avg Coverage</td>
-                        <td>{{formatFloat .Comparison.Deltas.AvgCoverage.Previous}}%</td>
-                        <td>{{formatFloat .Comparison.Deltas.AvgCoverage.Current}}%</td>
-                        <td>{{printf "%+.2f (%+.1f%%)" .Comparison.Deltas.AvgCoverage.Change .Comparison.Deltas.AvgCoverage.Percent}}</td>
+                        <td data-sort="{{.Comparison.Deltas.AvgCoverage.Previous}}">{{formatFloat .Comparison.Deltas.AvgCoverage.Previous}}%</td>
+                        <td data-sort="{{.Comparison.Deltas.AvgCoverage.Current}}">{{formatFloat .Comparison.Deltas.AvgCoverage.Current}}%</td>
+                        <td data-sort="{{.Comparison.Deltas.AvgCoverage.Percent}}">{{printf "%+.2f (%+.1f%%)" .Comparison.Deltas.AvgCoverage.Change .Comparison.Deltas.AvgCoverage.Percent}}</td>
                     </tr>
                     <tr>
                         <td>Issues</td>
-                        <td>{{formatNumber .Comparison.Deltas.IssueCount.Previous}}</td>
-                        <td>{{formatNumber .Comparison.Deltas.IssueCount.Current}}</td>
-                        <td>{{formatDelta .Comparison.Deltas.IssueCount.Change .Comparison.Deltas.IssueCount.Percent}}</td>
+                        <td data-sort="{{.Comparison.Deltas.IssueCount.Previous}}">{{formatNumber .Comparison.Deltas.IssueCount.Previous}}</td>
+                        <td data-sort="{{.Comparison.Deltas.IssueCount.Current}}">{{formatNumber .Comparison.Deltas.IssueCount.Current}}</td>
+                        <td data-sort="{{.Comparison.Deltas.IssueCount.Percent}}">{{formatDelta .Comparison.Deltas.IssueCount.Change .Comparison.Deltas.IssueCount.Percent}}</td>
                     </tr>
                 </tbody>
             </table>
-        </div>
+        </details>
         {{end}}
 
-        <div class="section">
-            <h2 class="section-title">📈 Summary Metrics</h2>
-            <div class="stats-grid">
-                <div class="stat-card">
-                    <div class="stat-label">Total Files</div>
-                    <div class="stat-value">{{formatNumber .TotalFiles}}</div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-label">Total Lines</div>
-                    <div class="stat-value">{{formatNumber .TotalLines}}</div>
-                    <div class="stat-secondary">
-                        Code: {{formatNumber .TotalCodeLines}} ({{formatFloat .CodePercent}}%)
-                    </div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-label">Comment Lines</div>
-                    <div class="stat-value">{{formatNumber .CommentLines}}</div>
-                    <div class="stat-secondary">{{formatFloat .CommentPercent}}% of total</div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-label">Total Functions</div>
-                    <div class="stat-value">{{formatNumber .TotalFunctions}}</div>
-                </div>
-            </div>
-        </div>
+        <details class="section" id="summary" open>
+            <summary><h2 class="section-title">📈 Summary Metrics</h2></summary>
+            {{template "stat-cards" .Cards.Summary}}
+        </details>
 
         {{if .Metrics}}
-        <div class="section">
-            <h2 class="section-title">📊 Aggregate Metrics</h2>
-            <div class="stats-grid">
-                <div class="stat-card">
-                    <div class="stat-label">Avg Function Length</div>
-                    <div class="stat-value">{{formatFloat .Metrics.AverageFunctionLength}}</div>
-                    <div class="stat-secondary">95th percentile: {{.Metrics.FunctionLengthP95}} lines</div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-label">Avg Complexity</div>
-                    <div class="stat-value">{{formatFloat .Metrics.AverageComplexity}}</div>
-                    <div class="stat-secondary">95th percentile: {{.Metrics.ComplexityP95}}</div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-label">Comment Ratio</div>
-                    <div class="stat-value">{{formatFloat .Metrics.CommentRatio}}%</div>
-                </div>
-            </div>
-        </div>
+        <details class="section" id="aggregate-metrics" open>
+            <summary><h2 class="section-title">📊 Aggregate Metrics</h2></summary>
+            {{template "stat-cards" .Cards.Metrics}}
+        </details>
         {{end}}
 
         {{if .Coverage}}
-        <div class="section">
-            <h2 class="section-title">🧪 Test Coverage</h2>
-            <div class="stats-grid">
-                <div class="stat-card">
-                    <div class="stat-label">Average Coverage</div>
-                    <div class="stat-value">{{averageCoverage .Coverage}}</div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-label">Total Packages</div>
-                    <div class="stat-value">{{len .Coverage.Packages}}</div>
-                </div>
-                {{if gt .Coverage.LowCoverageCount 0}}
-                <div class="stat-card">
-                    <div class="stat-label">Below Threshold</div>
-                    <div class="stat-value" style="color: var(--warning);">{{.Coverage.LowCoverageCount}}</div>
-                </div>
-                {{end}}
-            </div>
+        <details class="section" id="coverage" open>
+            <summary><h2 class="section-title">🧪 Test Coverage</h2></summary>
+            {{template "stat-cards" .Cards.Coverage}}
 
             {{with .Coverage.Incomplete}}{{if .MissingModules}}
             <p><strong>Modules without coverage:</strong></p>
@@ -181,7 +157,7 @@ const htmlTemplateBody = `<body>
             {{end}}{{end}}
 
             {{if .Verbose}}
-            <table>
+            <table data-sortable data-group id="coverage-packages">
                 <thead>
                     <tr>
                         <th>Package</th>
@@ -190,9 +166,9 @@ const htmlTemplateBody = `<body>
                 </thead>
                 <tbody>
                     {{range .Coverage.Packages}}
-                    <tr>
+                    <tr data-item>
                         <td><code>{{.PackagePath}}</code></td>
-                        <td>
+                        <td data-sort="{{if not (or .Error .Skipped)}}{{.Coverage}}{{end}}">
                             {{if .Error}}
                                 <span style="color: var(--danger);">Error: {{.Error}}</span>
                             {{else if .Skipped}}
@@ -206,39 +182,16 @@ const htmlTemplateBody = `<body>
                 </tbody>
             </table>
             {{end}}
-        </div>
+        </details>
         {{end}}
 
         {{if .Dependencies}}
-        <div class="section">
-            <h2 class="section-title">📦 Dependencies</h2>
-            <div class="stats-grid">
-                <div class="stat-card">
-                    <div class="stat-label">Total Packages</div>
-                    <div class="stat-value">{{.Dependencies.TotalPackages}}</div>
-                </div>
-                {{if gt .Dependencies.HighImportCount 0}}
-                <div class="stat-card">
-                    <div class="stat-label">High Import Count</div>
-                    <div class="stat-value" style="color: var(--warning);">{{.Dependencies.HighImportCount}}</div>
-                </div>
-                {{end}}
-                {{if gt .Dependencies.HighExternalCount 0}}
-                <div class="stat-card">
-                    <div class="stat-label">High External Deps</div>
-                    <div class="stat-value" style="color: var(--warning);">{{.Dependencies.HighExternalCount}}</div>
-                </div>
-                {{end}}
-                {{if gt (len .Dependencies.CircularDependencies) 0}}
-                <div class="stat-card">
-                    <div class="stat-label">Circular Dependencies</div>
-                    <div class="stat-value" style="color: var(--danger);">{{len .Dependencies.CircularDependencies}}</div>
-                </div>
-                {{end}}
-            </div>
+        <details class="section" id="dependencies" open>
+            <summary><h2 class="section-title">📦 Dependencies</h2></summary>
+            {{template "stat-cards" .Cards.Dependencies}}
 
             {{if gt (len .Dependencies.CircularDependencies) 0}}
-            <div style="margin-top: 1.5rem; padding: 1rem; background: #fee2e2; border-left: 4px solid var(--danger); border-radius: 0.25rem;">
+            <div id="circular-dependencies" style="margin-top: 1.5rem; padding: 1rem; background: #fee2e2; border-left: 4px solid var(--danger); border-radius: 0.25rem;">
                 <h3 style="color: var(--danger); margin-bottom: 0.5rem;">⚠️ Circular Dependencies Detected</h3>
                 <ul style="margin-left: 1.5rem;">
                     {{range $index, $cd := .Dependencies.CircularDependencies}}
@@ -254,11 +207,11 @@ const htmlTemplateBody = `<body>
             {{end}}
 
             {{if .Verbose}}
-            <details style="margin-top: 1.5rem;">
+            <details id="package-details" style="margin-top: 1.5rem;">
                 <summary style="cursor: pointer; font-weight: 600;">Package Dependency Details</summary>
-                <div style="margin-top: 1rem;">
+                <div style="margin-top: 1rem;" data-group>
                     {{range .Dependencies.Packages}}
-                    <div style="margin-bottom: 1rem;">
+                    <div data-item style="margin-bottom: 1rem;">
                         <strong>{{.PackageName}}:</strong>
                         <div style="margin-left: 1rem; color: var(--text-secondary); font-size: 0.9rem;">
                             Total Imports: {{.TotalImports}} (Stdlib: {{len .StdlibImports}}, Internal: {{len .InternalImports}}, External: {{len .ExternalImports}})
@@ -268,36 +221,44 @@ const htmlTemplateBody = `<body>
                 </div>
             </details>
             {{end}}
-        </div>
+        </details>
         {{end}}
 
         {{if gt .IssueCount 0}}
-        <div class="section">
-            <h2 class="section-title">🔍 Issues Found ({{.IssueCount}})</h2>
-            <div class="stats-grid" style="margin-bottom: 1.5rem;">
-                <div class="stat-card">
-                    <div class="stat-label">Errors</div>
-                    <div class="stat-value" style="color: var(--danger);">{{.ErrorCount}}</div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-label">Warnings</div>
-                    <div class="stat-value" style="color: var(--warning);">{{.WarningCount}}</div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-label">Info</div>
-                    <div class="stat-value" style="color: var(--primary);">{{.InfoCount}}</div>
-                </div>
+        <details class="section" id="issues" open>
+            <summary><h2 class="section-title">🔍 Issues Found ({{.IssueCount}})</h2></summary>
+            {{template "stat-cards" .Cards.Issues}}
+
+            <div class="filters" id="issue-filters" data-needs-js hidden>
+                <fieldset>
+                    <legend>Severity</legend>
+                    <label><input type="checkbox" name="severity" value="error" autocomplete="off"> Error</label>
+                    <label><input type="checkbox" name="severity" value="warning" autocomplete="off"> Warning</label>
+                    <label><input type="checkbox" name="severity" value="info" autocomplete="off"> Info</label>
+                </fieldset>
+                <label class="filter-field">Detector
+                    <select id="filter-detector" autocomplete="off">
+                        <option value="">All detectors</option>
+                        {{range .Detectors}}
+                        <option value="{{.Type}}">{{.Label}} ({{.Count}})</option>
+                        {{end}}
+                    </select>
+                </label>
+                <label class="filter-field">File path
+                    <input type="text" id="filter-file" placeholder="reporter or internal/**/*_test.go" autocomplete="off" autocapitalize="off" spellcheck="false">
+                </label>
             </div>
 
-            <details style="margin-top: 1rem;">
+            <details>
                 <summary>View All Issues</summary>
-                <div style="margin-top: 1rem;">
+                <div id="issue-list" data-group>
                     {{range .Issues}}
-                    <div class="issue-item {{severityClass .Severity}}">
+                    <div class="issue-item {{severityClass .Severity}}" data-item data-severity="{{.Severity}}" data-detector="{{.Type}}" data-file="{{.File}}">
                         <div class="issue-header">
                             <span>{{severityIcon .Severity}}</span>
                             <span class="badge badge-{{.Severity}}">{{.Severity}}</span>
                             <span class="issue-message">{{.Message}}</span>
+                            <span class="issue-detector">{{detectorLabel .Type}}</span>
                         </div>
                         <div class="issue-details">
                             {{if .File}}
@@ -330,7 +291,7 @@ const htmlTemplateBody = `<body>
                     {{end}}
                 </div>
             </details>
-        </div>
+        </details>
         {{else}}
         <div class="section">
             <div class="empty-state">
@@ -342,8 +303,8 @@ const htmlTemplateBody = `<body>
         {{end}}
 
         {{if .ChartData}}
-        <div class="section">
-            <h2 class="section-title">📊 Visualizations</h2>
+        <details class="section" id="visualizations" open>
+            <summary><h2 class="section-title">📊 Visualizations</h2></summary>
 
             <div class="charts-grid">
                 {{if .ChartData.ComplexityDist}}
@@ -354,7 +315,7 @@ const htmlTemplateBody = `<body>
                 {{end}}
 
                 {{if .ChartData.CoverageBreakdown}}
-                <div class="chart-container">
+                <div class="chart-container" id="coverage-by-package">
                     <h3 class="chart-title">Coverage by Package</h3>
                     <canvas id="coverageChart"></canvas>
                 </div>
@@ -374,9 +335,9 @@ const htmlTemplateBody = `<body>
                 <p style="color: var(--text-secondary); font-size: 0.9rem; margin-bottom: 1rem;">
                     Each cell represents a file. Color indicates complexity, size indicates lines of code. Hover for details.
                 </p>
-                <div class="heatmap-grid">
+                <div class="heatmap-grid" data-group>
                     {{range .ChartData.Heatmap}}
-                    <div class="heatmap-cell size-{{.Size}}"
+                    <div class="heatmap-cell size-{{.Size}}" data-item data-text="{{.FilePath}}"
                          style="background-color: {{.Color}};"
                          title="{{.FileName}}&#10;Complexity: {{printf "%.1f" .Complexity}}&#10;Lines: {{.LOC}}&#10;Functions: {{.Functions}}">
                         <span class="heatmap-filename">{{.FileName}}</span>
@@ -388,7 +349,7 @@ const htmlTemplateBody = `<body>
             {{end}}
 
             {{if .ChartData.DependencyGraph}}
-            <div style="margin-top: 2rem;">
+            <div id="dependency-graph" style="margin-top: 2rem;">
                 <h3 class="chart-title">🔗 Dependency Graph</h3>
                 <p style="color: var(--text-secondary); font-size: 0.9rem; margin-bottom: 1rem;">
                     Interactive package dependency visualization. Circular dependencies highlighted in red.
@@ -408,14 +369,13 @@ const htmlTemplateBody = `<body>
                 </div>
             </div>
             {{end}}
-        </div>
+        </details>
         {{end}}
 
-        {{if .Metrics.LargestFiles}}
-        {{if gt (len .Metrics.LargestFiles) 0}}
-        <div class="section">
-            <h2 class="section-title">📄 Largest Files</h2>
-            <table>
+        {{if and .Metrics .Metrics.LargestFiles}}
+        <details class="section" id="largest-files" open>
+            <summary><h2 class="section-title">📄 Largest Files</h2></summary>
+            <table data-sortable data-group>
                 <thead>
                     <tr>
                         <th>Rank</th>
@@ -425,23 +385,21 @@ const htmlTemplateBody = `<body>
                 </thead>
                 <tbody>
                     {{range $index, $file := .Metrics.LargestFiles}}
-                    <tr>
+                    <tr data-item>
                         <td>{{add $index 1}}</td>
                         <td><code>{{$file.Path}}</code></td>
-                        <td>{{formatNumber $file.Lines}}</td>
+                        <td data-sort="{{$file.Lines}}">{{formatNumber $file.Lines}}</td>
                     </tr>
                     {{end}}
                 </tbody>
             </table>
-        </div>
-        {{end}}
+        </details>
         {{end}}
 
-        {{if .Metrics.MostComplexFunctions}}
-        {{if gt (len .Metrics.MostComplexFunctions) 0}}
-        <div class="section">
-            <h2 class="section-title">🎯 Most Complex Functions</h2>
-            <table>
+        {{if and .Metrics .Metrics.MostComplexFunctions}}
+        <details class="section" id="complex-functions" open>
+            <summary><h2 class="section-title">🎯 Most Complex Functions</h2></summary>
+            <table data-sortable data-group>
                 <thead>
                     <tr>
                         <th>Rank</th>
@@ -453,7 +411,7 @@ const htmlTemplateBody = `<body>
                 </thead>
                 <tbody>
                     {{range $index, $fn := .Metrics.MostComplexFunctions}}
-                    <tr>
+                    <tr data-item>
                         <td>{{add $index 1}}</td>
                         <td><code>{{$fn.Function}}</code></td>
                         <td><strong>{{$fn.Complexity}}</strong></td>
@@ -463,8 +421,7 @@ const htmlTemplateBody = `<body>
                     {{end}}
                 </tbody>
             </table>
-        </div>
-        {{end}}
+        </details>
         {{end}}
 
         <footer>

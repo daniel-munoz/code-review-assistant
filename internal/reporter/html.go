@@ -102,6 +102,10 @@ type TemplateData struct {
 	ErrorCount   int
 	WarningCount int
 	InfoCount    int
+	Detectors    []detectorOption // Choices in the detector filter
+
+	// Numbers at the top of each section
+	Cards StatCards
 
 	// Coverage
 	Coverage *analyzer.CoverageReport
@@ -159,8 +163,23 @@ func (hr *HTMLReporter) buildTemplateData(result *analyzer.AnalysisResult, comp 
 		data.BlankPercent = float64(data.BlankLines) / float64(result.TotalLines) * constants.PercentageMultiplier
 	}
 
-	// Count issues by severity
-	for _, issue := range result.Issues {
+	data.countIssues()
+
+	// Build chart data (with optional storage for historical trends)
+	data.ChartData = buildChartData(result, hr.storage)
+	if data.ChartData != nil {
+		data.ChartDataJSON = template.JS(data.ChartData.toJSON())
+	}
+
+	data.Detectors = buildDetectorOptions(result.Issues)
+	data.Cards = buildStatCards(data)
+
+	return data
+}
+
+// countIssues fills in the number of issues per severity.
+func (data *TemplateData) countIssues() {
+	for _, issue := range data.Issues {
 		switch issue.Severity {
 		case "error":
 			data.ErrorCount++
@@ -170,14 +189,6 @@ func (hr *HTMLReporter) buildTemplateData(result *analyzer.AnalysisResult, comp 
 			data.InfoCount++
 		}
 	}
-
-	// Build chart data (with optional storage for historical trends)
-	data.ChartData = buildChartData(result, hr.storage)
-	if data.ChartData != nil {
-		data.ChartDataJSON = template.JS(data.ChartData.toJSON())
-	}
-
-	return data
 }
 
 // templateFuncs returns the template functions for HTML rendering
@@ -185,10 +196,12 @@ func (hr *HTMLReporter) templateFuncs() template.FuncMap {
 	return template.FuncMap{
 		"formatNumber":    formatNumber,
 		"formatFloat":     formatFloat,
-		"averageCoverage": formatAverageCoverage,
 		"severityIcon":    severityIcon,
 		"severityClass":   severityClass,
 		"issueTypeLabel":  formatIssueType,
+		"detectorLabel":   formatIssueTypeForChart,
+		"dashboardScript": dashboardScript,
+		"dashboardStyles": dashboardStyles,
 		"trendIcon":       trendIcon,
 		"trendClass":      trendClass,
 		"formatDelta":     formatDelta,

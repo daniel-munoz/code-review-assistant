@@ -1,7 +1,10 @@
 package reporter
 
-// htmlTemplateScripts contains the JavaScript code for charts and visualizations
+// htmlTemplateScripts contains the JavaScript code. The filters come first, so
+// that they work even when the chart libraries can't be loaded.
 const htmlTemplateScripts = `
+    <script>
+{{dashboardScript}}    </script>
     {{if .ChartData}}
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
     {{if .ChartData.DependencyGraph}}
