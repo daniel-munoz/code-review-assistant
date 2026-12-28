@@ -829,7 +829,7 @@ custom_rules:
 - The issue is on the lines of the capture `@issue`, or on those of all captures when there is none by that name. A query needs at least one capture.
 - Names are shared with the regex rules, so each must be unique.
 - A mistake in a query, such as a node type that the language doesn't have, stops the run like a mistake in a regex rule.
-- Files are parsed once more for these rules, only when a rule applies to them. That takes time in a large project: about 8 more seconds for the 4,800 files of Go's source on 4 cores, for 1 or 10 rules alike.
+- Files are parsed once more for these rules, only when a rule applies to them. That takes time in a large project: about 10 more seconds for the 4,800 files of Go's source on 4 cores, for 1 or 10 rules alike.
 
 ## Presets
 

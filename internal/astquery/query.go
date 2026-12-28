@@ -41,6 +41,10 @@ func Compile(language, source string) (*Query, error) {
 	if err != nil {
 		return nil, err
 	}
+	return compileFor(candidates, source)
+}
+
+func compileFor(candidates []*grammar, source string) (*Query, error) {
 	query := &Query{source: source}
 	var failure *sitter.QueryError // the one that got furthest
 	var failed *grammar
@@ -69,15 +73,22 @@ func unusable(query *sitter.Query, source string) string {
 	if query.PatternCount() == 0 {
 		return "has no pattern"
 	}
-	captured := func(q sitter.CaptureQuantifier) bool { return q != sitter.CaptureQuantifierZero }
 	for i := uint(0); i < query.PatternCount(); i++ {
-		if ignored := ignoredPredicates(query, i); len(ignored) > 0 {
-			return fmt.Sprintf("#%s is not supported (valid: %s)", ignored[0], supportedPredicates)
+		if problem := patternProblem(query, i, source); problem != "" {
+			return problem
 		}
-		if !slices.ContainsFunc(query.CaptureQuantifiers(i), captured) {
-			line := 1 + strings.Count(source[:query.StartByteForPattern(i)], "\n")
-			return fmt.Sprintf("the pattern on line %d needs a capture, such as @%s, to say where the issue is", line, issueCapture)
-		}
+	}
+	return ""
+}
+
+func patternProblem(query *sitter.Query, pattern uint, source string) string {
+	if ignored := ignoredPredicates(query, pattern); len(ignored) > 0 {
+		return fmt.Sprintf("#%s is not supported (valid: %s)", ignored[0], supportedPredicates)
+	}
+	captured := func(q sitter.CaptureQuantifier) bool { return q != sitter.CaptureQuantifierZero }
+	if !slices.ContainsFunc(query.CaptureQuantifiers(pattern), captured) {
+		line := 1 + strings.Count(source[:query.StartByteForPattern(pattern)], "\n")
+		return fmt.Sprintf("the pattern on line %d needs a capture, such as @%s, to say where the issue is", line, issueCapture)
 	}
 	return ""
 }
