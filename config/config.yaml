@@ -64,3 +64,12 @@ comparison:
   enabled: false                  # Enable comparison with previous reports
   auto_compare: false             # Automatically compare with latest report
   stable_threshold: 5.0           # Percentage change threshold for "stable" trend (default: 5%)
+
+# Your own rules (see "Custom Rules" in README.md)
+custom_rules:
+  regex: []
+  # regex:
+  #   - name: todo_comment           # Issue type in reports
+  #     pattern: '\b(TODO|FIXME)\b:?\s*(.*)'
+  #     severity: info               # info, warning or error
+  #     message: "Found {1}: {2}"    # {1} is the first capture group

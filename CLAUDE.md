@@ -30,6 +30,7 @@ A run goes `cmd` → `orchestrator` → language provider (parse) → `analyzer`
 | `internal/parser/` | Shared file metrics and exclude patterns, plus the Go parser |
 | `internal/analyzer/` | Applies thresholds, aggregates metrics, collects issues |
 | `internal/analyzer/detectors/` | Shared `Issue` type and the Go detectors |
+| `internal/rules/` | Runs the custom rules from the config file next to the detectors |
 | `internal/coverage/`, `internal/dependencies/` | Shared result types and the Go implementations |
 | `internal/config/` | Config loading and presets (`presets/*.yaml`) |
 | `internal/constants/` | Default thresholds |
@@ -50,7 +51,7 @@ Detectors are written per language because each works on its own AST.
    - **Go:** implement `Detector` in a new file in `internal/analyzer/detectors/` and add it to `NewRegistry` in `detector.go`.
    - **Other languages:** add a function to `internal/language/<lang>/detectors.go` and call it from that file's `RunDetectors` flow.
 2. Return `detectors.Issue` values with a snake_case `Type`. Reuse the existing type if another language already has the same check. For an issue about a whole function, set `EndLine` too: `--changed-lines` needs it to match edits in the body.
-3. For a new issue type, add it to `sarifRuleCatalog` in `internal/reporter/sarif.go` (rule IDs must stay stable across releases) and to the label maps in `console_formatters.go` and `html_data.go`.
+3. For a new issue type, add it to `BuiltinIssueTypes` in `internal/constants/issue_types.go` (custom rules can't use those names), to `sarifRuleCatalog` in `internal/reporter/sarif.go` (rule IDs must stay stable across releases) and to the label maps in `console_formatters.go` and `html_data.go`.
 4. For a new setting, add:
    - the default in `internal/constants/thresholds.go`
    - the field, default and override merge in `internal/config/config.go`

@@ -106,7 +106,7 @@ func (cr *ConsoleReporter) printIssues(issues []*analyzer.Issue) {
 			fmt.Printf("  Error checks: %d (threshold: %d)\n", issue.Value, issue.Threshold)
 		} else if issue.Type == "low_comment_ratio" {
 			fmt.Printf("  Current: %d%% (recommended: >%d%%)\n", issue.Value, issue.Threshold)
-		} else if issueTypeStr != "" {
+		} else if issueTypeStr != "" && hasValue(issue) {
 			fmt.Printf("  %s: %d (threshold: %d)\n", issueTypeStr, issue.Value, issue.Threshold)
 		}
 
