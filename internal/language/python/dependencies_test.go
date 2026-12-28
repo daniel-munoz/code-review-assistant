@@ -322,3 +322,18 @@ func TestDependencies_Cycles(t *testing.T) {
 		})
 	}
 }
+
+func TestDependencies_Graph(t *testing.T) {
+	a, files := parseProject(t, filepath.Join("..", "..", "..", "testdata", "python-deps"))
+	graph, err := a.DependencyGraph(files)
+	require.NoError(t, err)
+
+	assert.Equal(t, []dependencies.GraphEdge{
+		{From: "shop", To: "shop.catalog"},
+		{From: "shop.catalog", To: "shop.orders", Cyclic: true},
+		{From: "shop.orders", To: "shop.catalog", Cyclic: true},
+		{From: "shop.orders", To: "shop.report"},
+		{From: "shop.report", To: "shop.orders"}, // deferred, so it is not a cycle
+	}, graph.Filter([]string{dependencies.KindInternal}).Edges)
+	assert.Contains(t, graph.Edges, dependencies.GraphEdge{From: "shop.report", To: "external:requests"})
+}

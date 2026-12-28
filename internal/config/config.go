@@ -115,6 +115,11 @@ type OutputConfig struct {
 	QuietMode  bool   `mapstructure:"quiet"`       // Disable live status reporting
 	ShowStatus bool   `mapstructure:"show_status"` // Force enable status reporting
 
+	// The dependency graph to write instead of a report, set by --dep-graph-format
+	// and --dep-graph-types (never read from config files).
+	DepGraphFormat string   `mapstructure:"-"`
+	DepGraphTypes  []string `mapstructure:"-"`
+
 	// ToolVersion is the CLI version, set by cmd (never read from config files).
 	ToolVersion string `mapstructure:"-"`
 }

@@ -5,6 +5,8 @@ import (
 	"slices"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
+	"github.com/daniel-munoz/code-review-assistant/internal/dependencies"
+	"github.com/daniel-munoz/code-review-assistant/internal/reporter"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
@@ -31,6 +33,8 @@ func addAnalyzeCompletions(cmd *cobra.Command) {
 	completeFlag(cmd, "language", completeValues(config.Options("language")...))
 	completeFlag(cmd, "format", completeValues(formats...))
 	completeFlag(cmd, "storage-backend", completeValues(config.Options("storage.backend")...))
+	completeFlag(cmd, "dep-graph-format", completeValues(reporter.DepGraphFormats...))
+	completeFlag(cmd, "dep-graph-types", completeValues(dependencies.GraphKinds...))
 	completeFlag(cmd, "fail-on", completeValues(failOnValues...))
 	completeFlag(cmd, "preset", completePreset)
 	completeFlag(cmd, "storage-path", completeDirs)

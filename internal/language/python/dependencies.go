@@ -75,12 +75,45 @@ func (a *DependencyAnalyzer) DetectCircularDependencies(files []*parser.FileMetr
 		return nil, err
 	}
 
+	return dependencies.FindCycles(r.importsAtLoad(files)), nil
+}
+
+// graphKinds translates import categories for the dependency graph.
+var graphKinds = map[category]string{
+	stdlib:   dependencies.KindStdlib,
+	internal: dependencies.KindInternal,
+	external: dependencies.KindExternal,
+}
+
+// DependencyGraph returns the graph of the modules and what they import.
+// Deferred imports are drawn, but never as part of a cycle.
+func (a *DependencyAnalyzer) DependencyGraph(files []*parser.FileMetrics) (*dependencies.Graph, error) {
+	r, err := newResolver(a.projectPath, a.manifest, files)
+	if err != nil {
+		return nil, err
+	}
+
+	b := dependencies.NewGraphBuilder(dependencies.CyclicLinks(r.importsAtLoad(files)))
+	for _, file := range files {
+		module := r.moduleName(file.FilePath)
+		b.AddPackage(module)
+		for _, statement := range file.ImportStatements {
+			for _, target := range r.resolve(file.FilePath, statement) {
+				b.AddImport(module, target.name, graphKinds[target.category])
+			}
+		}
+	}
+	return b.Build(), nil
+}
+
+// importsAtLoad maps each analyzed module to the ones that importing it runs.
+func (r *resolver) importsAtLoad(files []*parser.FileMetrics) map[string][]string {
 	graph := make(map[string][]string, len(files))
 	for _, file := range files {
 		module := r.moduleName(file.FilePath)
 		graph[module] = r.importedAtLoad(module, file)
 	}
-	return dependencies.FindCycles(graph), nil
+	return graph
 }
 
 // importedAtLoad returns the other analyzed modules that importing file runs.

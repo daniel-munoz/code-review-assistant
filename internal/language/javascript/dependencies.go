@@ -99,6 +99,70 @@ func (a *DependencyAnalyzer) DetectCircularDependencies(files []*parser.FileMetr
 	return detector.findCycles(), nil
 }
 
+// DependencyGraph returns the graph of the project's directories and the
+// packages they import. A link is part of a cycle if it comes from a circular
+// import between files, which is what DetectCircularDependencies reports.
+func (a *DependencyAnalyzer) DependencyGraph(files []*parser.FileMetrics) (*dependencies.Graph, error) {
+	cyclic := make(map[dependencies.Link]bool)
+	for link := range dependencies.CyclicLinks(a.buildDependencyGraph(files)) {
+		cyclic[dependencies.Link{From: directoryName(filepath.Dir(link.From)), To: directoryName(filepath.Dir(link.To))}] = true
+	}
+
+	b := dependencies.NewGraphBuilder(cyclic)
+	for _, file := range files {
+		dir := filepath.Dir(file.FilePath)
+		from := a.relativeDirectory(dir)
+		b.AddPackage(from)
+		for _, imp := range file.Imports {
+			kind := a.categorizeImport(imp)
+			target := importedPackage(imp)
+			if kind == dependencies.KindInternal {
+				target = a.relativeDirectory(a.importedDirectory(dir, imp))
+			}
+			b.AddImport(from, target, kind)
+		}
+	}
+	return b.Build(), nil
+}
+
+// importedDirectory returns the directory that a relative import loads from.
+func (a *DependencyAnalyzer) importedDirectory(fromDir, imp string) string {
+	path := a.resolveImport(fromDir, imp)
+	if path == "" {
+		path = filepath.Join(fromDir, imp)
+	} else if !source.IsFile(path) {
+		return path // its index file
+	}
+	return filepath.Dir(path)
+}
+
+// importedPackage returns the npm package or Node.js module of an import:
+// lodash for lodash/fp, @scope/kit for @scope/kit/button, fs for node:fs.
+func importedPackage(imp string) string {
+	segments := strings.Split(strings.TrimPrefix(imp, "node:"), "/")
+	if strings.HasPrefix(imp, "@") && len(segments) > 1 {
+		return segments[0] + "/" + segments[1]
+	}
+	return segments[0]
+}
+
+// relativeDirectory names a directory by its path in the project.
+func (a *DependencyAnalyzer) relativeDirectory(dir string) string {
+	rel, err := filepath.Rel(a.projectPath, dir)
+	if err != nil {
+		rel = dir
+	}
+	return directoryName(rel)
+}
+
+// directoryName is the name that reports use for a directory of the project.
+func directoryName(rel string) string {
+	if rel == "." {
+		return "(root)"
+	}
+	return filepath.ToSlash(rel)
+}
+
 // categorizeImport determines if an import is stdlib (Node.js built-in), internal, or external.
 func (a *DependencyAnalyzer) categorizeImport(importPath string) string {
 	// Relative imports are internal

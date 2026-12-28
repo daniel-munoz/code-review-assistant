@@ -356,8 +356,17 @@ const htmlTemplateBody = `{{define "stat-cards"}}<div class="stats-grid">
             <div id="dependency-graph" style="margin-top: 2rem;">
                 <h3 class="chart-title">🔗 Dependency Graph</h3>
                 <p style="color: var(--text-secondary); font-size: 0.9rem; margin-bottom: 1rem;">
-                    Interactive package dependency visualization. Circular dependencies highlighted in red.
+                    Interactive package dependency visualization. Circular dependencies highlighted in red. Drag to move, scroll to zoom.
                 </p>
+                <div class="filters" id="graph-controls" hidden>
+                    <fieldset>
+                        <legend>Show</legend>
+                        {{range .ChartData.DependencyGraph.Types}}
+                        <label><input type="checkbox" name="graph-type" value="{{.Kind}}"{{if eq .Kind "internal"}} checked{{end}}{{if eq .Count 0}} disabled{{end}} autocomplete="off"> <span class="graph-dot" style="background: {{.Color}};"></span>{{.Label}} ({{.Count}})</label>
+                        {{end}}
+                    </fieldset>
+                    <span id="graph-status" role="status"></span>
+                </div>
                 <div id="dependencyGraph" style="width: 100%; height: 600px; background: var(--bg); border-radius: 0.5rem;"></div>
             </div>
             {{end}}
