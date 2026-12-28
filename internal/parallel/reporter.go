@@ -42,13 +42,13 @@ func (r *ProgressReporter) SetTotal(total int) {
 	r.mu.Unlock()
 }
 
-// RecordProgress atomically increments the progress counter and updates the status.
+// RecordProgress increments the progress counter and updates the status.
 //
 // This method is safe to call from multiple goroutines concurrently.
 // The detail string provides context about the current item being processed.
 func (r *ProgressReporter) RecordProgress(detail string) {
-	count := int(r.processed.Add(1))
 	r.mu.Lock()
+	count := int(r.processed.Add(1)) // Under the lock, so counts are shown in order
 	r.inner.UpdateProgress(r.prefix, count, r.total, detail)
 	r.mu.Unlock()
 }

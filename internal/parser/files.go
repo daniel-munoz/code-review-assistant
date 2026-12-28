@@ -2,11 +2,66 @@ package parser
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/parallel"
 	"github.com/daniel-munoz/code-review-assistant/internal/status"
 )
+
+// parseResult holds the result of parsing a single file.
+type parseResult struct {
+	metrics *FileMetrics
+	err     error
+}
+
+// FileFilter picks the files to parse in a directory: those that have one of
+// the extensions and match no exclude pattern.
+type FileFilter struct {
+	Exclude    []string
+	Extensions []string
+}
+
+// ParseTree finds the files under rootPath that filter picks and parses them
+// with p.
+//
+// It's the shared implementation of Parser.ParseDirectory. workers and errors
+// are handled as in ParseFiles. With one worker, files are parsed in the order
+// they are found.
+func ParseTree(p Parser, rootPath string, filter FileFilter, workers int, statusReporter status.Reporter) ([]*FileMetrics, []error) {
+	statusReporter.Update("[PARSE] Discovering files...")
+	paths, errs := findFiles(rootPath, filter)
+	metrics, parseErrs := parseAll(p, paths, workers, "[PARSE] Parsing files", statusReporter)
+	return metrics, append(errs, parseErrs...)
+}
+
+// findFiles lists the files to parse under rootPath. Paths that can't be read
+// are reported and skipped.
+func findFiles(rootPath string, filter FileFilter) ([]string, []error) {
+	var paths []string
+	var errs []error
+
+	err := filepath.Walk(rootPath, func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			errs = append(errs, fmt.Errorf("error accessing path %s: %w", path, err))
+			return nil
+		}
+		if info.IsDir() {
+			if ShouldExclude(path, rootPath, filter.Exclude) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if HasMatchingExtension(path, filter.Extensions) && !ShouldExclude(path, rootPath, filter.Exclude) {
+			paths = append(paths, path)
+		}
+		return nil
+	})
+	if err != nil {
+		errs = append(errs, fmt.Errorf("error walking directory: %w", err))
+	}
+	return paths, errs
+}
 
 // ParseFiles parses an explicit list of files with p, in parallel.
 //
@@ -16,11 +71,12 @@ import (
 // (0 = runtime.NumCPU, 1 = sequential). Parse errors are collected and don't
 // stop the other files. Result order is not guaranteed.
 func ParseFiles(p Parser, paths []string, workers int, statusReporter status.Reporter) ([]*FileMetrics, []error) {
-	if len(paths) == 0 {
-		return nil, nil
-	}
+	return parseAll(p, paths, workers, "[PARSE] Parsing changed files", statusReporter)
+}
 
-	progress := parallel.NewProgressReporter(statusReporter, "[PARSE] Parsing changed files", len(paths))
+// parseAll parses paths with p and reports progress under the given label.
+func parseAll(p Parser, paths []string, workers int, label string, statusReporter status.Reporter) ([]*FileMetrics, []error) {
+	progress := parallel.NewProgressReporter(statusReporter, label, len(paths))
 	results := parallel.ProcessAll(workers, paths, func(path string) parseResult {
 		metrics, err := p.ParseFile(path)
 		progress.RecordProgress(filepath.Base(path))
