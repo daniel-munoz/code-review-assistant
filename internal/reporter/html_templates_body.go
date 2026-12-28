@@ -33,6 +33,9 @@ const htmlTemplateBody = `<body>
         <div class="comparison-section">
             <h2 class="section-title">📊 Comparison with Previous Report</h2>
             <p><strong>Previous Report:</strong> {{.Comparison.PreviousTimestamp.Format "2006-01-02 15:04:05"}}</p>
+            {{with .Comparison.CoverageIncompleteNote}}
+            <p><strong>Note:</strong> {{.}}</p>
+            {{end}}
 
             <div style="margin-top: 1rem;">
                 <h3 style="font-size: 1.1rem; margin-bottom: 0.5rem;">Trends</h3>
@@ -154,7 +157,7 @@ const htmlTemplateBody = `<body>
             <div class="stats-grid">
                 <div class="stat-card">
                     <div class="stat-label">Average Coverage</div>
-                    <div class="stat-value">{{formatFloat .Coverage.AverageCoverage}}%</div>
+                    <div class="stat-value">{{averageCoverage .Coverage}}</div>
                 </div>
                 <div class="stat-card">
                     <div class="stat-label">Total Packages</div>
@@ -167,6 +170,15 @@ const htmlTemplateBody = `<body>
                 </div>
                 {{end}}
             </div>
+
+            {{with .Coverage.Incomplete}}{{if .MissingModules}}
+            <p><strong>Modules without coverage:</strong></p>
+            <ul style="padding-left: 1.5rem;">
+                {{range .MissingModules}}
+                <li><code>{{.Name}}</code>: {{.Reason}}</li>
+                {{end}}
+            </ul>
+            {{end}}{{end}}
 
             {{if .Verbose}}
             <table>

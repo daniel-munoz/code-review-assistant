@@ -477,6 +477,13 @@ Tree-sitter based parsing with:
   a `gradle` binary, and one of the two plugins. For real Gradle builds raise
   `coverage_timeout_seconds` well above the 30s default (e.g. 300): the budget
   covers the whole Gradle run including daemon startup and compilation.
+- If the Gradle run fails or times out, coverage from the modules that still
+  produced a report is kept and marked as incomplete, for example
+  `100.0% (INCOMPLETE — 1 of 2 modules reported)`. Console, Markdown and HTML
+  reports list the modules without a report. JSON adds `result.coverage.incomplete`
+  (`reason`, `modules_reported`, `modules_expected`, `missing_modules`), which is
+  absent when coverage is complete. The list covers the root project and
+  first-level modules.
 - Dependency analysis grouped by declared Kotlin package, with circular
   dependency detection. `kotlin.*`, `java.*`, and `javax.*` imports count as
   stdlib; `kotlinx.*` counts as external (separate artifacts).

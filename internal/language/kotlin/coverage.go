@@ -41,10 +41,24 @@ var (
 
 // gradleTask is the Gradle invocation that produces a coverage report.
 type gradleTask struct {
-	name        string   // for status/error messages, e.g. "koverXmlReport"
-	args        []string // Gradle CLI arguments
-	reportGlobs []string // where this tool writes its XML reports
+	name        string           // for status/error messages, e.g. "koverXmlReport"
+	args        []string         // Gradle CLI arguments
+	reportGlobs []string         // where this tool writes its XML reports
+	pluginRes   []*regexp.Regexp // ways a build file applies this tool's plugin
 }
+
+// appliedIn reports whether a build file applies this tool's plugin.
+func (t *gradleTask) appliedIn(buildFile string) bool {
+	for _, re := range t.pluginRes {
+		if re.MatchString(buildFile) {
+			return true
+		}
+	}
+	return false
+}
+
+// errGradleTimedOut marks a Gradle run that was stopped at the timeout.
+var errGradleTimedOut = errors.New("timed out")
 
 // detectGradleCommand locates the Gradle wrapper in the project root, or
 // falls back to a gradle binary on PATH. The returned path is always
@@ -99,6 +113,13 @@ var jacocoApplyRes = []*regexp.Regexp{
 	regexp.MustCompile(`(?m)^\s*jacoco\s*$`),
 }
 
+// koverApplyRes match a build file that applies Kover, by plugin id or through
+// a version catalog alias such as alias(libs.plugins.kover).
+var koverApplyRes = []*regexp.Regexp{
+	regexp.MustCompile(regexp.QuoteMeta(koverPluginID)),
+	regexp.MustCompile(`\balias\s*\(\s*libs\.plugins\.[\w.]*kover`),
+}
+
 // unsupportedClassFileRe matches the Groovy failure produced when the JVM
 // running Gradle is newer than that Gradle release supports. The captured
 // class file major version maps to a JDK release as (major - 44).
@@ -118,12 +139,11 @@ func detectCoverageTask(projectPath string) (*gradleTask, error) {
 	content := stripComments(readGradleBuildFiles(projectPath))
 
 	if strings.Contains(content, koverPluginID) {
-		return &gradleTask{name: "koverXmlReport", args: []string{"koverXmlReport"}, reportGlobs: koverReportGlobs}, nil
+		return &gradleTask{name: "koverXmlReport", args: []string{"koverXmlReport"}, reportGlobs: koverReportGlobs, pluginRes: koverApplyRes}, nil
 	}
-	for _, re := range jacocoApplyRes {
-		if re.MatchString(content) {
-			return &gradleTask{name: "jacocoTestReport", args: []string{"test", "jacocoTestReport"}, reportGlobs: jacocoReportGlobs}, nil
-		}
+	jacoco := &gradleTask{name: "jacocoTestReport", args: []string{"test", "jacocoTestReport"}, reportGlobs: jacocoReportGlobs, pluginRes: jacocoApplyRes}
+	if jacoco.appliedIn(content) {
+		return jacoco, nil
 	}
 	return nil, fmt.Errorf("no coverage plugin detected in Gradle build files; apply Kover (%s) or JaCoCo to enable coverage", koverPluginID)
 }
@@ -178,8 +198,8 @@ func NewCoverageRunner(timeoutSeconds int, statusReporter status.Reporter) *Cove
 //
 // When the Gradle run fails but wrote valid reports (e.g. one module's tests
 // failed while others completed), those reports are returned ALONGSIDE a
-// non-nil error, so the caller can use the partial coverage and still surface
-// the failure.
+// *coverage.IncompleteError, so the caller can use the partial coverage and
+// still surface the failure and the modules that are missing.
 func (r *CoverageRunner) RunCoverage(projectPath string, excludePatterns []string) ([]*coverage.PackageCoverage, error) {
 	r.status.Update("[COVERAGE] Detecting Gradle build...")
 	gradleCmd, err := detectGradleCommand(projectPath)
@@ -193,20 +213,8 @@ func (r *CoverageRunner) RunCoverage(projectPath string, excludePatterns []strin
 
 	r.status.Update(fmt.Sprintf("[COVERAGE] Running Gradle task %s...", task.name))
 	start := time.Now()
-	if runErr := r.runGradle(projectPath, gradleCmd, task); runErr != nil {
-		// A handful of failing tests (often environment-dependent) shouldn't
-		// discard the coverage every other module produced. Only reports
-		// written by THIS run count: a stale report from an earlier run would
-		// silently misreport old coverage as current.
-		fresh := reportsWrittenSince(findReports(projectPath, task.reportGlobs), start.Add(-time.Second))
-		if len(fresh) == 0 {
-			return nil, runErr
-		}
-		results, parseErr := parseReports(fresh)
-		if parseErr != nil {
-			return nil, runErr
-		}
-		return results, fmt.Errorf("coverage may be incomplete — %d report(s) parsed from a failed Gradle run: %w", len(fresh), runErr)
+	if output, runErr := r.runGradle(projectPath, gradleCmd, task); runErr != nil {
+		return salvageReports(projectPath, task, start, output, runErr)
 	}
 
 	r.status.Update("[COVERAGE] Parsing coverage reports...")
@@ -217,14 +225,55 @@ func (r *CoverageRunner) RunCoverage(projectPath string, excludePatterns []strin
 	return parseReports(reports)
 }
 
-// runGradle executes the Gradle coverage task with a timeout. Failures embed
-// the task name and a bounded excerpt of Gradle's combined output, because
-// plugin detection is heuristic and the output is what makes a surprising
+// salvageReports returns the coverage that a failed Gradle run still produced,
+// with an error that says what is missing. A handful of failing tests (often
+// environment-dependent) shouldn't discard the coverage every other module
+// produced. Only reports that are current for THIS run count: written by it, or
+// confirmed up to date by Gradle. A stale report from an earlier run would
+// silently misreport old coverage as current.
+func salvageReports(projectPath string, task *gradleTask, start time.Time, output string, runErr error) ([]*coverage.PackageCoverage, error) {
+	all := findReports(projectPath, task.reportGlobs)
+	current := reportsWrittenSince(all, start.Add(-time.Second))
+	written := reportModules(projectPath, current)
+	upToDate := upToDateModules(output, task.name)
+	for _, report := range all {
+		if module := moduleOf(projectPath, report); upToDate[module] && !written[module] {
+			current = append(current, report)
+		}
+	}
+	if len(current) == 0 {
+		return nil, runErr
+	}
+	results, err := parseReports(current)
+	if err != nil {
+		return nil, runErr
+	}
+
+	reported := reportModules(projectPath, current)
+	missing := missingModules(projectPath, task, reported, reportModules(projectPath, all), output)
+	reason := "the Gradle run failed"
+	if errors.Is(runErr, errGradleTimedOut) {
+		reason = "the Gradle run timed out"
+	}
+	return results, &coverage.IncompleteError{
+		Details: coverage.Incomplete{
+			Reason:          reason,
+			ModulesReported: len(reported),
+			ModulesExpected: len(reported) + len(missing),
+			MissingModules:  missing,
+		},
+		Err: runErr,
+	}
+}
+
+// runGradle executes the Gradle coverage task with a timeout and returns
+// Gradle's combined output, also when it fails. Failures embed the task name
+// and a bounded excerpt of that output, because plugin detection is heuristic and the output is what makes a surprising
 // failure ("Task 'jacocoTestReport' not found") diagnosable. A run that
 // hits the timeout surfaces its error only after timeout + gradlePipeDrainDelay,
 // since CombinedOutput waits up to gradlePipeDrainDelay for orphaned children
 // to release the output pipe before giving up.
-func (r *CoverageRunner) runGradle(projectPath, command string, task *gradleTask) error {
+func (r *CoverageRunner) runGradle(projectPath, command string, task *gradleTask) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), r.timeout)
 	defer cancel()
 
@@ -239,33 +288,33 @@ func (r *CoverageRunner) runGradle(projectPath, command string, task *gradleTask
 	// making the timeout error arrive arbitrarily late.
 	cmd.WaitDelay = gradlePipeDrainDelay
 
-	output, err := cmd.CombinedOutput()
+	combined, err := cmd.CombinedOutput()
+	out := string(combined)
 	if err != nil {
 		if errors.Is(err, exec.ErrWaitDelay) && ctx.Err() == nil {
 			// The Gradle process itself exited successfully; only an orphaned
 			// child (e.g. the Gradle daemon) held our pipe past the drain delay.
 			// Output may be truncated, but we only need the report files.
-			return nil
+			return out, nil
 		}
 		if ctx.Err() == context.DeadlineExceeded {
-			return fmt.Errorf("gradle %s timed out after %s", task.name, r.timeout)
+			return out, fmt.Errorf("gradle %s %w after %s", task.name, errGradleTimedOut, r.timeout)
 		}
-		out := string(output)
 		if strings.Contains(out, "not found in root project") || strings.Contains(out, "not found in project") {
-			return fmt.Errorf("gradle has no task %q — the coverage plugin is applied in the Gradle build files but the task is missing (e.g. the plugin is applied conditionally, or only in subprojects this invocation doesn't configure): %w\n%s",
+			return out, fmt.Errorf("gradle has no task %q — the coverage plugin is applied in the Gradle build files but the task is missing (e.g. the plugin is applied conditionally, or only in subprojects this invocation doesn't configure): %w\n%s",
 				task.name, err, outputTail(out))
 		}
 		if m := unsupportedClassFileRe.FindStringSubmatch(out); m != nil {
 			major, _ := strconv.Atoi(m[1])
-			return fmt.Errorf("gradle %s failed: this project's Gradle release cannot run on the current JDK (Java %d); set JAVA_HOME to an older JDK this Gradle version supports: %w\n%s",
+			return out, fmt.Errorf("gradle %s failed: this project's Gradle release cannot run on the current JDK (Java %d); set JAVA_HOME to an older JDK this Gradle version supports: %w\n%s",
 				task.name, major-44, err, outputTail(out))
 		}
 		if tail := outputTail(out); tail != "" {
-			return fmt.Errorf("gradle %s failed: %w\n%s", task.name, err, tail)
+			return out, fmt.Errorf("gradle %s failed: %w\n%s", task.name, err, tail)
 		}
-		return fmt.Errorf("gradle %s failed: %w", task.name, err)
+		return out, fmt.Errorf("gradle %s failed: %w", task.name, err)
 	}
-	return nil
+	return out, nil
 }
 
 // outputTail returns the last portion of Gradle output for error messages.
@@ -277,11 +326,6 @@ func outputTail(s string) string {
 	return "..." + s[len(s)-maxTail:]
 }
 
-// findReports globs the given report-location patterns (relative to
-// projectPath) for the selected coverage tool only. Restricting the glob to
-// the tool that actually ran keeps a stale report left behind by the other
-// tool (e.g. a leftover jacocoTestReport.xml after migrating to Kover) from
-// silently blending into the results.
 // reportsWrittenSince filters report paths down to those modified after the
 // given instant — i.e. written by the Gradle run that just executed, not left
 // behind by an earlier one.
@@ -295,6 +339,11 @@ func reportsWrittenSince(paths []string, since time.Time) []string {
 	return fresh
 }
 
+// findReports globs the given report-location patterns (relative to
+// projectPath) for the selected coverage tool only. Restricting the glob to
+// the tool that actually ran keeps a stale report left behind by the other
+// tool (e.g. a leftover jacocoTestReport.xml after migrating to Kover) from
+// silently blending into the results.
 func findReports(projectPath string, patterns []string) []string {
 	var reports []string
 	for _, pattern := range patterns {

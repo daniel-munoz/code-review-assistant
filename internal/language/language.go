@@ -79,7 +79,8 @@ type CoverageRunner interface {
 	// Returns per-package coverage results or an error if coverage cannot be run.
 	// Implementations may return partial results ALONGSIDE a non-nil error
 	// (e.g. reports salvaged from a run where some tests failed); callers
-	// should use the results and still surface the error.
+	// should use the results and still surface the error. Return a
+	// *coverage.IncompleteError then, so reports can say what is missing.
 	RunCoverage(projectPath string, excludePatterns []string) ([]*coverage.PackageCoverage, error)
 }
 

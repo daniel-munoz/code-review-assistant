@@ -183,16 +183,17 @@ func (hr *HTMLReporter) buildTemplateData(result *analyzer.AnalysisResult, comp 
 // templateFuncs returns the template functions for HTML rendering
 func (hr *HTMLReporter) templateFuncs() template.FuncMap {
 	return template.FuncMap{
-		"formatNumber":   formatNumber,
-		"formatFloat":    formatFloat,
-		"severityIcon":   severityIcon,
-		"severityClass":  severityClass,
-		"issueTypeLabel": formatIssueType,
-		"trendIcon":      trendIcon,
-		"trendClass":     trendClass,
-		"formatDelta":    formatDelta,
-		"add":            add,
-		"slice":          slice,
+		"formatNumber":    formatNumber,
+		"formatFloat":     formatFloat,
+		"averageCoverage": formatAverageCoverage,
+		"severityIcon":    severityIcon,
+		"severityClass":   severityClass,
+		"issueTypeLabel":  formatIssueType,
+		"trendIcon":       trendIcon,
+		"trendClass":      trendClass,
+		"formatDelta":     formatDelta,
+		"add":             add,
+		"slice":           slice,
 	}
 }
 
