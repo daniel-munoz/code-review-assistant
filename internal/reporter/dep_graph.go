@@ -59,7 +59,10 @@ func (r *DepGraphReporter) Report(result *analyzer.AnalysisResult, _ *comparison
 	if err != nil {
 		return err
 	}
+	return r.write(content)
+}
 
+func (r *DepGraphReporter) write(content []byte) error {
 	if r.config.OutputFile != "" {
 		file, err := CreateOutputFile(r.config.OutputFile)
 		if err != nil {

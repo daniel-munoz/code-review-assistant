@@ -134,16 +134,16 @@ func New(cfg *config.Config, targetPath string) (*Orchestrator, error) {
 // partialRun names the kind of run that covers less than a full one: "diff",
 // "quick", "dependency graph", or "" for a full run.
 func partialRun(cfg *config.Config) string {
+	kind := ""
 	switch {
 	case cfg.Analysis.Diff.Enabled():
-		return "diff"
+		kind = "diff"
 	case cfg.Analysis.Quick:
-		return "quick"
+		kind = "quick"
 	case cfg.Output.DepGraphFormat != "":
-		return "dependency graph"
-	default:
-		return ""
+		kind = "dependency graph"
 	}
+	return kind
 }
 
 // getLanguage determines the language to use for analysis.
