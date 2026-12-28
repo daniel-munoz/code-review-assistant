@@ -351,32 +351,36 @@ const (
 	TrendStable TrendDirection = iota
 	TrendImproving
 	TrendWorsening
+
+	// Only a History uses these. --compare writes the numbers to JSON, so the
+	// order must not change.
+	TrendIncreasing // A size grew, which is neither good nor bad
+	TrendDecreasing // A size shrank
+	TrendUnknown    // Fewer than two runs measured the metric
 )
+
+// trendTexts holds the name and icon of each direction.
+var trendTexts = map[TrendDirection]struct{ name, icon string }{
+	TrendStable:     {"STABLE", "➡️"},
+	TrendImproving:  {"IMPROVING", "✅"},
+	TrendWorsening:  {"WORSENING", "📉"},
+	TrendIncreasing: {"INCREASING", "🔼"},
+	TrendDecreasing: {"DECREASING", "🔽"},
+	TrendUnknown:    {"UNKNOWN", "❓"},
+}
 
 // String returns a human-readable representation of the trend.
 func (t TrendDirection) String() string {
-	switch t {
-	case TrendImproving:
-		return "IMPROVING"
-	case TrendWorsening:
-		return "WORSENING"
-	case TrendStable:
-		return "STABLE"
-	default:
-		return "UNKNOWN"
+	if text, ok := trendTexts[t]; ok {
+		return text.name
 	}
+	return trendTexts[TrendUnknown].name
 }
 
 // Icon returns an emoji icon representing the trend.
 func (t TrendDirection) Icon() string {
-	switch t {
-	case TrendImproving:
-		return "✅"
-	case TrendWorsening:
-		return "📉"
-	case TrendStable:
-		return "➡️"
-	default:
-		return "❓"
+	if text, ok := trendTexts[t]; ok {
+		return text.icon
 	}
+	return trendTexts[TrendUnknown].icon
 }

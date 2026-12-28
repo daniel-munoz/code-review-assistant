@@ -110,7 +110,7 @@ func New(cfg *config.Config, targetPath string) (*Orchestrator, error) {
 
 	// Phase 3: Create storage if enabled
 	if cfg.Storage.Enabled {
-		o.storage, err = createStorage(&cfg.Storage)
+		o.storage, err = OpenStorage(&cfg.Storage)
 		if err != nil {
 			return nil, fmt.Errorf("failed to create storage: %w", err)
 		}
@@ -167,8 +167,8 @@ func getLanguage(cfg *config.Config, targetPath string) (language.Language, erro
 	return lang, nil
 }
 
-// createStorage creates a storage backend based on configuration.
-func createStorage(cfg *config.StorageConfig) (storage.Storage, error) {
+// OpenStorage opens the storage backend that the configuration selects.
+func OpenStorage(cfg *config.StorageConfig) (storage.Storage, error) {
 	// Determine storage path
 	storagePath := cfg.Path
 	if storagePath == "" {

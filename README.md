@@ -86,6 +86,7 @@ Modular detector system identifies common code smells:
 - New and fixed issues tracking
 - Configurable stable threshold (default: 5%)
 - Visual indicators for trends
+- Trends over the last stored runs, as a table, JSON or an HTML page (`trends`)
 
 ### Flexible Configuration
 
@@ -220,6 +221,9 @@ code-review-assistant analyze . --dep-graph-format svg --output-file deps.svg
 ```bash
 # Save and compare with previous analysis
 code-review-assistant analyze . --save-report --compare
+
+# Show how the metrics changed over the last 10 stored runs
+code-review-assistant trends . --last 10
 ```
 
 ### Diff Mode: Analyze Only What Changed
@@ -835,6 +839,81 @@ code-review-assistant analyze [path] [flags]
 - `--storage-backend` - Storage backend: file or sqlite (default: file)
 - `--storage-path` - Custom storage path (default: ~/.cra)
 
+### trends
+
+Show how average complexity, issue count, coverage, lines and functions changed over the runs stored with `analyze --save-report`. Nothing is analyzed again.
+
+```bash
+code-review-assistant trends [path] [flags]
+```
+
+- `[path]` - The analyzed directory, the same one that was passed to `analyze` (default: current directory)
+- `--last, -n` - How many of the latest stored runs to show (default: 10)
+- `--format, -f` - Output format: console, json, html (default: console)
+- `--output-file, -o` - Write output to file instead of stdout
+- `--storage-backend` - Storage backend: file or sqlite (default: file)
+- `--storage-path` - Custom storage path (default: ~/.cra)
+- `--config, -c` - Path to config file
+
+```
+        DATE       | COMMIT  | BRANCH | AVG COMPLEXITY | ISSUES | COVERAGE | LINES  | FUNCTIONS
+-------------------+---------+--------+----------------+--------+----------+--------+------------
+  2026-12-05 09:30 | 46d4ac7 | main   | 4.02           | 167    | 62.8%    | 15,860 | 618
+  2026-12-07 09:30 | 0690526 | main   | 3.94           | 171    | -        | 16,290 | 627
+  2026-12-11 09:30 | 5f55277 | main   | 3.71           | 177    | 65.5%    | 17,150 | 645
+```
+
+- A trend compares the first and the latest run shown that measured the metric. Changes within `comparison.stable_threshold` (default: 5%) are stable.
+- Complexity, issues and coverage are improving, stable or worsening. Lines and functions are increasing, stable or decreasing, since a bigger project is neither better nor worse.
+- A metric that a run didn't measure, such as coverage when it was off, is shown as `-` and left out of the trend. With fewer than two values the trend is unknown.
+- With fewer than two stored runs, the command says so and still exits with 0.
+- The `storage` settings of the config file apply. The `output` settings don't, so `trends` never overwrites the report file of `analyze`.
+- The HTML page is a single file without scripts or downloads.
+
+#### Trends JSON
+
+New fields may be added, but these keep their names and meaning:
+
+```json
+{
+  "project_path": "/path/to/project",
+  "stable_threshold": 5,
+  "runs": [
+    {
+      "id": "0b9f3c1e-6a53-4f0e-9d0c-3f8f5f5c2a11",
+      "timestamp": "2026-12-05T09:30:00Z",
+      "git_commit": "46d4ac7...",
+      "git_branch": "main",
+      "preset": "",
+      "coverage_incomplete": false,
+      "metrics": {
+        "average_complexity": 4.02,
+        "issue_count": 167,
+        "coverage": null,
+        "total_lines": 15860,
+        "total_functions": 618
+      }
+    }
+  ],
+  "trends": {
+    "average_complexity": {
+      "direction": "improving",
+      "runs": 3,
+      "first": 4.02,
+      "latest": 3.71,
+      "change": -0.31,
+      "percent_change": -7.7
+    }
+  },
+  "notes": []
+}
+```
+
+- `runs` is ordered oldest first. A metric that a run didn't measure is `null`. `coverage_incomplete` is true when the coverage covers only part of the project.
+- `trends` has the same five keys as `metrics`. `direction` is `improving`, `stable`, `worsening`, `increasing`, `decreasing` or `unknown`, and `runs` counts the runs that measured the metric.
+- `first` and `latest` are `null` when no run measured the metric, `change` when the direction is unknown, and `percent_change` also when the first value is 0.
+- `notes` holds messages for people, such as too few runs or runs made with different presets.
+
 ### install-hooks
 
 Install git hooks that check code before each commit and push. See [Git Hooks](#git-hooks).
@@ -988,7 +1067,8 @@ All major components implement interfaces for easy testing and extensibility.
 code-review-assistant/
 ├── cmd/                          # CLI commands
 │   ├── root.go
-│   └── analyze.go
+│   ├── analyze.go
+│   └── trends.go
 ├── internal/
 │   ├── language/                 # Language provider system
 │   │   ├── language.go           # Core interfaces
