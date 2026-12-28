@@ -39,6 +39,12 @@ Example usage:
   code-review-assistant validate-rules
   code-review-assistant validate-rules src/app.py
   code-review-assistant validate-rules --tree src/app.py`,
+	Args: func(_ *cobra.Command, files []string) error {
+		if validateRulesOptions.tree && len(files) == 0 {
+			return errors.New("--tree needs a file")
+		}
+		return nil
+	},
 	RunE: runValidateRules,
 }
 
@@ -52,9 +58,6 @@ func init() {
 
 func runValidateRules(cmd *cobra.Command, files []string) error {
 	if validateRulesOptions.tree {
-		if len(files) == 0 {
-			return errors.New("--tree needs a file")
-		}
 		cmd.SilenceUsage = true
 		return printTrees(cmd.OutOrStdout(), files)
 	}
@@ -64,10 +67,11 @@ func runValidateRules(cmd *cobra.Command, files []string) error {
 		return err
 	}
 	cmd.SilenceUsage = true
-	if err := listRules(cmd.OutOrStdout(), loaded); err != nil || len(files) == 0 {
-		return err
+	err = listRules(cmd.OutOrStdout(), loaded)
+	if err == nil && len(files) > 0 {
+		err = tryRules(cmd.OutOrStdout(), loaded.Config.CustomRules, files)
 	}
-	return tryRules(cmd.OutOrStdout(), loaded.Config.CustomRules, files)
+	return err
 }
 
 // listRules prints a line for each custom rule.
@@ -135,21 +139,24 @@ func tryRules(w io.Writer, custom config.CustomRulesConfig, files []string) erro
 
 func printTrees(w io.Writer, files []string) error {
 	for _, path := range files {
-		languageName, content, err := readSource(path)
-		if err != nil {
-			return err
-		}
-		file, err := astquery.Parse(languageName, path, content)
-		if err != nil {
-			return err
-		}
-		err = file.WriteTree(w)
-		file.Close()
-		if err != nil {
+		if err := printTree(w, path); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func printTree(w io.Writer, path string) error {
+	languageName, content, err := readSource(path)
+	if err != nil {
+		return err
+	}
+	file, err := astquery.Parse(languageName, path, content)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	return file.WriteTree(w)
 }
 
 // readSource returns the language of a file, by its extension, and its content.

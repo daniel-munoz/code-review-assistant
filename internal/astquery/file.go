@@ -64,16 +64,16 @@ const positionWidth = 4
 // label returns a node as a query would match it, and the text of a node
 // without children.
 func (f *File) label(node *sitter.Node) string {
+	label := fmt.Sprintf("(%s)", node.Kind())
 	switch {
 	case node.IsMissing():
-		return fmt.Sprintf("(MISSING %q)", node.Kind())
+		label = fmt.Sprintf("(MISSING %q)", node.Kind())
 	case !node.IsNamed():
-		return fmt.Sprintf("%q", node.Kind())
-	case node.NamedChildCount() == 0 && node.ChildCount() == 0:
-		return fmt.Sprintf("(%s) %q", node.Kind(), node.Utf8Text(f.content))
-	default:
-		return fmt.Sprintf("(%s)", node.Kind())
+		label = fmt.Sprintf("%q", node.Kind())
+	case node.ChildCount() == 0:
+		label += fmt.Sprintf(" %q", node.Utf8Text(f.content))
 	}
+	return label
 }
 
 // isPunctuation reports whether a token only separates or groups code.

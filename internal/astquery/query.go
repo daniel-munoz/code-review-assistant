@@ -46,18 +46,17 @@ func Compile(language, source string) (*Query, error) {
 	var failed *grammar
 	for _, g := range candidates {
 		compiled, err := sitter.NewQuery(g.load(), source)
-		if err != nil {
-			if failure == nil || err.Offset > failure.Offset {
-				failure, failed = err, g
+		switch {
+		case err == nil:
+			defer compiled.Close()
+			query.grammars = append(query.grammars, g)
+			query.captures, query.patterns = compiled.CaptureNames(), compiled.PatternCount()
+			if problem := unusable(compiled, source); problem != "" {
+				return nil, errors.New(problem)
 			}
-			continue
+		case failure == nil || err.Offset > failure.Offset:
+			failure, failed = err, g
 		}
-		defer compiled.Close()
-		if err := check(compiled, source); err != nil {
-			return nil, err
-		}
-		query.grammars = append(query.grammars, g)
-		query.captures, query.patterns = compiled.CaptureNames(), compiled.PatternCount()
 	}
 	if len(query.grammars) == 0 {
 		return nil, describe(failure, failed, source)
@@ -65,70 +64,72 @@ func Compile(language, source string) (*Query, error) {
 	return query, nil
 }
 
-// check refuses queries that compile but can't work as a rule.
-func check(query *sitter.Query, source string) error {
+// unusable returns why a query that compiles can't work as a rule, or "".
+func unusable(query *sitter.Query, source string) string {
 	if query.PatternCount() == 0 {
-		return errors.New("has no pattern")
+		return "has no pattern"
 	}
+	captured := func(q sitter.CaptureQuantifier) bool { return q != sitter.CaptureQuantifierZero }
 	for i := uint(0); i < query.PatternCount(); i++ {
-		if operator := unsupportedPredicate(query, i); operator != "" {
-			return fmt.Errorf("#%s is not supported (valid: %s)", operator, supportedPredicates)
+		if ignored := ignoredPredicates(query, i); len(ignored) > 0 {
+			return fmt.Sprintf("#%s is not supported (valid: %s)", ignored[0], supportedPredicates)
 		}
-		captured := func(q sitter.CaptureQuantifier) bool { return q != sitter.CaptureQuantifierZero }
 		if !slices.ContainsFunc(query.CaptureQuantifiers(i), captured) {
 			line := 1 + strings.Count(source[:query.StartByteForPattern(i)], "\n")
-			return fmt.Errorf("the pattern on line %d needs a capture, such as @%s, to say where the issue is", line, issueCapture)
+			return fmt.Sprintf("the pattern on line %d needs a capture, such as @%s, to say where the issue is", line, issueCapture)
 		}
-	}
-	return nil
-}
-
-// unsupportedPredicate returns the first predicate of a pattern that would be
-// ignored, or "".
-func unsupportedPredicate(query *sitter.Query, pattern uint) string {
-	if general := query.GeneralPredicates(pattern); len(general) > 0 {
-		return general[0].Operator
-	}
-	if len(query.PropertySettings(pattern)) > 0 {
-		return "set!"
-	}
-	if properties := query.PropertyPredicates(pattern); len(properties) > 0 {
-		if properties[0].Positive {
-			return "is?"
-		}
-		return "is-not?"
 	}
 	return ""
 }
 
+// ignoredPredicates returns the predicates of a pattern that running the query
+// would ignore.
+func ignoredPredicates(query *sitter.Query, pattern uint) []string {
+	var ignored []string
+	for _, predicate := range query.GeneralPredicates(pattern) {
+		ignored = append(ignored, predicate.Operator)
+	}
+	for range query.PropertySettings(pattern) {
+		ignored = append(ignored, "set!")
+	}
+	for _, property := range query.PropertyPredicates(pattern) {
+		if property.Positive {
+			ignored = append(ignored, "is?")
+		} else {
+			ignored = append(ignored, "is-not?")
+		}
+	}
+	return ignored
+}
+
 // describe turns tree-sitter's error into one line of text.
 func describe(err *sitter.QueryError, g *grammar, source string) error {
-	line := fmt.Sprintf("line %d", err.Row+1)
-	position := fmt.Sprintf("%s, column %d", line, err.Column+1)
-	unknown := func(what string, known []string) error {
-		return &UnknownNameError{
-			Name: err.Message, Known: known,
-			message: fmt.Sprintf("%s: no %s %q in this language", line, what, err.Message),
-		}
-	}
+	unknown := UnknownNameError{Name: err.Message}
+	message := err.Message
 	switch err.Kind {
 	case sitter.QueryErrorNodeType:
-		return unknown("node type", g.nodeTypes())
+		unknown.Known = g.nodeTypes()
+		message = fmt.Sprintf("no node type %q in this language", err.Message)
 	case sitter.QueryErrorField:
-		return unknown("field", g.fields())
+		unknown.Known = g.fields()
+		message = fmt.Sprintf("no field %q in this language", err.Message)
 	case sitter.QueryErrorCapture:
-		return fmt.Errorf("%s: @%s is used but not captured", line, err.Message)
+		message = fmt.Sprintf("@%s is used but not captured", err.Message)
 	case sitter.QueryErrorStructure:
-		return fmt.Errorf("%s: a pattern that can't match, since this language has no such structure", position)
+		message = fmt.Sprintf("a pattern that can't match at column %d, since this language has no such structure", err.Column+1)
 	case sitter.QueryErrorSyntax:
+		message = "syntax error, is a closing parenthesis missing?"
 		rest, _, _ := strings.Cut(source[min(int(err.Offset), len(source)):], "\n")
-		if strings.TrimSpace(rest) == "" {
-			return fmt.Errorf("%s: syntax error, is a closing parenthesis missing?", line)
+		if strings.TrimSpace(rest) != "" {
+			message = fmt.Sprintf("syntax error at column %d: %s", err.Column+1, rest)
 		}
-		return fmt.Errorf("%s: syntax error at %q", position, rest)
-	default:
-		return fmt.Errorf("%s: %s", line, err.Message)
 	}
+	message = fmt.Sprintf("line %d: %s", err.Row+1, message)
+	if unknown.Known == nil {
+		return errors.New(message)
+	}
+	unknown.message = message
+	return &unknown
 }
 
 // HasCapture reports whether the query has a capture called @name.

@@ -25,25 +25,31 @@ type astRunner struct {
 // newASTRunner returns runner itself when no enabled rule is for the language.
 func newASTRunner(runner language.DetectorRunner, rules []config.ASTRule, languageName, root string) (language.DetectorRunner, error) {
 	var enabled []config.ASTRule
-	var queries []*astquery.Query
 	for _, rule := range rules {
-		if !rule.IsEnabled() || rule.Language != languageName {
-			continue
+		if rule.IsEnabled() && rule.Language == languageName {
+			enabled = append(enabled, rule)
 		}
-		query, err := rule.Compile()
-		if err != nil {
-			return nil, fmt.Errorf("custom rule %s: %w", rule.Name, err)
-		}
-		enabled, queries = append(enabled, rule), append(queries, query)
 	}
 	if len(enabled) == 0 {
 		return runner, nil
 	}
-	set, err := astquery.NewSet(queries)
+	queries, err := compile(enabled)
 	if err != nil {
-		return nil, fmt.Errorf("custom AST rules: %w", err)
+		return nil, err
 	}
-	return &astRunner{detectors: runner, rules: enabled, queries: set, language: languageName, root: root}, nil
+	return &astRunner{detectors: runner, rules: enabled, queries: queries, language: languageName, root: root}, nil
+}
+
+func compile(rules []config.ASTRule) (*astquery.Set, error) {
+	queries := make([]*astquery.Query, len(rules))
+	for i, rule := range rules {
+		query, err := rule.Compile()
+		if err != nil {
+			return nil, fmt.Errorf("custom rule %s: %w", rule.Name, err)
+		}
+		queries[i] = query
+	}
+	return astquery.NewSet(queries)
 }
 
 // RunDetectors implements language.DetectorRunner.
