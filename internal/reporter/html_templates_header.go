@@ -369,7 +369,7 @@ const htmlTemplateHeader = `<!DOCTYPE html>
             background: var(--card-bg);
         }
 
-        details[open] summary {
+        details[open] > summary {
             margin-bottom: 1rem;
             border-bottom: 1px solid var(--border);
         }
@@ -379,7 +379,7 @@ const htmlTemplateHeader = `<!DOCTYPE html>
             content: '▶ ';
         }
 
-        details[open] summary::marker {
+        details[open] > summary::marker {
             content: '▼ ';
         }
 
@@ -457,5 +457,7 @@ const htmlTemplateHeader = `<!DOCTYPE html>
             }
         }
     </style>
+    <style>
+{{dashboardStyles}}    </style>
 </head>
 `
