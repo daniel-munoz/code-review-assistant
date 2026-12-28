@@ -281,6 +281,10 @@ func (mr *MarkdownReporter) writeDependencyReport(dependencies *analyzer.Depende
 	fmt.Fprintf(mr.output, "|--------|-------|\n")
 	fmt.Fprintf(mr.output, "| Total Packages | %d |\n", dependencies.TotalPackages)
 
+	if declared := dependencies.DeclaredDependencies; len(declared) > 0 {
+		fmt.Fprintf(mr.output, "| Declared Dependencies | %d: %s |\n", len(declared), strings.Join(declared, ", "))
+	}
+
 	if dependencies.HighImportCount > 0 {
 		fmt.Fprintf(mr.output, "| Packages with High Imports | %d |\n", dependencies.HighImportCount)
 	}
@@ -303,27 +307,31 @@ func (mr *MarkdownReporter) writeDependencyReport(dependencies *analyzer.Depende
 		fmt.Fprintf(mr.output, "\n")
 	}
 
-	// Verbose mode: per-package details
 	if mr.config.Verbose && len(dependencies.Packages) > 0 {
-		fmt.Fprintf(mr.output, "<details>\n")
-		fmt.Fprintf(mr.output, "<summary>Package Dependency Details</summary>\n\n")
-
-		for _, pkg := range dependencies.Packages {
-			fmt.Fprintf(mr.output, "**%s:**\n", pkg.PackageName)
-			fmt.Fprintf(mr.output, "- Total Imports: %d (Stdlib: %d, Internal: %d, External: %d)\n",
-				pkg.TotalImports,
-				len(pkg.StdlibImports),
-				len(pkg.InternalImports),
-				len(pkg.ExternalImports))
-
-			if len(pkg.ExternalImports) > 0 {
-				fmt.Fprintf(mr.output, "- External Dependencies: %s\n", strings.Join(pkg.ExternalImports, ", "))
-			}
-			fmt.Fprintf(mr.output, "\n")
-		}
-
-		fmt.Fprintf(mr.output, "</details>\n\n")
+		mr.writePackageDependencies(dependencies.Packages)
 	}
+}
+
+// writePackageDependencies writes the imports of each package (verbose mode).
+func (mr *MarkdownReporter) writePackageDependencies(packages []*analyzer.PackageDependencies) {
+	fmt.Fprintf(mr.output, "<details>\n")
+	fmt.Fprintf(mr.output, "<summary>Package Dependency Details</summary>\n\n")
+
+	for _, pkg := range packages {
+		fmt.Fprintf(mr.output, "**%s:**\n", pkg.PackageName)
+		fmt.Fprintf(mr.output, "- Total Imports: %d (Stdlib: %d, Internal: %d, External: %d)\n",
+			pkg.TotalImports,
+			len(pkg.StdlibImports),
+			len(pkg.InternalImports),
+			len(pkg.ExternalImports))
+
+		if len(pkg.ExternalImports) > 0 {
+			fmt.Fprintf(mr.output, "- External Dependencies: %s\n", strings.Join(pkg.ExternalImports, ", "))
+		}
+		fmt.Fprintf(mr.output, "\n")
+	}
+
+	fmt.Fprintf(mr.output, "</details>\n\n")
 }
 
 func (mr *MarkdownReporter) writeFileDetails(files []*analyzer.FileAnalysis) {

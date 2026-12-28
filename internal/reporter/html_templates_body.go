@@ -217,6 +217,12 @@ const htmlTemplateBody = `<body>
                     <div class="stat-label">Total Packages</div>
                     <div class="stat-value">{{.Dependencies.TotalPackages}}</div>
                 </div>
+                {{if .Dependencies.DeclaredDependencies}}
+                <div class="stat-card">
+                    <div class="stat-label">Declared Dependencies</div>
+                    <div class="stat-value">{{len .Dependencies.DeclaredDependencies}}</div>
+                </div>
+                {{end}}
                 {{if gt .Dependencies.HighImportCount 0}}
                 <div class="stat-card">
                     <div class="stat-label">High Import Count</div>
@@ -236,6 +242,10 @@ const htmlTemplateBody = `<body>
                 </div>
                 {{end}}
             </div>
+
+            {{if .Dependencies.DeclaredDependencies}}
+            <p style="margin-top: 1rem; color: var(--text-secondary);">Declared: {{range $i, $name := .Dependencies.DeclaredDependencies}}{{if $i}}, {{end}}{{$name}}{{end}}</p>
+            {{end}}
 
             {{if gt (len .Dependencies.CircularDependencies) 0}}
             <div style="margin-top: 1.5rem; padding: 1rem; background: #fee2e2; border-left: 4px solid var(--danger); border-radius: 0.25rem;">

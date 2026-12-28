@@ -261,6 +261,10 @@ func (cr *ConsoleReporter) printDependencyReport(dependencies *analyzer.Dependen
 		{"Total Packages", fmt.Sprintf("%d", dependencies.TotalPackages)},
 	}
 
+	if declared := len(dependencies.DeclaredDependencies); declared > 0 {
+		data = append(data, []string{"Declared Dependencies", fmt.Sprintf("%d", declared)})
+	}
+
 	if dependencies.HighImportCount > 0 {
 		data = append(data, []string{"Packages with High Imports", fmt.Sprintf("%d", dependencies.HighImportCount)})
 	}
@@ -280,6 +284,10 @@ func (cr *ConsoleReporter) printDependencyReport(dependencies *analyzer.Dependen
 	table.AppendBulk(data)
 	table.Render()
 
+	if len(dependencies.DeclaredDependencies) > 0 {
+		fmt.Printf("\nDeclared: %s\n", strings.Join(dependencies.DeclaredDependencies, ", "))
+	}
+
 	// Show circular dependencies if found
 	if len(dependencies.CircularDependencies) > 0 {
 		fmt.Println()
@@ -289,25 +297,29 @@ func (cr *ConsoleReporter) printDependencyReport(dependencies *analyzer.Dependen
 		}
 	}
 
-	// Verbose mode: per-package details
 	if cr.config.Verbose && len(dependencies.Packages) > 0 {
-		fmt.Println()
-		fmt.Println("Package Dependency Details:")
-		fmt.Println()
+		printPackageDependencies(dependencies.Packages)
+	}
+}
 
-		for _, pkg := range dependencies.Packages {
-			fmt.Printf("%s:\n", pkg.PackageName)
-			fmt.Printf("  Total Imports: %d (Stdlib: %d, Internal: %d, External: %d)\n",
-				pkg.TotalImports,
-				len(pkg.StdlibImports),
-				len(pkg.InternalImports),
-				len(pkg.ExternalImports))
+// printPackageDependencies prints the imports of each package (verbose mode).
+func printPackageDependencies(packages []*analyzer.PackageDependencies) {
+	fmt.Println()
+	fmt.Println("Package Dependency Details:")
+	fmt.Println()
 
-			if len(pkg.ExternalImports) > 0 {
-				fmt.Printf("  External Dependencies: %s\n", strings.Join(pkg.ExternalImports, ", "))
-			}
-			fmt.Println()
+	for _, pkg := range packages {
+		fmt.Printf("%s:\n", pkg.PackageName)
+		fmt.Printf("  Total Imports: %d (Stdlib: %d, Internal: %d, External: %d)\n",
+			pkg.TotalImports,
+			len(pkg.StdlibImports),
+			len(pkg.InternalImports),
+			len(pkg.ExternalImports))
+
+		if len(pkg.ExternalImports) > 0 {
+			fmt.Printf("  External Dependencies: %s\n", strings.Join(pkg.ExternalImports, ", "))
 		}
+		fmt.Println()
 	}
 }
 

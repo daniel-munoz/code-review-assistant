@@ -162,6 +162,10 @@ type DependencyReport struct {
 	TotalPackages        int                    `json:"total_packages"`
 	HighImportCount      int                    `json:"high_import_count"`   // Packages exceeding import threshold
 	HighExternalCount    int                    `json:"high_external_count"` // Packages with too many external deps
+
+	// DeclaredDependencies are the packages that the project's manifest files
+	// ask for. Only Python reports them.
+	DeclaredDependencies []string `json:"declared_dependencies,omitempty"`
 }
 
 // PackageDependencies represents import analysis for a single Go package.

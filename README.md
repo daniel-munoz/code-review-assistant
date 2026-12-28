@@ -13,7 +13,7 @@ A comprehensive CLI tool that analyzes codebases to provide actionable insights 
 | Language | Parsing | Metrics | Anti-Patterns | Coverage | Dependencies |
 |----------|---------|---------|---------------|----------|--------------|
 | **Go** | Go AST | Full | Full | Yes | Yes |
-| **Python** | tree-sitter | Full | Full | Yes (pytest-cov) | No |
+| **Python** | tree-sitter | Full | Full | Yes (pytest-cov) | Yes |
 | **JavaScript/TypeScript** | tree-sitter | Full | Full | Yes (Jest/Vitest) | Yes |
 | **Kotlin** | tree-sitter | Full | Full | Yes (Kover/JaCoCo) | Yes |
 
@@ -51,7 +51,7 @@ Modular detector system identifies common code smells:
 - Graceful handling of packages without tests
 - Configurable timeout for test execution
 
-### Dependency Analysis (Go)
+### Dependency Analysis
 
 - Import categorization (stdlib, internal, external)
 - Per-package dependency breakdown
@@ -424,6 +424,7 @@ Tree-sitter based parsing with:
 - Comprehension complexity (list, dict, set, generator)
 - Match statement support (Python 3.10+)
 - Test coverage via pytest and pytest-cov, for each analyzed file
+- Dependency analysis for each module, with circular import detection
 
 **Coverage.** CRA runs `python -m pytest` with coverage in the project directory, so
 your tests run on every full analysis. To turn that off, pass `--enable-coverage=false`
@@ -452,6 +453,23 @@ or `--quick`.
 - Files that no test imports count as 0% when they are in the project directory, in
   `src/`, or in a package below them. Coverage doesn't find them below other
   directories without an `__init__.py`.
+
+**Dependencies.** CRA sorts the imports of every module (one `.py` file) into standard
+library, internal and external. For Python, "package" in reports and in `max_imports`
+and `max_external_dependencies` means such a module.
+
+- Declared dependencies come from `pyproject.toml` (standard, dependency group and
+  Poetry tables, development ones included) and from `requirements.txt` with the files
+  it includes, all in the analyzed directory. Reports list them; in JSON they are
+  `result.dependencies.declared_dependencies`. `setup.py` and `setup.cfg` are not read.
+- External imports are listed by package, so `import yaml` shows as `pyyaml`, and
+  several modules of one package count once. If CRA doesn't know the package, it shows
+  the name of the imported module.
+- Flat layouts, `src/` layouts, relative imports, packages without `__init__.py` and
+  repositories with several Python projects are supported.
+- Circular imports are errors, as in the other languages. Imports in a function, under
+  `if TYPE_CHECKING:` or under `if __name__ == "__main__":` don't count, because they
+  don't run when the module is loaded. Moving an import there is a way to break a cycle.
 
 Default exclude patterns:
 ```
@@ -571,7 +589,7 @@ analysis:
   detect_non_null_assertions: true # Detect !! usage (Kotlin)
   detect_run_blocking: true        # Detect runBlocking outside main (Kotlin)
 
-  # Coverage and dependency settings (Python has no dependency analysis yet)
+  # Coverage and dependency settings
   enable_coverage: true          # Run test coverage analysis
   min_coverage_threshold: 50.0   # Minimum coverage percentage (0-100)
   # Timeout: per package (Go, default 30); whole test run (Python, default 300;
@@ -917,7 +935,7 @@ CLI (Cobra) → Orchestrator → Language Provider → Parser → Analyzer → R
 - **Analyzer**: Aggregates metrics, applies thresholds, coordinates sub-analyzers
   - **Detector Runner**: Language-specific anti-pattern detection
   - **Coverage Runner**: Language-specific test coverage (Go, Python, JavaScript/TypeScript, Kotlin)
-  - **Dependency Analyzer**: Language-specific dependency analysis (Go, JavaScript/TypeScript, Kotlin)
+  - **Dependency Analyzer**: Language-specific dependency analysis (Go, Python, JavaScript/TypeScript, Kotlin)
 - **Reporter**: Formats and outputs results in console, Markdown, JSON, or HTML
 - **Storage**: Persists reports for historical tracking (file or SQLite backend)
 - **Comparator**: Compares current and previous reports, detects trends
@@ -945,7 +963,13 @@ code-review-assistant/
 │   │   │   ├── parser.go
 │   │   │   ├── detectors.go
 │   │   │   ├── coverage.go
-│   │   │   └── pytest_reports.go
+│   │   │   ├── pytest_reports.go
+│   │   │   ├── imports.go        # Import statements of a file
+│   │   │   ├── resolver.go       # Finds the module that an import loads
+│   │   │   ├── manifest.go       # pyproject.toml and requirements.txt
+│   │   │   ├── packages.go       # Package names for imported modules
+│   │   │   ├── stdlib.go         # Standard library modules
+│   │   │   └── dependencies.go
 │   │   ├── javascript/           # JavaScript/TypeScript language support
 │   │   │   ├── provider.go
 │   │   │   ├── parser.go
@@ -974,6 +998,7 @@ code-review-assistant/
 ├── testdata/
 │   ├── sample/                   # Go test fixtures
 │   ├── python/                   # Python test fixtures
+│   ├── python-deps/              # Python project with a circular import
 │   ├── javascript/               # JavaScript/TypeScript test fixtures
 │   └── kotlin/                   # Kotlin test fixtures
 ├── main.go
