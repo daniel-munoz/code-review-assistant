@@ -159,4 +159,8 @@ comparison:
   # enabled: false                  # Enable comparison with previous reports
   # auto_compare: false             # Automatically compare with last report
   # stable_threshold: 5.0           # Percentage change to consider "stable"
+
+# Your own rules (see "Custom Rules" in the README for examples)
+custom_rules:
+  # regex: []                       # Rules with a regular expression: name, pattern, severity, message
 `

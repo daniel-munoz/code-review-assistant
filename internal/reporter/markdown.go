@@ -170,7 +170,7 @@ func (mr *MarkdownReporter) writeIssues(issues []*analyzer.Issue) {
 			fmt.Fprintf(mr.output, "  - **Error checks:** %d (threshold: %d)\n", issue.Value, issue.Threshold)
 		} else if issue.Type == "low_comment_ratio" {
 			fmt.Fprintf(mr.output, "  - **Current:** %d%% (recommended: >%d%%)\n", issue.Value, issue.Threshold)
-		} else if issueTypeStr != "" {
+		} else if issueTypeStr != "" && hasValue(issue) {
 			fmt.Fprintf(mr.output, "  - **%s:** %d (threshold: %d)\n", issueTypeStr, issue.Value, issue.Threshold)
 		}
 

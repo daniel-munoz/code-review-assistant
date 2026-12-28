@@ -199,6 +199,7 @@ func (hr *HTMLReporter) templateFuncs() template.FuncMap {
 		"severityIcon":    severityIcon,
 		"severityClass":   severityClass,
 		"issueTypeLabel":  formatIssueType,
+		"hasValue":        hasValue,
 		"detectorLabel":   formatIssueTypeForChart,
 		"dashboardScript": dashboardScript,
 		"dashboardStyles": dashboardStyles,

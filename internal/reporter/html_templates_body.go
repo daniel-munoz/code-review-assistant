@@ -284,7 +284,7 @@ const htmlTemplateBody = `{{define "stat-cards"}}<div class="stats-grid">
                             <div class="issue-detail-item">
                                 <strong>Current:</strong> {{.Value}}% (recommended: >{{.Threshold}}%)
                             </div>
-                            {{else if issueTypeLabel .Type}}
+                            {{else if and (issueTypeLabel .Type) (hasValue .)}}
                             <div class="issue-detail-item">
                                 <strong>{{issueTypeLabel .Type}}:</strong> {{.Value}} (threshold: {{.Threshold}})
                             </div>

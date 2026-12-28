@@ -236,11 +236,20 @@ func nameTypeErrorKeys(data []byte, err error) error {
 	return errors.New(strings.Join(msgs, "; "))
 }
 
-// walkKeys calls visit with the dotted path and line of every mapping key.
+// walkKeys calls visit with the dotted path and line of every mapping key and
+// list item.
 func walkKeys(n *yaml.Node, prefix string, visit func(path string, line int)) {
 	if n.Kind == yaml.DocumentNode {
 		for _, c := range n.Content {
 			walkKeys(c, prefix, visit)
+		}
+		return
+	}
+	if n.Kind == yaml.SequenceNode {
+		for i, item := range n.Content {
+			path := fmt.Sprintf("%s[%d]", prefix, i)
+			visit(path, item.Line)
+			walkKeys(item, path, visit)
 		}
 		return
 	}

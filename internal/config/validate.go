@@ -63,12 +63,15 @@ func (f *findings) add(p Problem, s *setting, value any) {
 	invalid, unusual := s.check(value)
 	switch {
 	case invalid != "":
-		p.Message = invalid
-		f.errors = append(f.errors, p)
+		f.fail(p, invalid)
 	case unusual != "":
-		p.Message = unusual
-		f.warnings = append(f.warnings, p)
+		f.warn(p, unusual)
 	}
+}
+
+func (f *findings) fail(p Problem, message string) {
+	p.Message = message
+	f.errors = append(f.errors, p)
 }
 
 func (f *findings) warn(p Problem, message string) {
@@ -103,7 +106,12 @@ func (f *findings) checkFile(file *viper.Viper) {
 			continue
 		}
 		reported[key] = true
-		f.checkKey(Problem{File: path, Line: lines[key], Name: key}, key, value)
+		p := Problem{File: path, Line: lines[key], Name: key}
+		if s := findSetting(key); s != nil && s.kind == kindRules && value != nil {
+			f.checkRegexRules(p, value, lines)
+			continue
+		}
+		f.checkKey(p, key, value)
 	}
 }
 
@@ -118,8 +126,7 @@ func (f *findings) checkKey(p Problem, key string, value any) {
 		f.warn(p, "deprecated and ignored: "+deprecatedKeys[key])
 	case isSection(key):
 		if value != nil {
-			p.Message = "expected a section, got " + describe(value)
-			f.errors = append(f.errors, p)
+			f.fail(p, "expected a section, got "+describe(value))
 		}
 	default:
 		f.warn(p, unknownMessage(suggestKey(key)))
@@ -216,10 +223,19 @@ const maxTypos = 2
 
 // closest returns the setting name within maxTypos edits of name, or "".
 func closest(name string, nameOf func(setting) string) string {
-	best, bestDistance := "", maxTypos+1
+	names := make([]string, 0, len(settings))
 	for _, s := range settings {
-		if d := editDistance(name, nameOf(s)); d < bestDistance {
-			best, bestDistance = nameOf(s), d
+		names = append(names, nameOf(s))
+	}
+	return closestOf(name, names)
+}
+
+// closestOf returns the candidate within maxTypos edits of name, or "".
+func closestOf(name string, candidates []string) string {
+	best, bestDistance := "", maxTypos+1
+	for _, candidate := range candidates {
+		if d := editDistance(name, candidate); d < bestDistance {
+			best, bestDistance = candidate, d
 		}
 	}
 	return best
@@ -270,7 +286,7 @@ func fileKeyLines(path string) map[string]int {
 }
 
 // keyLines returns the line of each dotted key path in a YAML document, in
-// lower case like viper's keys.
+// lower case like viper's keys. Items of a list are key[0], key[1] and so on.
 func keyLines(data []byte) map[string]int {
 	var root yaml.Node
 	if yaml.Unmarshal(data, &root) != nil {

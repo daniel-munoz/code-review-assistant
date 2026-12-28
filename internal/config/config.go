@@ -17,12 +17,13 @@ import (
 // This layered approach allows flexible configuration for different environments
 // while maintaining sensible defaults.
 type Config struct {
-	Language   string           `mapstructure:"language"` // Language to analyze: "auto", "go", "python", etc.
-	Preset     string           `mapstructure:"preset"`   // Effective preset label ("" when none), set by LoadConfigWithPreset
-	Analysis   AnalysisConfig   `mapstructure:"analysis"`
-	Output     OutputConfig     `mapstructure:"output"`
-	Storage    StorageConfig    `mapstructure:"storage"`    // Phase 3: Persistent storage
-	Comparison ComparisonConfig `mapstructure:"comparison"` // Phase 3: Historical comparison
+	Language    string            `mapstructure:"language"` // Language to analyze: "auto", "go", "python", etc.
+	Preset      string            `mapstructure:"preset"`   // Effective preset label ("" when none), set by LoadConfigWithPreset
+	Analysis    AnalysisConfig    `mapstructure:"analysis"`
+	Output      OutputConfig      `mapstructure:"output"`
+	Storage     StorageConfig     `mapstructure:"storage"`      // Phase 3: Persistent storage
+	Comparison  ComparisonConfig  `mapstructure:"comparison"`   // Phase 3: Historical comparison
+	CustomRules CustomRulesConfig `mapstructure:"custom_rules"` // Rules that users define
 }
 
 // AnalysisConfig contains all settings that control code analysis behavior.
@@ -207,6 +208,7 @@ func Default() *Config {
 			AutoCompare:     false,
 			StableThreshold: 5.0, // 5% change threshold
 		},
+		CustomRules: CustomRulesConfig{Regex: []RegexRule{}},
 	}
 }
 
@@ -297,6 +299,7 @@ func registerDefaults(v *viper.Viper) {
 	v.SetDefault("comparison.enabled", defaults.Comparison.Enabled)
 	v.SetDefault("comparison.auto_compare", defaults.Comparison.AutoCompare)
 	v.SetDefault("comparison.stable_threshold", defaults.Comparison.StableThreshold)
+	v.SetDefault("custom_rules.regex", defaults.CustomRules.Regex)
 }
 
 // Merge merges CLI flag overrides into the configuration.

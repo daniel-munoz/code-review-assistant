@@ -41,6 +41,7 @@ Modular detector system identifies common code smells:
 - **Too Many Returns**: Identifies functions with multiple return statements (default: >3)
 - **Magic Numbers**: Detects numeric literals that should be named constants
 - **Duplicate Error Handling**: Identifies repetitive error patterns (Go)
+- **Custom Rules**: Reports matches of your own regular expressions (see [Custom Rules](#custom-rules))
 
 ### Test Coverage Integration (Go)
 
@@ -700,6 +701,7 @@ comparison:
 | `comparison.enabled` | `false` | true or false |  | Compare with an earlier report |
 | `comparison.auto_compare` | `false` | true or false |  | Compare with the latest report automatically |
 | `comparison.stable_threshold` | `5` | a number, 0 or more | 0 to 50 | Percentage change still counted as stable |
+| `custom_rules.regex` | `[]` | a list of rules |  | Your own rules (see [Custom Rules](#custom-rules)) |
 
 ### Checking the configuration
 
@@ -737,7 +739,53 @@ CRA_ANALYSIS_COMPLEXITY_THRESHOLD=15 code-review-assistant analyze .
 CRA_ANALYSIS_EXCLUDE_PATTERNS="generated/**,**/*.pb.go" code-review-assistant analyze .
 ```
 
-An environment variable overrides the config file, and a CLI flag overrides both. See [Presets](#presets) for how presets rank. Lists are comma-separated and replace the configured list. Empty variables are ignored.
+An environment variable overrides the config file, and a CLI flag overrides both. See [Presets](#presets) for how presets rank. Lists are comma-separated and replace the configured list. Empty variables are ignored. Custom rules can only be set in a config file.
+
+## Custom Rules
+
+Rules under `custom_rules.regex` in the config file report every match of a regular expression as an issue:
+
+```yaml
+custom_rules:
+  regex:
+    # Leftover work: "Found TODO: handle timeouts"
+    - name: todo_comment
+      pattern: '\b(TODO|FIXME)\b:?\s*(.*)'
+      severity: info
+      message: "Found {1}: {2}"
+
+    # Debug output, except in scripts
+    - name: console_log
+      pattern: 'console\.(?P<method>log|debug)\('
+      severity: warning
+      message: "Use the logger instead of console.{method}"
+      file_patterns:
+        exclude: ["scripts/**"]
+
+    # Over several lines: an except block that only passes
+    - name: silent_except
+      pattern: 'except[^\n]*:\s*pass\b'
+      severity: error
+      message: "Exception is ignored"
+      file_patterns:
+        include: ["src/**"]
+      enabled: false
+```
+
+| Key | Required | Meaning |
+|---|---|---|
+| `name` | yes | The issue type in reports, in snake_case. It must be unique and can't be a built-in type such as `magic_number` |
+| `pattern` | yes | A regular expression in [Go's syntax](https://pkg.go.dev/regexp/syntax). Put it in single quotes, so that YAML keeps the backslashes |
+| `severity` | yes | `info`, `warning` or `error`. `--fail-on` and the git hooks treat it like any other issue's severity |
+| `message` | yes | Text of the issue. `{1}` is the first capture group, `{name}` is the group `(?P<name>...)`, and `{0}` is the whole match |
+| `file_patterns` | no | `include` and `exclude` lists of globs, which work like `analysis.exclude_patterns`. Without `include`, the rule covers every analyzed file |
+| `enabled` | no | `false` turns the rule off |
+
+- A pattern is matched against the whole file. `^` and `$` match at every line, `\s` and `[^x]` can match a line break, and `.` does so only with `(?s)`.
+- Add `(?i)` to ignore case.
+- An issue has the line where the match starts. Comments and strings are searched too.
+- Rules only see the files that CRA analyzes: the project's language, without the files that `analysis.exclude_patterns` or the language's defaults skip. By default that leaves out Go test files, for example.
+- A mistake in a rule, such as an invalid pattern, stops the run. `config validate` finds it without running an analysis.
 
 ## Presets
 
@@ -1105,6 +1153,7 @@ code-review-assistant/
 │   ├── dependencies/             # Dependency analysis (Go)
 │   ├── comparison/               # Historical comparison logic
 │   ├── reporter/                 # Report formatting
+│   ├── rules/                    # Custom rules from the config file
 │   ├── storage/                  # Persistent storage
 │   ├── git/                      # Git diffs, index and metadata
 │   ├── hooks/                    # Git hook scripts and their installer

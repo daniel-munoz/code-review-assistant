@@ -6,7 +6,7 @@ type Issue struct {
 	Type      string `json:"type"`               // "large_file", "long_function", etc.
 	File      string `json:"file"`               // File path
 	Line      int    `json:"line"`               // Line number (0 if not applicable)
-	EndLine   int    `json:"end_line,omitempty"` // Last line of the function, for issues about a whole function
+	EndLine   int    `json:"end_line,omitempty"` // Last line, for issues about a whole function or a match over several lines
 	Function  string `json:"function"`           // Function name (empty if not applicable)
 	Message   string `json:"message"`            // Human-readable message
 	Value     int    `json:"value"`              // Actual value (e.g., line count)
