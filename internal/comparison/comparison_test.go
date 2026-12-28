@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer"
+	"github.com/daniel-munoz/code-review-assistant/internal/coverage"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -453,4 +454,24 @@ func TestPresetMismatch(t *testing.T) {
 			assert.Contains(t, r.PresetMismatchNote(), tt.note)
 		}
 	}
+}
+
+func TestCoverageIncompleteNote(t *testing.T) {
+	result := func(incomplete bool) *analyzer.AnalysisResult {
+		r := &analyzer.AnalysisResult{Coverage: &analyzer.CoverageReport{}}
+		if incomplete {
+			r.Coverage.Incomplete = &coverage.Incomplete{Reason: "failed"}
+		}
+		return r
+	}
+	note := func(previous, current *analyzer.AnalysisResult) string {
+		return (&ComparisonResult{Previous: previous, Current: current}).CoverageIncompleteNote()
+	}
+
+	assert.Contains(t, note(result(true), result(false)), "in the previous run")
+	assert.Contains(t, note(result(false), result(true)), "in the current run")
+	assert.Contains(t, note(result(true), result(true)), "in both runs")
+	assert.Empty(t, note(result(false), result(false)))
+	assert.Empty(t, note(result(true), &analyzer.AnalysisResult{}), "coverage isn't compared when one run has none")
+	assert.Empty(t, note(nil, result(true)))
 }

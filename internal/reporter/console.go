@@ -130,6 +130,7 @@ func (cr *ConsoleReporter) Report(result *analyzer.AnalysisResult, comp *compari
 		fmt.Println()
 	}
 
+	cr.printIncompleteCoverageReminder(result.Coverage)
 	fmt.Println("Analysis complete.")
 
 	return nil

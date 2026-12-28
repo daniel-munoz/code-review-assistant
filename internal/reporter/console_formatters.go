@@ -150,3 +150,13 @@ func truncateString(s string, maxLen int) string {
 	}
 	return s[:maxLen-3] + "..."
 }
+
+// formatAverageCoverage formats the average coverage, marked when it comes
+// from a partial run, e.g. "100.0% (INCOMPLETE — 1 of 2 modules reported)".
+func formatAverageCoverage(coverage *analyzer.CoverageReport) string {
+	average := fmt.Sprintf("%.1f%%", coverage.AverageCoverage)
+	if coverage.Incomplete == nil {
+		return average
+	}
+	return fmt.Sprintf("%s (INCOMPLETE — %s)", average, coverage.Incomplete.Summary())
+}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer"
 	"github.com/daniel-munoz/code-review-assistant/internal/comparison"
+	"github.com/daniel-munoz/code-review-assistant/internal/coverage"
 	"github.com/olekukonko/tablewriter"
 )
 
@@ -166,7 +167,7 @@ func (cr *ConsoleReporter) printCoverageReport(coverage *analyzer.CoverageReport
 
 	// Summary
 	data := [][]string{
-		{"Average Coverage", fmt.Sprintf("%.1f%%", coverage.AverageCoverage)},
+		{"Average Coverage", formatAverageCoverage(coverage)},
 		{"Total Packages", fmt.Sprintf("%d", len(coverage.Packages))},
 	}
 
@@ -176,10 +177,13 @@ func (cr *ConsoleReporter) printCoverageReport(coverage *analyzer.CoverageReport
 
 	table := tablewriter.NewWriter(os.Stdout)
 	table.SetBorder(false)
+	table.SetAutoWrapText(false) // keep the incomplete marker on one line
 	table.SetColumnSeparator("")
 	table.SetAlignment(tablewriter.ALIGN_LEFT)
 	table.AppendBulk(data)
 	table.Render()
+
+	cr.printMissingModules(coverage.Incomplete)
 
 	// Verbose mode: per-package details
 	if cr.config.Verbose && len(coverage.Packages) > 0 {
@@ -211,6 +215,26 @@ func (cr *ConsoleReporter) printCoverageReport(coverage *analyzer.CoverageReport
 		pkgTable.SetAlignment(tablewriter.ALIGN_LEFT)
 		pkgTable.AppendBulk(packageData)
 		pkgTable.Render()
+	}
+}
+
+// printMissingModules lists the modules that partial coverage leaves out.
+func (cr *ConsoleReporter) printMissingModules(incomplete *coverage.Incomplete) {
+	if incomplete == nil || len(incomplete.MissingModules) == 0 {
+		return
+	}
+	fmt.Println()
+	fmt.Println("Modules without coverage:")
+	for _, m := range incomplete.MissingModules {
+		fmt.Printf("  %s: %s\n", m.Name, m.Reason)
+	}
+}
+
+// printIncompleteCoverageReminder repeats at the end of the report that
+// coverage is partial, because its section is easy to miss in a long report.
+func (cr *ConsoleReporter) printIncompleteCoverageReminder(coverage *analyzer.CoverageReport) {
+	if coverage != nil && coverage.Incomplete != nil {
+		fmt.Printf("⚠️  Coverage is incomplete: %s.\n", coverage.Incomplete.Summary())
 	}
 }
 
@@ -314,6 +338,9 @@ func (cr *ConsoleReporter) printComparisonSummary(comp *comparison.ComparisonRes
 	fmt.Println(strings.Repeat("-", 60))
 	fmt.Printf("Previous: %s\n", comp.PreviousTimestamp.Format("2006-01-02 15:04:05"))
 	if note := comp.PresetMismatchNote(); note != "" {
+		fmt.Printf("Note: %s\n", note)
+	}
+	if note := comp.CoverageIncompleteNote(); note != "" {
 		fmt.Printf("Note: %s\n", note)
 	}
 	fmt.Println()

@@ -12,6 +12,7 @@ import (
 	"github.com/daniel-munoz/code-review-assistant/internal/comparison"
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
 	"github.com/daniel-munoz/code-review-assistant/internal/constants"
+	"github.com/daniel-munoz/code-review-assistant/internal/coverage"
 )
 
 // MarkdownReporter implements Reporter for Markdown output
@@ -223,13 +224,15 @@ func (mr *MarkdownReporter) writeCoverageReport(coverage *analyzer.CoverageRepor
 	fmt.Fprintf(mr.output, "## Test Coverage\n\n")
 	fmt.Fprintf(mr.output, "| Metric | Value |\n")
 	fmt.Fprintf(mr.output, "|--------|-------|\n")
-	fmt.Fprintf(mr.output, "| Average Coverage | %.1f%% |\n", coverage.AverageCoverage)
+	fmt.Fprintf(mr.output, "| Average Coverage | %s |\n", formatAverageCoverage(coverage))
 	fmt.Fprintf(mr.output, "| Total Packages | %d |\n", len(coverage.Packages))
 
 	if coverage.LowCoverageCount > 0 {
 		fmt.Fprintf(mr.output, "| Packages Below Threshold | %d |\n", coverage.LowCoverageCount)
 	}
 	fmt.Fprintf(mr.output, "\n")
+
+	mr.writeMissingModules(coverage.Incomplete)
 
 	// Verbose mode: per-package details
 	if mr.config.Verbose && len(coverage.Packages) > 0 {
@@ -254,6 +257,18 @@ func (mr *MarkdownReporter) writeCoverageReport(coverage *analyzer.CoverageRepor
 
 		fmt.Fprintf(mr.output, "\n</details>\n\n")
 	}
+}
+
+// writeMissingModules lists the modules that partial coverage leaves out.
+func (mr *MarkdownReporter) writeMissingModules(incomplete *coverage.Incomplete) {
+	if incomplete == nil || len(incomplete.MissingModules) == 0 {
+		return
+	}
+	fmt.Fprintf(mr.output, "Modules without coverage:\n\n")
+	for _, m := range incomplete.MissingModules {
+		fmt.Fprintf(mr.output, "- `%s`: %s\n", m.Name, m.Reason)
+	}
+	fmt.Fprintf(mr.output, "\n")
 }
 
 func (mr *MarkdownReporter) writeDependencyReport(dependencies *analyzer.DependencyReport) {
@@ -344,6 +359,9 @@ func (mr *MarkdownReporter) writeComparisonSummary(comp *comparison.ComparisonRe
 	fmt.Fprintf(mr.output, "## 📊 Comparison with Previous Report\n\n")
 	fmt.Fprintf(mr.output, "**Previous Report:** %s\n\n", comp.PreviousTimestamp.Format("2006-01-02 15:04:05"))
 	if note := comp.PresetMismatchNote(); note != "" {
+		fmt.Fprintf(mr.output, "> **Note:** %s\n\n", note)
+	}
+	if note := comp.CoverageIncompleteNote(); note != "" {
 		fmt.Fprintf(mr.output, "> **Note:** %s\n\n", note)
 	}
 

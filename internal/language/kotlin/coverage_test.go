@@ -1,6 +1,7 @@
 package kotlin
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -8,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/daniel-munoz/code-review-assistant/internal/coverage"
 	"github.com/daniel-munoz/code-review-assistant/internal/status"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -481,6 +483,155 @@ func TestRunCoverage_PartialReportsSalvagedWhenGradleFails(t *testing.T) {
 	assert.Contains(t, err.Error(), "coverage may be incomplete")
 	require.Len(t, results, 1, "reports written by the failed run must be salvaged")
 	assert.InDelta(t, 75.0, results[0].Coverage, 0.001)
+}
+
+const jacocoReportXML = `<?xml version="1.0"?><report name="fake"><package name="com/example/%s"><counter type="LINE" missed="0" covered="10"/></package></report>`
+
+func jacocoReportPath(module string) string {
+	return filepath.Join(module, "build", "reports", "jacoco", "test", "jacocoTestReport.xml")
+}
+
+// writeJacocoProject creates a multi-module build. Each module applies JaCoCo
+// and has tests. The fake Gradle writes a report for each module in reports,
+// prints output and fails.
+func writeJacocoProject(t *testing.T, modules, reports []string, output string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for _, m := range modules {
+		writeGradleFile(t, filepath.Join(dir, m, "build.gradle.kts"), "plugins {\n    jacoco\n}\n")
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, m, "src", "test", "kotlin"), 0o755))
+	}
+	script := "#!/bin/sh\n"
+	for _, m := range reports {
+		path := filepath.Join(dir, jacocoReportPath(m))
+		script += fmt.Sprintf("mkdir -p '%s'\ncat > '%s' <<'EOF'\n%s\nEOF\n", filepath.Dir(path), path, fmt.Sprintf(jacocoReportXML, m))
+	}
+	script += "cat <<'EOF'\n" + output + "\nEOF\nexit 1\n"
+	writeGradleFile(t, filepath.Join(dir, "gradlew"), script)
+	require.NoError(t, os.Chmod(filepath.Join(dir, "gradlew"), 0o755))
+	return dir
+}
+
+// writeOldReport leaves a report behind as if from a run an hour ago.
+func writeOldReport(t *testing.T, dir, module string) {
+	t.Helper()
+	path := filepath.Join(dir, jacocoReportPath(module))
+	writeGradleFile(t, path, fmt.Sprintf(jacocoReportXML, module))
+	old := time.Now().Add(-time.Hour)
+	require.NoError(t, os.Chtimes(path, old, old))
+}
+
+func runIncomplete(t *testing.T, dir string) ([]*coverage.PackageCoverage, coverage.Incomplete) {
+	t.Helper()
+	results, err := NewCoverageRunner(60, &status.SilentReporter{}).RunCoverage(dir, nil)
+	var incomplete *coverage.IncompleteError
+	require.ErrorAs(t, err, &incomplete)
+	return results, incomplete.Details
+}
+
+func TestRunCoverage_NamesModulesWithoutANewReport(t *testing.T) {
+	dir := writeJacocoProject(t, []string{"client", "server", "worker"}, []string{"client"}, `
+> Task :server:test FAILED
+
+* What went wrong:
+Execution failed for task ':server:test'.
+> There were failing tests.`)
+	writeOldReport(t, dir, "server")
+	// Near misses: no tests, no coverage plugin, not a module.
+	writeGradleFile(t, filepath.Join(dir, "notests", "build.gradle.kts"), "plugins {\n    jacoco\n}\n")
+	writeGradleFile(t, filepath.Join(dir, "docs", "build.gradle.kts"), "plugins {\n    base\n}\n")
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "docs", "src", "test"), 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "scripts", "src", "test"), 0o755))
+
+	results, details := runIncomplete(t, dir)
+
+	require.Len(t, results, 1, "the old server report must stay out")
+	assert.Equal(t, coverage.Incomplete{
+		Reason: "the Gradle run failed", ModulesReported: 1, ModulesExpected: 3,
+		MissingModules: []coverage.MissingModule{
+			{Name: "server", Reason: "no new report (Gradle task :server:test failed)"},
+			{Name: "worker", Reason: "no new report"},
+		},
+	}, details)
+}
+
+// Convention plugins hide the coverage plugin from the build-file scan, but a
+// failed task or an old report still shows that the module matters.
+func TestRunCoverage_NamesModulesWithoutAVisiblePlugin(t *testing.T) {
+	dir := writeJacocoProject(t, []string{"client"}, []string{"client"}, "Execution failed for task ':server:compileKotlin'.")
+	writeGradleFile(t, filepath.Join(dir, "server", "build.gradle.kts"), `plugins { id("my.conventions") }`)
+	writeGradleFile(t, filepath.Join(dir, "worker", "build.gradle.kts"), `plugins { id("my.conventions") }`)
+	writeOldReport(t, dir, "worker")
+
+	_, details := runIncomplete(t, dir)
+
+	assert.Equal(t, []coverage.MissingModule{
+		{Name: "server", Reason: "no new report (Gradle task :server:compileKotlin failed)"},
+		{Name: "worker", Reason: "no new report"},
+	}, details.MissingModules)
+}
+
+func TestRunCoverage_NamesModulesConfiguredFromTheRoot(t *testing.T) {
+	dir := writeJacocoProject(t, []string{"client"}, []string{"client"}, "failed")
+	writeGradleFile(t, filepath.Join(dir, "build.gradle.kts"), `subprojects { apply(plugin = "jacoco") }`)
+	writeGradleFile(t, filepath.Join(dir, "server", "build.gradle.kts"), "")
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "server", "src", "jvmTest"), 0o755))
+
+	_, details := runIncomplete(t, dir)
+
+	assert.Equal(t, []coverage.MissingModule{{Name: "server", Reason: "no new report"}}, details.MissingModules)
+}
+
+func TestRunCoverage_NamesTheRootProject(t *testing.T) {
+	dir := writeJacocoProject(t, []string{"client"}, []string{"client"}, "Execution failed for task ':test'.")
+
+	_, details := runIncomplete(t, dir)
+
+	assert.Equal(t, []coverage.MissingModule{{Name: "(root project)", Reason: "no new report (Gradle task :test failed)"}}, details.MissingModules)
+}
+
+func TestRunCoverage_FailedRunIsIncompleteEvenIfAllModulesReport(t *testing.T) {
+	dir := writeJacocoProject(t, []string{"client", "server"}, []string{"client", "server"}, "Execution failed for task ':server:test'.")
+
+	results, details := runIncomplete(t, dir)
+
+	assert.Len(t, results, 2)
+	assert.Equal(t, coverage.Incomplete{
+		Reason: "the Gradle run failed", ModulesReported: 2, ModulesExpected: 2,
+		MissingModules: []coverage.MissingModule{},
+	}, details)
+}
+
+// Gradle leaves a report untouched when nothing changed since it was written,
+// so on a second failing run the healthy modules' reports are old but valid.
+func TestRunCoverage_UpToDateReportCountsAsReported(t *testing.T) {
+	dir := writeJacocoProject(t, []string{"client", "server"}, nil, `> Task :client:jacocoTestReport UP-TO-DATE
+> Task :server:classes UP-TO-DATE
+Execution failed for task ':server:test'.`)
+	writeOldReport(t, dir, "client")
+	writeOldReport(t, dir, "server")
+
+	results, details := runIncomplete(t, dir)
+
+	require.Len(t, results, 1)
+	assert.Equal(t, "com.example.client", results[0].PackagePath)
+	require.Len(t, details.MissingModules, 1)
+	assert.Equal(t, "server", details.MissingModules[0].Name)
+}
+
+func TestRunCoverage_TimeoutReasonIsReported(t *testing.T) {
+	dir := writeJacocoProject(t, []string{"client", "server"}, []string{"client"}, "")
+	path := filepath.Join(dir, "gradlew")
+	script, err := os.ReadFile(path)
+	require.NoError(t, err)
+	writeGradleFile(t, path, strings.Replace(string(script), "exit 1", "exec sleep 10", 1))
+
+	_, err = NewCoverageRunner(1, &status.SilentReporter{}).RunCoverage(dir, nil)
+
+	var incomplete *coverage.IncompleteError
+	require.ErrorAs(t, err, &incomplete)
+	assert.Equal(t, "the Gradle run timed out", incomplete.Details.Reason)
+	assert.Contains(t, err.Error(), "timed out after 1s")
 }
 
 func TestRunCoverage_StaleReportNotSalvagedWhenGradleFails(t *testing.T) {
