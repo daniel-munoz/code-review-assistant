@@ -67,8 +67,8 @@ func (p *PythonLanguage) CoverageRunner(cfg *config.AnalysisConfig, statusReport
 	return NewCoverageRunner(cfg.CoverageTimeoutOr(constants.DefaultPythonCoverageTimeout), statusReporter)
 }
 
-// DependencyAnalyzer returns nil as Python dependency analysis is not yet implemented.
-// Python dependency analysis will be added in a future phase using requirements.txt/pyproject.toml parsing.
+// DependencyAnalyzer returns an analyzer of the imports between the project's
+// modules and of the packages that they use.
 func (p *PythonLanguage) DependencyAnalyzer(projectPath string) (language.DependencyAnalyzer, error) {
-	return nil, nil
+	return NewDependencyAnalyzer(projectPath)
 }

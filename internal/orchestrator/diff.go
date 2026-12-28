@@ -223,3 +223,12 @@ func (d *fullProjectDeps) Analyze(_ []*parser.FileMetrics) ([]*dependencies.Pack
 func (d *fullProjectDeps) DetectCircularDependencies(_ []*parser.FileMetrics) ([]*dependencies.CircularDependency, error) {
 	return d.inner.DetectCircularDependencies(d.files)
 }
+
+// DeclaredDependencies implements analyzer.DeclaredDependencyLister. It returns
+// nil for a language that doesn't read them.
+func (d *fullProjectDeps) DeclaredDependencies() []string {
+	if lister, ok := d.inner.(analyzer.DeclaredDependencyLister); ok {
+		return lister.DeclaredDependencies()
+	}
+	return nil
+}

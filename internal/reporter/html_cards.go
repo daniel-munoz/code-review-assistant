@@ -15,6 +15,7 @@ const (
 	anchorCoverageChart    = "coverage-by-package"
 	anchorPackageDetails   = "package-details"
 	anchorDependencyGraph  = "dependency-graph"
+	anchorDeclaredDeps     = "declared-dependencies"
 	anchorCircularDeps     = "circular-dependencies"
 )
 
@@ -129,6 +130,9 @@ func dependencyCards(data *TemplateData) []StatCard {
 	}
 
 	cards := []StatCard{{Label: "Total Packages", Value: strconv.Itoa(deps.TotalPackages), Target: target}}
+	if count := len(deps.DeclaredDependencies); count > 0 {
+		cards = append(cards, StatCard{Label: "Declared Dependencies", Value: strconv.Itoa(count), Target: anchorDeclaredDeps})
+	}
 	if deps.HighImportCount > 0 {
 		cards = append(cards, detectorCard(data, warningCard("High Import Count", deps.HighImportCount), "too_many_imports"))
 	}

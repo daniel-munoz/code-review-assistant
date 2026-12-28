@@ -190,6 +190,10 @@ const htmlTemplateBody = `{{define "stat-cards"}}<div class="stats-grid">
             <summary><h2 class="section-title">📦 Dependencies</h2></summary>
             {{template "stat-cards" .Cards.Dependencies}}
 
+            {{if .Dependencies.DeclaredDependencies}}
+            <p id="declared-dependencies" style="margin-top: 1rem; color: var(--text-secondary);">Declared: {{range $i, $name := .Dependencies.DeclaredDependencies}}{{if $i}}, {{end}}{{$name}}{{end}}</p>
+            {{end}}
+
             {{if gt (len .Dependencies.CircularDependencies) 0}}
             <div id="circular-dependencies" style="margin-top: 1.5rem; padding: 1rem; background: #fee2e2; border-left: 4px solid var(--danger); border-radius: 0.25rem;">
                 <h3 style="color: var(--danger); margin-bottom: 0.5rem;">⚠️ Circular Dependencies Detected</h3>

@@ -34,7 +34,7 @@ func dashboardResult() *analyzer.AnalysisResult {
 			Packages: []*analyzer.PackageCoverage{{PackagePath: "internal/a", Coverage: 40}, {PackagePath: "internal/b", Skipped: true}},
 		},
 		Dependencies: &analyzer.DependencyReport{
-			TotalPackages: 1, HighImportCount: 1,
+			TotalPackages: 1, HighImportCount: 1, DeclaredDependencies: []string{"flask"},
 			Packages: []*analyzer.PackageDependencies{{PackageName: "internal/a", TotalImports: 3}},
 		},
 		Issues: []*analyzer.Issue{
@@ -121,13 +121,14 @@ func TestHTMLReporter_StatCardsLinkToDetails(t *testing.T) {
 	html := renderDashboard(t, dashboardResult(), nil, true)
 
 	links := map[string][]string{
-		"Total Files":      {`href="#largest-files"`},
-		"Total Functions":  {`href="#complex-functions"`},
-		"Avg Complexity":   {`href="#complex-functions"`},
-		"Average Coverage": {`href="#coverage-packages"`},
-		"Below Threshold":  {`href="#issues"`, `data-detector="low_coverage"`},
-		"Errors":           {`href="#issues"`, `data-severity="error"`},
-		"Total Packages":   {`href="#coverage-packages"`},
+		"Total Files":           {`href="#largest-files"`},
+		"Total Functions":       {`href="#complex-functions"`},
+		"Avg Complexity":        {`href="#complex-functions"`},
+		"Average Coverage":      {`href="#coverage-packages"`},
+		"Below Threshold":       {`href="#issues"`, `data-detector="low_coverage"`},
+		"Declared Dependencies": {`href="#declared-dependencies"`},
+		"Errors":                {`href="#issues"`, `data-severity="error"`},
+		"Total Packages":        {`href="#coverage-packages"`},
 	}
 	for label, want := range links {
 		for _, attr := range want {

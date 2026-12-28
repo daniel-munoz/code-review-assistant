@@ -190,6 +190,7 @@ details.section > summary .section-title {
 #coverage-by-package,
 #package-details,
 #dependency-graph,
+#declared-dependencies,
 #circular-dependencies {
     scroll-margin-top: 8rem;
 }
