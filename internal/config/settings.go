@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/daniel-munoz/code-review-assistant/internal/constants"
 	"gopkg.in/yaml.v3"
 )
 
@@ -44,6 +45,9 @@ func (s setting) envVar() string { return envVarFor(s.key) }
 func envVarFor(key string) string {
 	return envPrefix + strings.ToUpper(strings.ReplaceAll(key, ".", "_"))
 }
+
+// coverageTimeoutKey is the setting behind AnalysisConfig.CoverageTimeoutOr.
+const coverageTimeoutKey = "analysis.coverage_timeout_seconds"
 
 // envPrefix starts the name of every environment variable CRA reads.
 const envPrefix = "CRA_"
@@ -266,9 +270,16 @@ func describe(value any) string {
 func (c *Config) YAML() ([]byte, error) {
 	root := &yaml.Node{Kind: yaml.MappingNode}
 	sections := map[string]*yaml.Node{"": root}
+	comment := "" // goes above the next setting
 	for _, s := range settings {
 		if s.key == "preset" && c.Preset == "" {
 			continue // an empty preset name is not valid
+		}
+		if s.key == coverageTimeoutKey && !c.Analysis.CoverageTimeoutSet {
+			// As a value it would count as chosen when the file is loaded.
+			comment = fmt.Sprintf("coverage_timeout_seconds: %d (default; %d for Python)",
+				c.Analysis.CoverageTimeout, constants.DefaultPythonCoverageTimeout)
+			continue
 		}
 		value := &yaml.Node{}
 		if err := value.Encode(reflect.ValueOf(c).Elem().FieldByIndex(s.index).Interface()); err != nil {
@@ -283,7 +294,9 @@ func (c *Config) YAML() ([]byte, error) {
 			sections[section] = &yaml.Node{Kind: yaml.MappingNode}
 			root.Content = append(root.Content, scalarNode(section), sections[section])
 		}
-		sections[section].Content = append(sections[section].Content, scalarNode(name), value)
+		nameNode := scalarNode(name)
+		nameNode.HeadComment, comment = comment, ""
+		sections[section].Content = append(sections[section].Content, nameNode, value)
 	}
 	return yaml.Marshal(root)
 }

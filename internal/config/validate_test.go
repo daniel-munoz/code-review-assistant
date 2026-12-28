@@ -238,6 +238,20 @@ func TestConfigYAML_OmitsEmptyPreset(t *testing.T) {
 	assert.Equal(t, Default(), loaded.Config)
 }
 
+// Writing the general default as a value would turn it into a chosen timeout,
+// and Python would lose its longer default.
+func TestConfigYAML_CommentsOutTheDefaultCoverageTimeout(t *testing.T) {
+	cfg := Default()
+	out, err := cfg.YAML()
+	require.NoError(t, err)
+	assert.Contains(t, string(out), "    # coverage_timeout_seconds: 30 (default; 300 for Python)\n")
+
+	cfg.Merge(map[string]interface{}{"coverage_timeout": 30})
+	out, err = cfg.YAML()
+	require.NoError(t, err)
+	assert.Contains(t, string(out), "    coverage_timeout_seconds: 30\n")
+}
+
 // readmeRow returns the generated cells of a setting's row in the README's
 // table; only the description after them is written by hand.
 func readmeRow(s setting) string {

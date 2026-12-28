@@ -22,6 +22,9 @@ const (
 	DefaultEnableCoverage       = true
 	DefaultMinCoverageThreshold = 50.0 // Minimum test coverage percentage (50%)
 	DefaultCoverageTimeout      = 30   // Timeout in seconds for coverage analysis per package
+
+	// DefaultPythonCoverageTimeout is longer because it covers the whole pytest run.
+	DefaultPythonCoverageTimeout = 300
 )
 
 // Default dependency analysis settings for Phase 2.4

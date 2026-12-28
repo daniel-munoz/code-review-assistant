@@ -329,6 +329,11 @@ func (ma *MetricsAnalyzer) runCoverageIfEnabled(projectPath string, result *Anal
 	coverageResults, err := ma.coverageRunner.RunCoverage(projectPath, ma.config.ExcludePatterns)
 	if err != nil {
 		ma.status.Clear() // the status line has no newline to end it
+		var unavailable *coverage.UnavailableError
+		if errors.As(err, &unavailable) {
+			fmt.Fprintf(os.Stderr, "Coverage skipped: %v\n", unavailable)
+			return
+		}
 		if len(coverageResults) == 0 {
 			fmt.Fprintf(os.Stderr, "Warning: Coverage analysis failed: %v\n", err)
 			return
