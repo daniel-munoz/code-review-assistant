@@ -227,6 +227,8 @@ func formatIssueTypeForChart(issueType string) string {
 		"duplicate_error_handling": "Duplicate Error Handling",
 		"circular_dependency":      "Circular Dependency",
 		"low_comment_ratio":        "Low Comment Ratio",
+		"non_null_assertion":       "Non-Null Assertion",
+		"run_blocking":             "Run Blocking",
 	}
 
 	if label, ok := labels[issueType]; ok {
