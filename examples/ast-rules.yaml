@@ -1,0 +1,115 @@
+# Example custom rules that match code by its structure. Copy the ones you want
+# into the custom_rules section of your config.yaml. docs/ast-rules.md explains
+# how the queries work.
+#
+# A rule only runs in projects of its language, so one file can hold rules for
+# several languages.
+custom_rules:
+  ast:
+    # --- Go ---
+
+    # panic("...")
+    - name: go_panic
+      language: go
+      query: |
+        ((call_expression function: (identifier) @fn) @issue
+          (#eq? @fn "panic"))
+      severity: warning
+      message: Return an error instead of calling panic
+
+    # _ = file.Close()
+    - name: go_ignored_result
+      language: go
+      query: |
+        ((assignment_statement
+          left: (expression_list . (identifier) @name .)
+          right: (expression_list (call_expression function: (_) @fn))) @issue
+          (#eq? @name "_"))
+      severity: info
+      message: "The result of {fn} is ignored"
+
+    # for ... { defer f() }, but not a defer in a function literal in the loop
+    - name: go_defer_in_loop
+      language: go
+      query: |
+        (for_statement
+          body: (block (statement_list (defer_statement) @issue)))
+      severity: warning
+      message: This runs when the function returns, not after each iteration
+
+    # --- Python ---
+
+    # except: with no exception type
+    - name: py_bare_except
+      language: python
+      query: (except_clause !value) @issue
+      severity: warning
+      message: Catch a specific exception
+
+    # def f(items=[])
+    - name: py_mutable_default
+      language: python
+      query: |
+        (function_definition
+          name: (identifier) @function
+          parameters: (parameters
+            (default_parameter
+              name: (identifier) @parameter
+              value: [(list) (dictionary) (set)]) @issue))
+      severity: error
+      message: "All calls of {function} share the default value of {parameter}"
+
+    # x == None
+    - name: py_compare_with_none
+      language: python
+      query: |
+        (comparison_operator ["==" "!="] (none)) @issue
+      severity: info
+      message: "Use is or is not in: {issue}"
+
+    # --- JavaScript and TypeScript ---
+
+    # eval(code)
+    - name: js_eval
+      language: javascript
+      query: |
+        ((call_expression function: (identifier) @fn) @issue
+          (#eq? @fn "eval"))
+      severity: error
+      message: eval runs any code it is given
+
+    # value as any, let value: any
+    - name: ts_any
+      language: javascript
+      query: |
+        ((predefined_type) @issue
+          (#eq? @issue "any"))
+      severity: info
+      message: Use a specific type instead of any
+
+    # <div dangerouslySetInnerHTML={...} />, in .jsx and .tsx files
+    - name: react_inner_html
+      language: javascript
+      query: |
+        ((jsx_attribute (property_identifier) @name) @issue
+          (#eq? @name "dangerouslySetInnerHTML"))
+      severity: warning
+      message: Make sure this HTML can't come from a user
+
+    # --- Kotlin ---
+
+    # catch (e: Exception) or catch (e: Throwable)
+    - name: kt_broad_catch
+      language: kotlin
+      query: |
+        ((catch_block (user_type) @type) @issue
+          (#any-of? @type "Exception" "Throwable"))
+      severity: warning
+      message: "Catch something more specific than {type}"
+
+    # value as String, but not value as? String
+    - name: kt_unsafe_cast
+      language: kotlin
+      query: (as_expression "as" (_) @type .) @issue
+      severity: info
+      message: "This cast fails when the value is not a {type}. Consider as?"
