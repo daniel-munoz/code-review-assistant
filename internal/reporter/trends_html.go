@@ -15,6 +15,12 @@ const (
 	sparkWidth   = 240
 	sparkHeight  = 56
 	sparkPadding = 6
+
+	// The middle, and the area that values are drawn in
+	sparkMidX   = sparkWidth / 2.0
+	sparkMidY   = sparkHeight / 2.0
+	sparkInnerW = sparkWidth - 2*sparkPadding
+	sparkInnerH = sparkHeight - 2*sparkPadding
 )
 
 // sparkline is a small line chart of one metric, drawn as inline SVG so that
@@ -46,12 +52,12 @@ func newSparkline(values []*float64) sparkline {
 			endLine()
 			continue
 		}
-		p := sparkPoint{X: sparkWidth / 2.0, Y: sparkHeight / 2.0, Index: i}
+		p := sparkPoint{X: sparkMidX, Y: sparkMidY, Index: i}
 		if len(values) > 1 {
-			p.X = sparkPadding + float64(i)/float64(len(values)-1)*(sparkWidth-2*sparkPadding)
+			p.X = sparkPadding + float64(i)/float64(len(values)-1)*sparkInnerW
 		}
 		if hi > lo {
-			p.Y = sparkHeight - sparkPadding - (*v-lo)/(hi-lo)*(sparkHeight-2*sparkPadding)
+			p.Y = sparkHeight - sparkPadding - (*v-lo)/(hi-lo)*sparkInnerH
 		}
 		s.Points = append(s.Points, p)
 		line = append(line, fmt.Sprintf("%.1f,%.1f", p.X, p.Y))

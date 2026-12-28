@@ -359,38 +359,28 @@ const (
 	TrendUnknown    // Fewer than two runs measured the metric
 )
 
+// trendTexts holds the name and icon of each direction.
+var trendTexts = map[TrendDirection]struct{ name, icon string }{
+	TrendStable:     {"STABLE", "➡️"},
+	TrendImproving:  {"IMPROVING", "✅"},
+	TrendWorsening:  {"WORSENING", "📉"},
+	TrendIncreasing: {"INCREASING", "🔼"},
+	TrendDecreasing: {"DECREASING", "🔽"},
+	TrendUnknown:    {"UNKNOWN", "❓"},
+}
+
 // String returns a human-readable representation of the trend.
 func (t TrendDirection) String() string {
-	switch t {
-	case TrendImproving:
-		return "IMPROVING"
-	case TrendWorsening:
-		return "WORSENING"
-	case TrendStable:
-		return "STABLE"
-	case TrendIncreasing:
-		return "INCREASING"
-	case TrendDecreasing:
-		return "DECREASING"
-	default:
-		return "UNKNOWN"
+	if text, ok := trendTexts[t]; ok {
+		return text.name
 	}
+	return trendTexts[TrendUnknown].name
 }
 
 // Icon returns an emoji icon representing the trend.
 func (t TrendDirection) Icon() string {
-	switch t {
-	case TrendImproving:
-		return "✅"
-	case TrendWorsening:
-		return "📉"
-	case TrendStable:
-		return "➡️"
-	case TrendIncreasing:
-		return "🔼"
-	case TrendDecreasing:
-		return "🔽"
-	default:
-		return "❓"
+	if text, ok := trendTexts[t]; ok {
+		return text.icon
 	}
+	return trendTexts[TrendUnknown].icon
 }

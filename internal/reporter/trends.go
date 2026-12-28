@@ -16,6 +16,7 @@ const (
 	trendTimeLayout = "2006-01-02 15:04"
 	noValue         = "-"
 	shortCommitLen  = 7
+	titleRuleWidth  = 60
 )
 
 // TrendFormats lists the formats that WriteTrends supports.
@@ -34,16 +35,18 @@ func WriteTrends(w io.Writer, format string, h *comparison.History) error {
 	if err := ValidateTrendFormat(format); err != nil {
 		return err
 	}
-	switch format {
-	case "json":
-		enc := json.NewEncoder(w)
-		enc.SetIndent("", "  ")
-		return enc.Encode(h)
-	case "html":
-		return writeTrendsHTML(w, h)
-	default:
-		return writeTrendsConsole(w, h)
-	}
+	write := map[string]func(io.Writer, *comparison.History) error{
+		"console": writeTrendsConsole,
+		"json":    writeTrendsJSON,
+		"html":    writeTrendsHTML,
+	}[format]
+	return write(w, h)
+}
+
+func writeTrendsJSON(w io.Writer, h *comparison.History) error {
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	return enc.Encode(h)
 }
 
 // metricLabels names the metrics of a History for people.
@@ -58,7 +61,7 @@ var metricLabels = map[string]string{
 // writeTrendsConsole prints a table of the runs and one of the trends.
 func writeTrendsConsole(w io.Writer, h *comparison.History) error {
 	var out strings.Builder
-	fmt.Fprintf(&out, "METRIC TRENDS\n%s\nProject: %s\n", strings.Repeat("-", 60), h.ProjectPath)
+	fmt.Fprintf(&out, "METRIC TRENDS\n%s\nProject: %s\n", strings.Repeat("-", titleRuleWidth), h.ProjectPath)
 	for _, note := range h.Notes {
 		fmt.Fprintf(&out, "Note: %s\n", note)
 	}
@@ -121,17 +124,17 @@ func runValues(run comparison.Run) []string {
 
 // formatMetric formats a value of a metric, "-" when it is missing.
 func formatMetric(key string, v *float64) string {
-	if v == nil {
-		return noValue
-	}
-	switch key {
-	case comparison.MetricComplexity:
-		return fmt.Sprintf("%.2f", *v)
-	case comparison.MetricCoverage:
-		return fmt.Sprintf("%.1f%%", *v)
+	text := noValue
+	switch {
+	case v == nil:
+	case key == comparison.MetricComplexity:
+		text = fmt.Sprintf("%.2f", *v)
+	case key == comparison.MetricCoverage:
+		text = fmt.Sprintf("%.1f%%", *v)
 	default:
-		return formatNumber(int(*v))
+		text = formatNumber(int(*v))
 	}
+	return text
 }
 
 // formatTrendChange formats a change as "+1,200 (+10.0%)". A coverage change

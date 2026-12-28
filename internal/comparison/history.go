@@ -87,20 +87,13 @@ type RunMetrics struct {
 
 // Get returns the metric with the given key, nil when it was not measured.
 func (m RunMetrics) Get(key string) *float64 {
-	switch key {
-	case MetricComplexity:
-		return m.AverageComplexity
-	case MetricIssues:
-		return m.IssueCount
-	case MetricCoverage:
-		return m.Coverage
-	case MetricLines:
-		return m.TotalLines
-	case MetricFunctions:
-		return m.TotalFunctions
-	default:
-		return nil
-	}
+	return map[string]*float64{
+		MetricComplexity: m.AverageComplexity,
+		MetricIssues:     m.IssueCount,
+		MetricCoverage:   m.Coverage,
+		MetricLines:      m.TotalLines,
+		MetricFunctions:  m.TotalFunctions,
+	}[key]
 }
 
 // MetricTrend compares the first and the latest run that measured a metric.
@@ -197,17 +190,13 @@ func (c *Comparator) metricTrend(values []*float64, g goal) MetricTrend {
 // direction is detectTrend for metrics that may have no good direction.
 func (c *Comparator) direction(percent float64, g goal) TrendDirection {
 	trend := c.detectTrend(percent, g != lowerIsBetter)
-	if g != noGoal {
-		return trend
+	if g == noGoal && trend != TrendStable {
+		trend = TrendIncreasing
+		if percent < 0 {
+			trend = TrendDecreasing
+		}
 	}
-	switch trend {
-	case TrendImproving:
-		return TrendIncreasing
-	case TrendWorsening:
-		return TrendDecreasing
-	default:
-		return trend
-	}
+	return trend
 }
 
 // newRun extracts the metrics of a stored report. A zero that stands for "not

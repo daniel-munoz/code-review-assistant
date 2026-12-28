@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -63,26 +64,31 @@ func init() {
 
 func runTrends(cmd *cobra.Command, args []string) error {
 	path := getTargetPath(args)
-	if err := validatePath(path); err != nil {
-		return err
-	}
-	if trendsOptions.last < 1 {
-		return errors.New("--last must be 1 or more")
-	}
-	if err := reporter.ValidateTrendFormat(trendsOptions.format); err != nil {
+	if err := errors.Join(validatePath(path), validateTrendsFlags()); err != nil {
 		return err
 	}
 	cmd.SilenceUsage = true
 
-	history, err := loadHistory(cmd, path)
+	cfg, err := loadTrendsConfig(cmd)
 	if err != nil {
 		return err
 	}
-	return writeTrends(cmd.OutOrStdout(), history)
+	history, err := loadHistory(cmd.Context(), cfg, path)
+	if err == nil {
+		err = writeTrends(cmd.OutOrStdout(), history)
+	}
+	return err
 }
 
-// loadHistory reads the stored runs of the project at path.
-func loadHistory(cmd *cobra.Command, path string) (*comparison.History, error) {
+func validateTrendsFlags() error {
+	if trendsOptions.last < 1 {
+		return errors.New("--last must be 1 or more")
+	}
+	return reporter.ValidateTrendFormat(trendsOptions.format)
+}
+
+// loadTrendsConfig loads the configuration and applies the storage flags.
+func loadTrendsConfig(cmd *cobra.Command) (*config.Config, error) {
 	loaded, err := loadConfig(cmd, "")
 	if err != nil {
 		return nil, err
@@ -95,7 +101,11 @@ func loadHistory(cmd *cobra.Command, path string) (*comparison.History, error) {
 	if trendsOptions.storagePath != "" {
 		cfg.Storage.Path = trendsOptions.storagePath
 	}
+	return cfg, nil
+}
 
+// loadHistory reads the stored runs of the project at path.
+func loadHistory(ctx context.Context, cfg *config.Config, path string) (*comparison.History, error) {
 	// Reports are stored by absolute path
 	absPath, err := filepath.Abs(path)
 	if err != nil {
@@ -106,7 +116,7 @@ func loadHistory(cmd *cobra.Command, path string) (*comparison.History, error) {
 		return nil, fmt.Errorf("failed to open storage: %w", err)
 	}
 	defer store.Close()
-	return comparison.NewComparator(cfg.Comparison.StableThreshold).History(cmd.Context(), store, absPath, trendsOptions.last)
+	return comparison.NewComparator(cfg.Comparison.StableThreshold).History(ctx, store, absPath, trendsOptions.last)
 }
 
 // writeTrends writes history to --output-file, or to stdout without one.
