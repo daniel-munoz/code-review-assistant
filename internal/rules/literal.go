@@ -49,16 +49,16 @@ func literalsOf(re *syntax.Regexp) (literals []literal) {
 
 func literalOf(re *syntax.Regexp) []literal {
 	text := string(re.Rune)
-	if strings.ContainsRune(text, utf8.RuneError) {
+	fold := re.Flags&syntax.FoldCase != 0
+	switch {
+	case strings.ContainsRune(text, utf8.RuneError):
 		return nil // also matches invalid UTF-8
-	}
-	if re.Flags&syntax.FoldCase == 0 {
-		return []literal{{text: text}}
-	}
-	if strings.ContainsFunc(text, func(r rune) bool { return r > unicode.MaxASCII }) {
+	case fold && strings.ContainsFunc(text, func(r rune) bool { return r > unicode.MaxASCII }):
 		return nil // more ways to fold than lowered covers
+	case fold:
+		text = strings.ToLower(text)
 	}
-	return []literal{{text: strings.ToLower(text), fold: true}}
+	return []literal{{text: text, fold: fold}}
 }
 
 // longestOf returns the literals of the part that is likely the rarest: the one
