@@ -10,12 +10,14 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/daniel-munoz/code-review-assistant/internal/astquery"
 	"github.com/daniel-munoz/code-review-assistant/internal/constants"
 )
 
 // CustomRulesConfig holds the rules that users define, by kind.
 type CustomRulesConfig struct {
 	Regex []RegexRule `mapstructure:"regex"`
+	AST   []ASTRule   `mapstructure:"ast"`
 }
 
 // RegexRule reports every match of a regular expression.
@@ -24,6 +26,17 @@ type RegexRule struct {
 	Pattern      string       `mapstructure:"pattern" yaml:"pattern"`
 	Severity     string       `mapstructure:"severity" yaml:"severity"`
 	Message      string       `mapstructure:"message" yaml:"message"` // may use groups, see RulePlaceholder
+	FilePatterns FilePatterns `mapstructure:"file_patterns" yaml:"file_patterns,omitempty"`
+	Enabled      *bool        `mapstructure:"enabled" yaml:"enabled,omitempty"` // nil means true
+}
+
+// ASTRule reports every match of a tree-sitter query in the files of a language.
+type ASTRule struct {
+	Name         string       `mapstructure:"name" yaml:"name"` // also the issue type in reports
+	Language     string       `mapstructure:"language" yaml:"language"`
+	Query        string       `mapstructure:"query" yaml:"query"`
+	Severity     string       `mapstructure:"severity" yaml:"severity"`
+	Message      string       `mapstructure:"message" yaml:"message"` // may use captures, see CapturePlaceholder
 	FilePatterns FilePatterns `mapstructure:"file_patterns" yaml:"file_patterns,omitempty"`
 	Enabled      *bool        `mapstructure:"enabled" yaml:"enabled,omitempty"` // nil means true
 }
@@ -38,6 +51,14 @@ type FilePatterns struct {
 // IsEnabled reports whether the rule is on.
 func (r RegexRule) IsEnabled() bool { return r.Enabled == nil || *r.Enabled }
 
+// IsEnabled reports whether the rule is on.
+func (r ASTRule) IsEnabled() bool { return r.Enabled == nil || *r.Enabled }
+
+// Compile compiles the query for the rule's language.
+func (r ASTRule) Compile() (*astquery.Query, error) {
+	return astquery.Compile(r.Language, r.Query)
+}
+
 // Compile compiles the pattern so that ^ and $ match at every line.
 func (r RegexRule) Compile() (*regexp.Regexp, error) {
 	return regexp.Compile("(?m)" + r.Pattern)
@@ -46,6 +67,10 @@ func (r RegexRule) Compile() (*regexp.Regexp, error) {
 // RulePlaceholder matches a reference to a capture group in a rule's message:
 // {1}, {name}, or {0} for the whole match.
 var RulePlaceholder = regexp.MustCompile(`\{(\w+)\}`)
+
+// CapturePlaceholder matches a reference to a query's capture in a rule's
+// message: {name} for @name. The names can contain dots and dashes.
+var CapturePlaceholder = regexp.MustCompile(`\{(\w[\w.-]*)\}`)
 
 // GroupIndex returns the number of the capture group that a placeholder's
 // content refers to, or -1 when re has no such group.
@@ -63,47 +88,65 @@ var (
 	ruleName       = regexp.MustCompile(`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`)
 	ruleSeverities = []string{"info", "warning", "error"}
 
-	regexRuleKeys   = []string{"name", "pattern", "severity", "message", "file_patterns", "enabled"}
 	filePatternKeys = []string{"include", "exclude"}
 )
 
-// ruleChecker checks the list of rules at key in a config file.
+// ruleKind is one of the lists of rules in a config file.
+type ruleKind struct {
+	keys []string
+	// checkMatcher checks what is special about the kind. It returns a check
+	// for the placeholders of the message, or nil when it can't check them.
+	checkMatcher func(c *ruleChecker, key string, fields map[string]any) messageCheck
+}
+
+// messageCheck checks the placeholders of a rule's message.
+type messageCheck func(key, message string)
+
+var ruleKinds = map[string]ruleKind{
+	"custom_rules.regex": {
+		keys:         []string{"name", "pattern", "severity", "message", "file_patterns", "enabled"},
+		checkMatcher: (*ruleChecker).checkRegexMatcher,
+	},
+	"custom_rules.ast": {
+		keys:         []string{"name", "language", "query", "severity", "message", "file_patterns", "enabled"},
+		checkMatcher: (*ruleChecker).checkASTMatcher,
+	},
+}
+
+// ruleChecker checks a list of rules in a config file.
 type ruleChecker struct {
 	found *findings
 	file  string
 	lines map[string]int
-	names map[string]bool // names of the rules checked so far
 }
 
-// checkRegexRules checks every rule of a list. value is what the file holds.
-func (f *findings) checkRegexRules(p Problem, value any, lines map[string]int) {
+// checkRules checks every rule of the list at p. value is what the file holds.
+func (f *findings) checkRules(p Problem, value any, lines map[string]int) {
 	rules, ok := value.([]any)
 	if !ok {
 		f.fail(p, fmt.Sprintf("expected %s, got %s", kindNames[kindRules], describe(value)))
 		return
 	}
-	c := ruleChecker{found: f, file: p.File, lines: lines, names: map[string]bool{}}
+	kind := ruleKinds[p.Name]
+	c := ruleChecker{found: f, file: p.File, lines: lines}
 	for i, rule := range rules {
 		key := fmt.Sprintf("%s[%d]", p.Name, i)
-		if fields, ok := c.section(key, rule, regexRuleKeys); ok {
-			c.checkRegexRule(key, fields)
+		if fields, ok := c.section(key, rule, kind.keys); ok {
+			c.checkRule(key, fields, kind)
 		}
 	}
 }
 
-func (c *ruleChecker) checkRegexRule(key string, fields map[string]any) {
+func (c *ruleChecker) checkRule(key string, fields map[string]any, kind ruleKind) {
 	if name, ok := c.text(key, fields, "name"); ok {
 		c.checkName(key+".name", name)
 	}
-	var re *regexp.Regexp
-	if pattern, ok := c.text(key, fields, "pattern"); ok {
-		re = c.checkPattern(key+".pattern", pattern)
+	checkMessage := kind.checkMatcher(c, key, fields)
+	if severity, ok := c.text(key, fields, "severity"); ok {
+		c.checkOption(key+".severity", severity, ruleSeverities)
 	}
-	if severity, ok := c.text(key, fields, "severity"); ok && !slices.Contains(ruleSeverities, severity) {
-		c.fail(key+".severity", fmt.Sprintf("unknown value %q (valid: %s)", severity, strings.Join(ruleSeverities, ", ")))
-	}
-	if message, ok := c.text(key, fields, "message"); ok && re != nil {
-		c.checkMessage(key+".message", message, re)
+	if message, ok := c.text(key, fields, "message"); ok && checkMessage != nil {
+		checkMessage(key+".message", message)
 	}
 	c.checkFilePatterns(key+".file_patterns", fields["file_patterns"])
 	if enabled := fields["enabled"]; enabled != nil {
@@ -113,16 +156,83 @@ func (c *ruleChecker) checkRegexRule(key string, fields map[string]any) {
 	}
 }
 
+// checkOption reports whether value is one of options.
+func (c *ruleChecker) checkOption(key, value string, options []string) bool {
+	if slices.Contains(options, value) {
+		return true
+	}
+	c.fail(key, fmt.Sprintf("unknown value %q (valid: %s)", value, strings.Join(options, ", ")))
+	return false
+}
+
+func (c *ruleChecker) checkRegexMatcher(key string, fields map[string]any) messageCheck {
+	pattern, ok := c.text(key, fields, "pattern")
+	if !ok {
+		return nil
+	}
+	re := c.checkPattern(key+".pattern", pattern)
+	if re == nil {
+		return nil
+	}
+	return func(key, message string) {
+		for _, placeholder := range RulePlaceholder.FindAllStringSubmatch(message, -1) {
+			if GroupIndex(re, placeholder[1]) < 0 {
+				c.fail(key, placeholder[0]+" is not a group in the pattern")
+			}
+		}
+	}
+}
+
+func (c *ruleChecker) checkASTMatcher(key string, fields map[string]any) messageCheck {
+	language, hasLanguage := c.text(key, fields, "language")
+	knownLanguage := hasLanguage && c.checkOption(key+".language", language, astquery.Languages())
+	source, hasQuery := c.text(key, fields, "query")
+	if !knownLanguage || !hasQuery {
+		return nil
+	}
+	query := c.checkQuery(key+".query", language, source)
+	if query == nil {
+		return nil
+	}
+	return func(key, message string) {
+		for _, placeholder := range CapturePlaceholder.FindAllStringSubmatch(message, -1) {
+			if !query.HasCapture(placeholder[1]) {
+				c.fail(key, placeholder[0]+" is not a capture in the query")
+			}
+		}
+	}
+}
+
+// checkQuery returns the compiled query, or nil when it can't be used.
+func (c *ruleChecker) checkQuery(key, language, source string) *astquery.Query {
+	query, err := astquery.Compile(language, source)
+	if err == nil {
+		return query
+	}
+	message := err.Error()
+	var unknown *astquery.UnknownNameError
+	if errors.As(err, &unknown) {
+		if suggestion := closestOf(unknown.Name, unknown.Known); suggestion != "" {
+			message += fmt.Sprintf(" (did you mean %s?)", suggestion)
+		}
+	}
+	c.fail(key, message)
+	return nil
+}
+
 func (c *ruleChecker) checkName(key, name string) {
 	switch {
 	case !ruleName.MatchString(name):
 		c.fail(key, fmt.Sprintf("%q must be snake_case, like no_console", name))
 	case slices.Contains(constants.BuiltinIssueTypes, name):
 		c.fail(key, fmt.Sprintf("%q is a built-in issue type", name))
-	case c.names[name]:
+	case c.found.ruleNames[name]:
 		c.fail(key, fmt.Sprintf("%q is already the name of another rule", name))
 	}
-	c.names[name] = true
+	if c.found.ruleNames == nil {
+		c.found.ruleNames = map[string]bool{}
+	}
+	c.found.ruleNames[name] = true
 }
 
 // checkPattern returns the compiled pattern, or nil when it can't be used.
@@ -141,14 +251,6 @@ func (c *ruleChecker) checkPattern(key, pattern string) *regexp.Regexp {
 		c.fail(key, "matches empty text, so it would match everywhere")
 	}
 	return re
-}
-
-func (c *ruleChecker) checkMessage(key, message string, re *regexp.Regexp) {
-	for _, placeholder := range RulePlaceholder.FindAllStringSubmatch(message, -1) {
-		if GroupIndex(re, placeholder[1]) < 0 {
-			c.fail(key, placeholder[0]+" is not a group in the pattern")
-		}
-	}
 }
 
 func (c *ruleChecker) checkFilePatterns(key string, value any) {

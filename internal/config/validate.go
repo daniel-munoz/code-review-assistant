@@ -49,6 +49,8 @@ func (e *InvalidError) Error() string {
 type findings struct {
 	errors   []Problem
 	warnings []Problem
+
+	ruleNames map[string]bool // names of the custom rules checked so far
 }
 
 func (f *findings) err() error {
@@ -108,7 +110,7 @@ func (f *findings) checkFile(file *viper.Viper) {
 		reported[key] = true
 		p := Problem{File: path, Line: lines[key], Name: key}
 		if s := findSetting(key); s != nil && s.kind == kindRules && value != nil {
-			f.checkRegexRules(p, value, lines)
+			f.checkRules(p, value, lines)
 			continue
 		}
 		f.checkKey(p, key, value)

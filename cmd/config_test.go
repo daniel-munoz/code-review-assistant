@@ -24,6 +24,7 @@ func runCRA(t *testing.T, configYAML string, args ...string) (stdout, stderr str
 	}
 	resetAnalyzeFlags()
 	configPreset = ""
+	validateRulesOptions.preset, validateRulesOptions.tree = "", false
 
 	var out, errOut bytes.Buffer
 	rootCmd.SetOut(&out)

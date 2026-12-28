@@ -203,7 +203,7 @@ func Default() *Config {
 			AutoCompare:     false,
 			StableThreshold: 5.0, // 5% change threshold
 		},
-		CustomRules: CustomRulesConfig{Regex: []RegexRule{}},
+		CustomRules: CustomRulesConfig{Regex: []RegexRule{}, AST: []ASTRule{}},
 	}
 }
 
@@ -295,6 +295,7 @@ func registerDefaults(v *viper.Viper) {
 	v.SetDefault("comparison.auto_compare", defaults.Comparison.AutoCompare)
 	v.SetDefault("comparison.stable_threshold", defaults.Comparison.StableThreshold)
 	v.SetDefault("custom_rules.regex", defaults.CustomRules.Regex)
+	v.SetDefault("custom_rules.ast", defaults.CustomRules.AST)
 }
 
 // Merge merges CLI flag overrides into the configuration.

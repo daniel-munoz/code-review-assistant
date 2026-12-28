@@ -31,6 +31,7 @@ A run goes `cmd` → `orchestrator` → language provider (parse) → `analyzer`
 | `internal/analyzer/` | Applies thresholds, aggregates metrics, collects issues |
 | `internal/analyzer/detectors/` | Shared `Issue` type and the Go detectors |
 | `internal/rules/` | Runs the custom rules from the config file next to the detectors |
+| `internal/astquery/` | Tree-sitter queries for the custom AST rules, with a grammar per language |
 | `internal/coverage/`, `internal/dependencies/` | Shared result types and the Go implementations |
 | `internal/config/` | Config loading and presets (`presets/*.yaml`) |
 | `internal/constants/` | Default thresholds |
@@ -69,4 +70,5 @@ Detectors are written per language because each works on its own AST.
 3. Add a blank import in `internal/orchestrator/orchestrator.go`. Without it the language is never registered.
 4. Add its manifest files to `DetectLanguage` in `internal/language/registry.go`. Order is priority: the first match wins.
 5. Add the name to the lists in `internal/config/settings.go`, `cmd/analyze.go`, `cmd/init.go`, `config/config.yaml`, `action.yml` and `README.md`.
-6. Add fixtures under `testdata/<lang>/` and tests for the parser, detectors and detection.
+6. Add its tree-sitter grammar to `grammars` and `Languages` in `internal/astquery/grammar.go`, for the custom AST rules, and its extensions to `docs/ast-rules.md`.
+7. Add fixtures under `testdata/<lang>/` and tests for the parser, detectors and detection.

@@ -140,16 +140,47 @@ func TestConfigYAML_KeepsCustomRules(t *testing.T) {
 	assert.Equal(t, loaded.Config, again.Config)
 }
 
-func TestREADME_CustomRuleExamplesAreValid(t *testing.T) {
+// yamlBlocks returns the YAML examples in a document.
+func yamlBlocks(document string) []string {
+	var blocks []string
+	for _, part := range strings.Split(document, "```yaml\n")[1:] {
+		block, _, _ := strings.Cut(part, "```")
+		blocks = append(blocks, block)
+	}
+	return blocks
+}
+
+func TestDocs_CustomRuleExamplesAreValid(t *testing.T) {
 	readme, err := os.ReadFile(filepath.Join("..", "..", "README.md"))
 	require.NoError(t, err)
 	_, section, ok := strings.Cut(string(readme), "\n## Custom Rules\n")
 	require.True(t, ok)
-	_, example, _ := strings.Cut(section, "```yaml\n")
-	example, _, _ = strings.Cut(example, "```")
+	section, _, _ = strings.Cut(section, "\n## ")
+	tutorial, err := os.ReadFile(filepath.Join("..", "..", "docs", "ast-rules.md"))
+	require.NoError(t, err)
 
-	loaded, errs, warnings := load(t, example)
-	assert.Empty(t, errs)
-	assert.Empty(t, warnings)
-	assert.Len(t, loaded.Config.CustomRules.Regex, 3)
+	regex, ast := 0, 0
+	for _, example := range append(yamlBlocks(section), yamlBlocks(string(tutorial))...) {
+		loaded, errs, warnings := load(t, example)
+		assert.Empty(t, errs)
+		assert.Empty(t, warnings)
+		regex += len(loaded.Config.CustomRules.Regex)
+		ast += len(loaded.Config.CustomRules.AST)
+	}
+	assert.Equal(t, 3, regex)
+	assert.Equal(t, 4, ast)
+}
+
+// The table of query syntax has a query in the first cell of each row.
+func TestDocs_QuerySyntaxTableIsValid(t *testing.T) {
+	tutorial, err := os.ReadFile(filepath.Join("..", "..", "docs", "ast-rules.md"))
+	require.NoError(t, err)
+	_, table, ok := strings.Cut(string(tutorial), "| Query | Matches |\n|---|---|\n")
+	require.True(t, ok)
+	table, _, _ = strings.Cut(table, "\n\n")
+	for _, row := range strings.Split(table, "\n") {
+		query := strings.Split(row, "`")[1]
+		_, err := ASTRule{Language: "python", Query: query}.Compile()
+		assert.NoError(t, err, query)
+	}
 }

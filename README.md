@@ -41,7 +41,7 @@ Modular detector system identifies common code smells:
 - **Too Many Returns**: Identifies functions with multiple return statements (default: >3)
 - **Magic Numbers**: Detects numeric literals that should be named constants
 - **Duplicate Error Handling**: Identifies repetitive error patterns (Go)
-- **Custom Rules**: Reports matches of your own regular expressions (see [Custom Rules](#custom-rules))
+- **Custom Rules**: Reports matches of your own regular expressions and tree-sitter queries (see [Custom Rules](#custom-rules))
 
 ### Test Coverage Integration (Go)
 
@@ -678,6 +678,7 @@ comparison:
 | `comparison.auto_compare` | `false` | true or false |  | Compare with the latest report automatically |
 | `comparison.stable_threshold` | `5` | a number, 0 or more | 0 to 50 | Percentage change still counted as stable |
 | `custom_rules.regex` | `[]` | a list of rules |  | Your own rules (see [Custom Rules](#custom-rules)) |
+| `custom_rules.ast` | `[]` | a list of rules |  | Your own rules that match code by its structure (see [AST rules](#ast-rules)) |
 
 ### Checking the configuration
 
@@ -718,6 +719,15 @@ CRA_ANALYSIS_EXCLUDE_PATTERNS="generated/**,**/*.pb.go" code-review-assistant an
 An environment variable overrides the config file, and a CLI flag overrides both. See [Presets](#presets) for how presets rank. Lists are comma-separated and replace the configured list. Empty variables are ignored. Custom rules can only be set in a config file.
 
 ## Custom Rules
+
+Custom rules report code that you describe, in two ways:
+
+- [Regex rules](#regex-rules) match the text of a file. They are the simplest, and also find comments.
+- [AST rules](#ast-rules) match the structure of the code. They ignore spacing, and aren't confused by comments and strings.
+
+To check the rules, or try them on a file, use [`validate-rules`](#validate-rules).
+
+### Regex rules
 
 Rules under `custom_rules.regex` in the config file report every match of a regular expression as an issue:
 
@@ -762,6 +772,40 @@ custom_rules:
 - An issue has the line where the match starts. Comments and strings are searched too.
 - Rules only see the files that CRA analyzes: the project's language, without the files that `analysis.exclude_patterns` or the language's defaults skip. By default that leaves out Go test files, for example.
 - A mistake in a rule, such as an invalid pattern, stops the run. `config validate` finds it without running an analysis.
+
+### AST rules
+
+Rules under `custom_rules.ast` report every match of a [tree-sitter](https://tree-sitter.github.io/tree-sitter/) query. [Writing AST rules](docs/ast-rules.md) explains queries step by step, and [examples/ast-rules.yaml](examples/ast-rules.yaml) has rules to copy for each language.
+
+```yaml
+custom_rules:
+  ast:
+    # def f(items=[]): "All calls of f share the default value of items"
+    - name: mutable_default
+      language: python
+      query: |
+        (function_definition
+          name: (identifier) @function
+          parameters: (parameters
+            (default_parameter
+              name: (identifier) @parameter
+              value: [(list) (dictionary) (set)]) @issue))
+      severity: error
+      message: "All calls of {function} share the default value of {parameter}"
+```
+
+`name`, `severity`, `file_patterns` and `enabled` work like in a regex rule. The others are:
+
+| Key | Required | Meaning |
+|---|---|---|
+| `language` | yes | `go`, `python`, `javascript` (also for TypeScript) or `kotlin`. The rule is skipped in projects of another language |
+| `query` | yes | A tree-sitter query. `validate-rules --tree <file>` shows the node types and fields it can use |
+| `message` | yes | Text of the issue. `{name}` is the code that `@name` captured |
+
+- The issue is on the lines of the capture `@issue`, or on those of all captures when there is none by that name. A query needs at least one capture.
+- Names are shared with the regex rules, so each must be unique.
+- A mistake in a query, such as a node type that the language doesn't have, stops the run like a mistake in a regex rule.
+- Files are parsed once more for these rules, only when a rule applies to them.
 
 ## Presets
 
@@ -965,6 +1009,18 @@ Check the config file, environment variables and preset without running an analy
 code-review-assistant config validate [--config <file>] [--preset <name|path>]
 ```
 
+### validate-rules
+
+Check the [custom rules](#custom-rules) and list them. Exits with 3 when a rule, or another setting in the config file, can't be used.
+
+```bash
+code-review-assistant validate-rules [file]... [--config <file>] [--preset <name|path>]
+code-review-assistant validate-rules --tree <file>...
+```
+
+- `[file]...` - Also run the enabled rules on these files and print the matches. A rule's file patterns are relative to the current directory
+- `--tree` - Print the syntax tree of the files instead, to see what an AST rule's query can match
+
 ### config show
 
 Print the effective configuration as YAML, after applying the preset, config file and environment variables. Other `analyze` flags are not included.
@@ -1078,6 +1134,7 @@ CLI (Cobra) → Orchestrator → Language Provider → Parser → Analyzer → R
 - **Reporter**: Formats and outputs results in console, Markdown, JSON, or HTML
 - **Storage**: Persists reports for historical tracking (file or SQLite backend)
 - **Comparator**: Compares current and previous reports, detects trends
+- **Custom Rules**: Runs the config file's regular expressions and tree-sitter queries next to the detectors
 - **Orchestrator**: Coordinates the complete analysis pipeline
 - **Config**: Multi-level configuration (defaults → file → env → CLI flags)
 
@@ -1090,7 +1147,8 @@ code-review-assistant/
 ├── cmd/                          # CLI commands
 │   ├── root.go
 │   ├── analyze.go
-│   └── trends.go
+│   ├── trends.go
+│   └── validate_rules.go
 ├── internal/
 │   ├── language/                 # Language provider system
 │   │   ├── language.go           # Core interfaces
@@ -1123,6 +1181,7 @@ code-review-assistant/
 │   ├── parser/                   # Go AST parsing (legacy, used by Go provider)
 │   ├── analyzer/                 # Analysis and aggregation logic
 │   │   └── detectors/            # Anti-pattern detectors
+│   ├── astquery/                 # Tree-sitter queries and grammars for custom rules
 │   ├── coverage/                 # Test coverage analysis (Go)
 │   ├── dependencies/             # Dependency analysis (Go)
 │   ├── comparison/               # Historical comparison logic
@@ -1136,6 +1195,9 @@ code-review-assistant/
 │   ├── config/                   # Configuration management
 │   ├── status/                   # Live status reporting
 │   └── constants/                # Shared constants
+├── docs/
+│   └── ast-rules.md              # How to write AST rules
+├── examples/                     # Sample reports, workflows and AST rules
 ├── testdata/
 │   ├── sample/                   # Go test fixtures
 │   ├── python/                   # Python test fixtures
@@ -1180,6 +1242,7 @@ go tool cover -html=coverage.out
 3. Register in `init()` via `language.Register(&YourLanguage{})`
 4. Import the package in `internal/orchestrator/orchestrator.go`
 5. Update language detection in `internal/language/registry.go`
+6. Add its tree-sitter grammar to `internal/astquery/grammar.go`, for custom AST rules
 
 ## CI/CD Integration
 
