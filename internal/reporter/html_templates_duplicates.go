@@ -4,7 +4,7 @@ package reporter
 // for each view. All of them are in the list of issues.
 const htmlTemplateDuplicates = `        {{if .Duplicates}}
         <details class="section" id="duplicates" data-says-empty open>
-            <summary><h2 class="section-title">👯 Duplicate Code</h2></summary>
+            <summary><h2 class="section-title">📑 Duplicate Code</h2></summary>
             {{range .Views}}
             <div class="view" data-view="{{.View}}"{{if .View}} hidden{{end}}>
             {{template "stat-cards" .Cards.Duplicates}}
