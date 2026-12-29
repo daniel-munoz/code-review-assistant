@@ -253,6 +253,68 @@ details.section > summary .section-title {
     }
 }
 
+/* Hotspot chart */
+.hotspot-chart {
+    margin: 1rem 0;
+}
+
+.hotspot-chart svg {
+    display: block;
+    width: 100%;
+    max-width: 1000px;
+    height: auto;
+}
+
+.hotspot-chart text {
+    font-size: 12px;
+    fill: var(--text-secondary);
+}
+
+.hotspot-chart .hotspot-label {
+    fill: var(--text);
+}
+
+.hotspot-number {
+    white-space: nowrap;
+}
+
+.hotspot-grid {
+    stroke: var(--border);
+}
+
+.hotspot-dot {
+    fill: #9ca3af;
+    stroke: var(--card-bg);
+    stroke-width: 2;
+    paint-order: stroke;
+}
+
+.hotspot-dot.listed {
+    fill: var(--danger);
+}
+
+.hotspot-dot:hover {
+    stroke: var(--text);
+}
+
+.hotspot-legend {
+    font-size: 0.875rem;
+}
+
+.hotspot-key {
+    display: inline-block;
+    width: 0.7rem;
+    height: 0.7rem;
+    margin-left: 1rem;
+    border-radius: 50%;
+    background: #9ca3af;
+}
+
+.hotspot-key.listed {
+    margin-left: 0;
+    background: var(--danger);
+}
+
 /* Trend charts */
 #trends {
     margin-top: 2rem;

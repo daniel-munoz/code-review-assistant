@@ -8,6 +8,7 @@ var BuiltinIssueTypes = []string{
 	"duplicate_error_handling",
 	"high_churn",
 	"high_complexity",
+	"hotspot",
 	"large_file",
 	"long_function",
 	"low_comment_ratio",

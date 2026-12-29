@@ -38,6 +38,7 @@ type StatCards struct {
 	Summary      []StatCard
 	Metrics      []StatCard
 	Churn        []StatCard
+	Hotspots     []StatCard
 	Coverage     []StatCard
 	Dependencies []StatCard
 	Issues       []StatCard
@@ -50,6 +51,7 @@ func buildStatCards(data *TemplateData) StatCards {
 		Summary:      summaryCards(data),
 		Metrics:      metricsCards(data),
 		Churn:        churnCards(data),
+		Hotspots:     hotspotCards(data),
 		Coverage:     coverageCards(data),
 		Dependencies: dependencyCards(data),
 		Issues:       issueCards(data),

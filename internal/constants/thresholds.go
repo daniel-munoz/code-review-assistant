@@ -43,6 +43,13 @@ const (
 	MinHighChurnCommits    = 3   // Files changed fewer times are never flagged
 )
 
+// Default hotspot settings
+const (
+	DefaultHotspotThreshold = 50  // Score of churn and complexity together, up to 100
+	DefaultHotspotCount     = 10  // Files listed in the report
+	DefaultHotspotWeight    = 1.0 // Of churn, and of complexity
+)
+
 // Reporting and calculation constants
 const (
 	TopFilesLimit            = 10   // Number of largest files to report

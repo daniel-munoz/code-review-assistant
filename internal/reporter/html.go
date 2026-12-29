@@ -127,6 +127,10 @@ type TemplateData struct {
 	// Code churn
 	Churn *analyzer.ChurnReport
 
+	// Hotspots
+	Hotspots     *analyzer.HotspotReport
+	HotspotChart *HotspotChart
+
 	// Coverage
 	Coverage *analyzer.CoverageReport
 
@@ -216,6 +220,8 @@ func (hr *HTMLReporter) buildView(result *analyzer.AnalysisResult) *TemplateData
 		Issues:         result.Issues,
 		IssueCount:     len(result.Issues),
 		Churn:          result.Churn,
+		Hotspots:       result.Hotspots,
+		HotspotChart:   newHotspotChart(result),
 		Coverage:       result.Coverage,
 		Dependencies:   result.Dependencies,
 		Files:          result.Files,
@@ -270,29 +276,34 @@ func (data *TemplateData) countIssues() {
 // templateFuncs returns the template functions for HTML rendering
 func (hr *HTMLReporter) templateFuncs() template.FuncMap {
 	return template.FuncMap{
-		"formatNumber":     formatNumber,
-		"formatFloat":      formatFloat,
-		"formatChurn":      formatChurn,
-		"noChurn":          func() string { return noChurn },
-		"severityIcon":     severityIcon,
-		"severityClass":    severityClass,
-		"issueTypeLabel":   formatIssueType,
-		"hasValue":         hasValue,
-		"detectorLabel":    formatIssueTypeForChart,
-		"dashboardScript":  dashboardScript,
-		"dashboardStyles":  dashboardStyles,
-		"graphScript":      graphScript,
-		"viewChartsScript": viewChartsScript,
-		"jsonList":         jsonList,
-		"joinNames":        joinNames,
-		"treemapScript":    treemapScript,
-		"trendsScript":     trendsScript,
-		"trendIcon":        trendIcon,
-		"trendClass":       trendClass,
-		"formatDelta":      formatDelta,
-		"add":              add,
-		"slice":            slice,
-		"sortValue":        sortValue,
+		"formatNumber":         formatNumber,
+		"formatFloat":          formatFloat,
+		"formatChurn":          formatChurn,
+		"noChurn":              func() string { return noChurn },
+		"noHotspots":           func() string { return noHotspots },
+		"hotspotBasis":         hotspotBasis,
+		"hotspotDotRadius":     func() float64 { return hotspotDotRadius },
+		"formatChurnRank":      formatChurnRank,
+		"formatComplexityRank": formatComplexityRank,
+		"severityIcon":         severityIcon,
+		"severityClass":        severityClass,
+		"issueTypeLabel":       formatIssueType,
+		"hasValue":             hasValue,
+		"detectorLabel":        formatIssueTypeForChart,
+		"dashboardScript":      dashboardScript,
+		"dashboardStyles":      dashboardStyles,
+		"graphScript":          graphScript,
+		"viewChartsScript":     viewChartsScript,
+		"jsonList":             jsonList,
+		"joinNames":            joinNames,
+		"treemapScript":        treemapScript,
+		"trendsScript":         trendsScript,
+		"trendIcon":            trendIcon,
+		"trendClass":           trendClass,
+		"formatDelta":          formatDelta,
+		"add":                  add,
+		"slice":                slice,
+		"sortValue":            sortValue,
 	}
 }
 
