@@ -7,7 +7,7 @@
   args: [--fail-on=error]
   language: golang
   pass_filenames: false
-  types_or: [go, python, javascript, jsx, ts, tsx, kotlin]
+  types_or: [go, python, javascript, jsx, ts, tsx, kotlin, java]
   stages: [pre-commit]
   minimum_pre_commit_version: 3.2.0
 
@@ -22,6 +22,6 @@
   args: [--fail-on=error]
   language: golang
   pass_filenames: false
-  types_or: [go, python, javascript, jsx, ts, tsx, kotlin]
+  types_or: [go, python, javascript, jsx, ts, tsx, kotlin, java]
   stages: [pre-push]
   minimum_pre_commit_version: 3.2.0

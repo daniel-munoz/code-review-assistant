@@ -1,4 +1,4 @@
-package kotlin
+package jvm
 
 import (
 	"fmt"
@@ -352,7 +352,7 @@ func TestRunCoverage_EndToEnd(t *testing.T) {
 	writeGradleFile(t, filepath.Join(dir, "gradlew"), script)
 	require.NoError(t, os.Chmod(filepath.Join(dir, "gradlew"), 0o755))
 
-	runner := NewCoverageRunner(60, &status.SilentReporter{})
+	runner := NewCoverageRunner(".kt", 60, &status.SilentReporter{})
 	results, err := runner.RunCoverage(dir, nil)
 	require.NoError(t, err)
 	require.Len(t, results, 1)
@@ -380,7 +380,7 @@ func TestRunCoverage_StaleOtherToolReportIgnored(t *testing.T) {
 	writeGradleFile(t, filepath.Join(dir, "gradlew"), script)
 	require.NoError(t, os.Chmod(filepath.Join(dir, "gradlew"), 0o755))
 
-	runner := NewCoverageRunner(60, &status.SilentReporter{})
+	runner := NewCoverageRunner(".kt", 60, &status.SilentReporter{})
 	results, err := runner.RunCoverage(dir, nil)
 	require.NoError(t, err)
 	require.Len(t, results, 1)
@@ -408,7 +408,7 @@ func TestRunCoverage_SucceedsWhenDaemonHoldsPipe(t *testing.T) {
 	writeGradleFile(t, filepath.Join(dir, "gradlew"), script)
 	require.NoError(t, os.Chmod(filepath.Join(dir, "gradlew"), 0o755))
 
-	runner := NewCoverageRunner(60, &status.SilentReporter{})
+	runner := NewCoverageRunner(".kt", 60, &status.SilentReporter{})
 	results, err := runner.RunCoverage(dir, nil)
 	require.NoError(t, err, "a successful build with a lingering daemon must not be reported as failure")
 	require.Len(t, results, 1)
@@ -420,7 +420,7 @@ func TestRunCoverage_NoReportAfterRunErrors(t *testing.T) {
 	writeGradleFile(t, filepath.Join(dir, "gradlew"), "#!/bin/sh\nexit 0\n")
 	require.NoError(t, os.Chmod(filepath.Join(dir, "gradlew"), 0o755))
 
-	runner := NewCoverageRunner(60, &status.SilentReporter{})
+	runner := NewCoverageRunner(".kt", 60, &status.SilentReporter{})
 	_, err := runner.RunCoverage(dir, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "no coverage report found")
@@ -432,7 +432,7 @@ func TestRunCoverage_GradleFailureSurfacesOutput(t *testing.T) {
 	writeGradleFile(t, filepath.Join(dir, "gradlew"), "#!/bin/sh\necho 'BUILD FAILED: 3 tests failed' >&2\nexit 1\n")
 	require.NoError(t, os.Chmod(filepath.Join(dir, "gradlew"), 0o755))
 
-	runner := NewCoverageRunner(60, &status.SilentReporter{})
+	runner := NewCoverageRunner(".kt", 60, &status.SilentReporter{})
 	_, err := runner.RunCoverage(dir, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "BUILD FAILED")
@@ -452,7 +452,7 @@ plugins {
 	writeGradleFile(t, filepath.Join(dir, "gradlew"), "#!/bin/sh\necho \"Task 'jacocoTestReport' not found in root project 'demo'.\" >&2\nexit 1\n")
 	require.NoError(t, os.Chmod(filepath.Join(dir, "gradlew"), 0o755))
 
-	runner := NewCoverageRunner(60, &status.SilentReporter{})
+	runner := NewCoverageRunner(".kt", 60, &status.SilentReporter{})
 	_, err := runner.RunCoverage(dir, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "applied conditionally", "task-not-found should hint why an applied plugin may still lack the task")
@@ -477,7 +477,7 @@ func TestRunCoverage_PartialReportsSalvagedWhenGradleFails(t *testing.T) {
 	writeGradleFile(t, filepath.Join(dir, "gradlew"), script)
 	require.NoError(t, os.Chmod(filepath.Join(dir, "gradlew"), 0o755))
 
-	runner := NewCoverageRunner(60, &status.SilentReporter{})
+	runner := NewCoverageRunner(".kt", 60, &status.SilentReporter{})
 	results, err := runner.RunCoverage(dir, nil)
 	require.Error(t, err, "the failure must still be surfaced so the caller can warn")
 	assert.Contains(t, err.Error(), "coverage may be incomplete")
@@ -523,7 +523,7 @@ func writeOldReport(t *testing.T, dir, module string) {
 
 func runIncomplete(t *testing.T, dir string) ([]*coverage.PackageCoverage, coverage.Incomplete) {
 	t.Helper()
-	results, err := NewCoverageRunner(60, &status.SilentReporter{}).RunCoverage(dir, nil)
+	results, err := NewCoverageRunner(".kt", 60, &status.SilentReporter{}).RunCoverage(dir, nil)
 	var incomplete *coverage.IncompleteError
 	require.ErrorAs(t, err, &incomplete)
 	return results, incomplete.Details
@@ -626,7 +626,7 @@ func TestRunCoverage_TimeoutReasonIsReported(t *testing.T) {
 	require.NoError(t, err)
 	writeGradleFile(t, path, strings.Replace(string(script), "exit 1", "exec sleep 10", 1))
 
-	_, err = NewCoverageRunner(1, &status.SilentReporter{}).RunCoverage(dir, nil)
+	_, err = NewCoverageRunner(".kt", 1, &status.SilentReporter{}).RunCoverage(dir, nil)
 
 	var incomplete *coverage.IncompleteError
 	require.ErrorAs(t, err, &incomplete)
@@ -649,7 +649,7 @@ func TestRunCoverage_StaleReportNotSalvagedWhenGradleFails(t *testing.T) {
 	writeGradleFile(t, filepath.Join(dir, "gradlew"), "#!/bin/sh\necho 'compilation failed' >&2\nexit 1\n")
 	require.NoError(t, os.Chmod(filepath.Join(dir, "gradlew"), 0o755))
 
-	runner := NewCoverageRunner(60, &status.SilentReporter{})
+	runner := NewCoverageRunner(".kt", 60, &status.SilentReporter{})
 	results, err := runner.RunCoverage(dir, nil)
 	require.Error(t, err)
 	assert.NotContains(t, err.Error(), "coverage may be incomplete")
@@ -668,7 +668,7 @@ func TestRunCoverage_PassesContinueFlag(t *testing.T) {
 	writeGradleFile(t, filepath.Join(dir, "gradlew"), script)
 	require.NoError(t, os.Chmod(filepath.Join(dir, "gradlew"), 0o755))
 
-	runner := NewCoverageRunner(60, &status.SilentReporter{})
+	runner := NewCoverageRunner(".kt", 60, &status.SilentReporter{})
 	_, err := runner.RunCoverage(dir, nil)
 	require.NoError(t, err)
 
@@ -686,7 +686,7 @@ func TestRunCoverage_UnsupportedJdkGetsFriendlyHint(t *testing.T) {
 		"#!/bin/sh\necho \"BUG! exception in phase 'semantic analysis' in source unit '_BuildScript_' Unsupported class file major version 64\" >&2\nexit 1\n")
 	require.NoError(t, os.Chmod(filepath.Join(dir, "gradlew"), 0o755))
 
-	runner := NewCoverageRunner(60, &status.SilentReporter{})
+	runner := NewCoverageRunner(".kt", 60, &status.SilentReporter{})
 	_, err := runner.RunCoverage(dir, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "Java 20", "class file major version 64 must be translated to the JDK release")
@@ -699,7 +699,7 @@ func TestRunCoverage_TimeoutSurfaced(t *testing.T) {
 	writeGradleFile(t, filepath.Join(dir, "gradlew"), "#!/bin/sh\nsleep 5\n")
 	require.NoError(t, os.Chmod(filepath.Join(dir, "gradlew"), 0o755))
 
-	runner := NewCoverageRunner(1, &status.SilentReporter{})
+	runner := NewCoverageRunner(".kt", 1, &status.SilentReporter{})
 	_, err := runner.RunCoverage(dir, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "timed out")
@@ -711,7 +711,7 @@ func TestRunCoverage_FailureWithNoOutputHasCleanMessage(t *testing.T) {
 	writeGradleFile(t, filepath.Join(dir, "gradlew"), "#!/bin/sh\nexit 1\n")
 	require.NoError(t, os.Chmod(filepath.Join(dir, "gradlew"), 0o755))
 
-	runner := NewCoverageRunner(60, &status.SilentReporter{})
+	runner := NewCoverageRunner(".kt", 60, &status.SilentReporter{})
 	_, err := runner.RunCoverage(dir, nil)
 	require.Error(t, err)
 	assert.NotContains(t, err.Error(), "\n", "empty Gradle output must not leave a dangling newline")

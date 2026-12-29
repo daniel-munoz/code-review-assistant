@@ -5,7 +5,7 @@
 # A --preset flag or CRA_PRESET env var overrides this file instead.
 # preset: standard
 
-# Language selection (auto, all, go, python, javascript, kotlin)
+# Language selection (auto, all, go, python, javascript, kotlin, java)
 # auto picks one language, all analyzes every language in the project
 language: auto
 
@@ -38,7 +38,7 @@ analysis:
   enable_coverage: true          # Run test coverage (go test -cover, pytest-cov, Jest/Vitest, Gradle Kover/JaCoCo)
   min_coverage_threshold: 50.0   # Minimum coverage percentage (0-100)
   # Timeout: per package (Go, default 30); whole test run (Python, default 300;
-  # JS and Kotlin/Gradle, default 30 — use 300+ for cold Gradle builds)
+  # JS, Kotlin and Java, default 30 — use 300+ for Gradle and Maven builds)
   # coverage_timeout_seconds: 30
 
   # Dependency analysis
@@ -77,7 +77,7 @@ custom_rules:
   ast: []
   # ast:                             # Try these with: code-review-assistant validate-rules <file>
   #   - name: bare_except
-  #     language: python             # go, python, javascript or kotlin
+  #     language: python             # go, python, javascript, kotlin or java
   #     query: '(except_clause !value) @issue'
   #     severity: warning
   #     message: Catch a specific exception

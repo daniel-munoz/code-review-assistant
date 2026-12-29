@@ -69,7 +69,7 @@ metrics, and identify potential issues such as large files, long functions,
 and low test coverage.
 
 Language is auto-detected by default. Currently supports Go, Python,
-JavaScript/TypeScript, and Kotlin. A project with several languages gets one
+JavaScript/TypeScript, Kotlin and Java. A project with several languages gets one
 report over all of them with --language all.
 
 Example usage:
@@ -77,6 +77,7 @@ Example usage:
   code-review-assistant analyze /path/to/project
   code-review-assistant analyze . --language javascript
   code-review-assistant analyze . --language kotlin
+  code-review-assistant analyze . --language java
   code-review-assistant analyze . --language all
   code-review-assistant analyze . --large-file-threshold 1000
   code-review-assistant analyze . --exclude "generated/**" --verbose
@@ -99,7 +100,7 @@ func init() {
 	rootCmd.AddCommand(analyzeCmd)
 
 	// Language flag
-	analyzeCmd.Flags().StringVarP(&languageFlag, "language", "l", "auto", "language to analyze (auto, all, go, python, javascript, kotlin); all combines every language in the project")
+	analyzeCmd.Flags().StringVarP(&languageFlag, "language", "l", "auto", "language to analyze (auto, all, go, python, javascript, kotlin, java); all combines every language in the project")
 
 	// Preset flag
 	analyzeCmd.Flags().StringVar(&presetFlag, "preset", "", "analysis preset: strict, standard, relaxed, or path to a preset YAML file")
@@ -114,7 +115,7 @@ func init() {
 	analyzeCmd.Flags().BoolVar(&jsonPretty, "json-pretty", true, "pretty-print JSON output")
 	analyzeCmd.Flags().BoolVar(&enableCoverage, "enable-coverage", true, "enable test coverage analysis")
 	analyzeCmd.Flags().Float64Var(&minCoverageThreshold, "min-coverage-threshold", 0, "minimum coverage threshold percentage (0-100)")
-	analyzeCmd.Flags().IntVar(&coverageTimeout, "coverage-timeout", 0, "coverage timeout in seconds (per package for Go; whole run for Python, JS and Kotlin/Gradle; Python defaults to 300)")
+	analyzeCmd.Flags().IntVar(&coverageTimeout, "coverage-timeout", 0, "coverage timeout in seconds (per package for Go; whole run for Python, JS, Kotlin and Java; Python defaults to 300)")
 	analyzeCmd.Flags().IntVar(&maxImports, "max-imports", 0, "maximum imports per package before flagging")
 	analyzeCmd.Flags().IntVar(&maxExternalDependencies, "max-external-dependencies", 0, "maximum external dependencies per package")
 	analyzeCmd.Flags().BoolVar(&detectCircularDeps, "detect-circular-deps", true, "detect circular dependencies between packages")

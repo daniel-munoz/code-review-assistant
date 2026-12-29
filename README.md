@@ -16,12 +16,13 @@ A comprehensive CLI tool that analyzes codebases to provide actionable insights 
 | **Python** | tree-sitter | Full | Full | Yes (pytest-cov) | Yes |
 | **JavaScript/TypeScript** | tree-sitter | Full | Full | Yes (Jest/Vitest) | Yes |
 | **Kotlin** | tree-sitter | Full | Full | Yes (Kover/JaCoCo) | Yes |
+| **Java** | tree-sitter | Full | Full | Yes (JaCoCo, with Gradle or Maven) | Yes |
 
 ## Features
 
 ### Multi-Language Support
 
-- **Automatic Detection**: Detects project language from manifest files (`go.mod`, `pyproject.toml`, `requirements.txt`, `setup.py`, `package.json`, `tsconfig.json`, `build.gradle`, `build.gradle.kts`)
+- **Automatic Detection**: Detects project language from manifest files (`go.mod`, `pyproject.toml`, `requirements.txt`, `setup.py`, `package.json`, `tsconfig.json`, `build.gradle`, `build.gradle.kts`, `settings.gradle`, `settings.gradle.kts`, `pom.xml`)
 - **Explicit Selection**: Use `--language` flag to specify language manually
 - **Several Languages at Once**: `--language all` analyzes every language in a project and combines the results ([details](#several-languages-in-one-project))
 - **Extensible Architecture**: Language provider system makes adding new languages straightforward
@@ -175,8 +176,8 @@ code-review-assistant analyze /path/to/python/project
 # JavaScript/TypeScript project (detected via package.json or tsconfig.json)
 code-review-assistant analyze /path/to/js/project
 
-# Kotlin project (detected via build.gradle.kts or build.gradle)
-code-review-assistant analyze /path/to/kotlin/project
+# Java or Kotlin project (detected via Gradle build files or pom.xml, and the source files)
+code-review-assistant analyze /path/to/java/project
 ```
 
 ### Explicit Language Selection
@@ -193,6 +194,9 @@ code-review-assistant analyze . --language javascript
 
 # Explicitly analyze as Kotlin
 code-review-assistant analyze . --language kotlin
+
+# Explicitly analyze as Java
+code-review-assistant analyze . --language java
 ```
 
 ### Several Languages in One Project
@@ -390,7 +394,7 @@ code-review-assistant analyze . --dep-graph-format svg --dep-graph-types interna
 
 - SVG needs the `dot` command of [Graphviz](https://graphviz.org/download/). DOT doesn't.
 - `--dep-graph-types` picks the packages to include: `internal` (default), `external` and `stdlib`.
-- A node is an import path in Go, a directory in JavaScript/TypeScript, a module in Python and a declared package in Kotlin. Imports in a circular dependency are red. A cycle between files of the same JavaScript/TypeScript directory has no link to color, so look for it in the report.
+- A node is an import path in Go, a directory in JavaScript/TypeScript, a module in Python and a declared package in Kotlin and Java. Imports in a circular dependency are red. A cycle between files of the same JavaScript/TypeScript directory has no link to color, so look for it in the report.
 - These runs skip test coverage and are not saved to history. `--fail-on` still works for the other checks.
 - With a diff flag, add `--with-deps`. The graph then covers the whole project.
 - An `output_file` in the config file is for reports, so the graph ignores it.
@@ -456,7 +460,7 @@ Copy-ready workflows with every option explained are in [`examples/workflows/`](
 | Input | Default | Description |
 |-------|---------|-------------|
 | `path` | `.` | Directory to analyze |
-| `language` | `auto` | `go`, `python`, `javascript`, `kotlin`, `auto` for the detected one, or `all` for [every language](#several-languages-in-one-project) |
+| `language` | `auto` | `go`, `python`, `javascript`, `kotlin`, `java`, `auto` for the detected one, or `all` for [every language](#several-languages-in-one-project) |
 | `preset` | | `strict`, `standard`, `relaxed`, or a path to a preset YAML file |
 | `config` | | Path to a CRA config file (default: `./config.yaml` if present) |
 | `diff-base` | | Ref to diff against. Empty: `origin/<base branch>` on pull requests, whole project otherwise |
@@ -625,6 +629,8 @@ Tree-sitter based parsing with:
   (`reason`, `modules_reported`, `modules_expected`, `missing_modules`), which is
   absent when coverage is complete. The list covers the root project and
   first-level modules.
+- Test coverage via Maven and JaCoCo, as for [Java](#java)
+- Coverage counts `.kt` files only. Java files in the same report are left out.
 - Dependency analysis grouped by declared Kotlin package, with circular
   dependency detection. `kotlin.*`, `java.*`, and `javax.*` imports count as
   stdlib; `kotlinx.*` counts as external (separate artifacts).
@@ -643,6 +649,52 @@ Default exclude patterns:
 **/*Spec.kt
 ```
 
+### Java
+
+Tree-sitter based parsing with:
+- Methods and constructors of classes, interfaces, enums and records (methods keep
+  their enclosing type). Code in lambdas and anonymous classes counts toward the
+  method that contains it.
+- Complexity including the ternary operator, `&&`/`||`, `catch`, and `switch` branches
+  other than the default. Labels that share their code count once.
+- The same detectors as the other languages. A number that an `UPPER_CASE` or `final`
+  local variable is set to is not a magic number.
+- Test coverage via Maven: runs `mvn test org.jacoco:jacoco-maven-plugin:report`, with
+  the Maven wrapper if there is one. The build must have the `jacoco-maven-plugin`
+  with its `prepare-agent` goal, in the root `pom.xml` or in a module.
+- Test coverage via Gradle: runs `test jacocoTestReport` (JaCoCo) or `koverXmlReport`
+  (Kover). JaCoCo's XML report is off by default in Gradle, so turn it on:
+  `jacocoTestReport { reports { xml.required = true } }`.
+- A project with both Gradle and Maven files uses Gradle, unless only Maven has a
+  coverage plugin.
+- Coverage counts `.java` files only. For real builds, raise `coverage_timeout_seconds`
+  to 300 or more. If some modules fail, the others still report, as for
+  [Kotlin](#kotlin).
+- Dependency analysis grouped by declared package, with circular dependency detection.
+  `java.*`, `javax.*`, `jdk.*`, `org.w3c.dom.*` and `org.xml.sax.*` imports count as
+  stdlib. In a project that mixes Java and Kotlin, a package that only has files of the
+  other language counts as external.
+
+The grammar doesn't know some recent syntax: `import module` (Java 25), statements
+before `super(...)` (Java 25) and annotated varargs such as `Object @Nullable ... args`.
+The rest of such a file is still analyzed.
+
+Default exclude patterns:
+```
+build/**, */build/**, */*/build/**
+target/**, */target/**, */*/target/**
+**/build/generated/**
+**/target/generated-sources/**
+**/target/generated-test-sources/**
+**/.gradle/**
+**/generated/**
+**/src/test/**
+**/src/testFixtures/**
+**/src/*Test/**
+**/*Test.java
+**/*Tests.java
+```
+
 ## Configuration
 
 Create a `config.yaml` file in your project root or `~/.cra/config.yaml` for global settings:
@@ -658,7 +710,7 @@ The generated file lists every setting with its default, commented out, so it ch
 # Optional preset: strict, standard, relaxed, or a path (see Presets below)
 # preset: standard
 
-# Language selection (auto, all, go, python, javascript, kotlin)
+# Language selection (auto, all, go, python, javascript, kotlin, java)
 language: "auto"
 
 analysis:
@@ -687,7 +739,7 @@ analysis:
   enable_coverage: true          # Run test coverage analysis
   min_coverage_threshold: 50.0   # Minimum coverage percentage (0-100)
   # Timeout: per package (Go, default 30); whole test run (Python, default 300;
-  # JS and Kotlin/Gradle, default 30 — use 300+ for cold Gradle builds)
+  # JS, Kotlin and Java, default 30 — use 300+ for Gradle and Maven builds)
   # coverage_timeout_seconds: 30
   max_imports: 10                # Maximum imports per package
   max_external_dependencies: 10  # Maximum external dependencies per package
@@ -719,7 +771,7 @@ comparison:
 
 | Setting | Default | Valid values | Typical | Meaning |
 |---|---|---|---|---|
-| `language` | `auto` | `auto`, `all`, `go`, `python`, `javascript`, `kotlin` |  | Language to analyze |
+| `language` | `auto` | `auto`, `all`, `go`, `python`, `javascript`, `kotlin`, `java` |  | Language to analyze |
 | `preset` | none | text |  | Built-in preset name or path to a preset file |
 | `analysis.exclude_patterns` | `vendor/**`, `**/*_test.go`, `**/testdata/**`, `**/*.pb.go` | a list of text |  | Glob patterns to skip |
 | `analysis.large_file_threshold` | `500` | a whole number, 0 or more | 50 to 5000 | Lines before a file is reported |
@@ -735,7 +787,7 @@ comparison:
 | `analysis.detect_run_blocking` | `true` | true or false |  | Report `runBlocking` outside `main` (Kotlin) |
 | `analysis.enable_coverage` | `true` | true or false |  | Run test coverage |
 | `analysis.min_coverage_threshold` | `50` | a number, 0 to 100 | 0 to 100 | Lowest coverage percentage |
-| `analysis.coverage_timeout_seconds` | `30` | a whole number, 0 or more | 1 to 3600 | Per package for Go; whole run for Python (300 unless you set it), JS and Kotlin |
+| `analysis.coverage_timeout_seconds` | `30` | a whole number, 0 or more | 1 to 3600 | Per package for Go; whole run for Python (300 unless you set it), JS, Kotlin and Java |
 | `analysis.max_imports` | `10` | a whole number, 0 or more | 1 to 100 | Imports allowed per package |
 | `analysis.max_external_dependencies` | `10` | a whole number, 0 or more | 0 to 200 | External dependencies allowed per package |
 | `analysis.detect_circular_deps` | `true` | true or false |  | Report circular dependencies |
@@ -875,7 +927,7 @@ custom_rules:
 
 | Key | Required | Meaning |
 |---|---|---|
-| `language` | yes | `go`, `python`, `javascript` (also for TypeScript) or `kotlin`. The rule is skipped when that language is not analyzed |
+| `language` | yes | `go`, `python`, `javascript` (also for TypeScript), `kotlin` or `java`. The rule is skipped when that language is not analyzed |
 | `query` | yes | A tree-sitter query. `validate-rules --tree <file>` shows the node types and fields it can use |
 | `message` | yes | Text of the issue. `{name}` is the code that `@name` captured |
 
@@ -947,7 +999,7 @@ code-review-assistant analyze [path] [flags]
 ```
 
 **Language Flags:**
-- `--language, -l` - Language to analyze: auto, go, python, javascript, kotlin, or all for [every language in the project](#several-languages-in-one-project) (default: auto)
+- `--language, -l` - Language to analyze: auto, go, python, javascript, kotlin, java, or all for [every language in the project](#several-languages-in-one-project) (default: auto)
 
 **Preset Flag:**
 - `--preset` - Analysis preset: strict, standard, relaxed, or a path to a preset YAML file (see [Presets](#presets))
@@ -1206,11 +1258,12 @@ CLI (Cobra) → Orchestrator → Language Provider → Parser → Analyzer → R
   - **Python Provider**: Uses tree-sitter for parsing
   - **JavaScript/TypeScript Provider**: Uses tree-sitter with TypeScript grammar
   - **Kotlin Provider**: Uses tree-sitter with Kotlin grammar
+  - **Java Provider**: Uses tree-sitter with Java grammar
 - **Parser**: Extracts metrics (LOC, functions, imports, complexity) per language
 - **Analyzer**: Aggregates metrics, applies thresholds, coordinates sub-analyzers
   - **Detector Runner**: Language-specific anti-pattern detection
-  - **Coverage Runner**: Language-specific test coverage (Go, Python, JavaScript/TypeScript, Kotlin)
-  - **Dependency Analyzer**: Language-specific dependency analysis (Go, Python, JavaScript/TypeScript, Kotlin)
+  - **Coverage Runner**: Language-specific test coverage (Go, Python, JavaScript/TypeScript, Kotlin, Java)
+  - **Dependency Analyzer**: Language-specific dependency analysis (Go, Python, JavaScript/TypeScript, Kotlin, Java)
 - **Reporter**: Formats and outputs results in console, Markdown, JSON, or HTML
 - **Storage**: Persists reports for historical tracking (file or SQLite backend)
 - **Comparator**: Compares current and previous reports, detects trends
@@ -1254,10 +1307,23 @@ code-review-assistant/
 │   │   │   ├── detectors.go
 │   │   │   ├── coverage.go
 │   │   │   └── dependencies.go
-│   │   └── kotlin/               # Kotlin language support
-│   │       ├── provider.go
-│   │       ├── parser.go
-│   │       └── detectors.go
+│   │   ├── kotlin/               # Kotlin language support
+│   │   │   ├── provider.go
+│   │   │   ├── parser.go
+│   │   │   ├── detectors.go
+│   │   │   └── dependencies.go
+│   │   ├── java/                 # Java language support
+│   │   │   ├── provider.go
+│   │   │   ├── parser.go
+│   │   │   └── detectors.go
+│   │   └── jvm/                  # What Java and Kotlin share
+│   │       ├── coverage.go       # Runs the tests with Gradle or Maven
+│   │       ├── gradle.go
+│   │       ├── modules.go        # Modules of a Gradle build
+│   │       ├── maven.go
+│   │       ├── jacoco.go         # JaCoCo and Kover reports
+│   │       ├── dependencies.go
+│   │       └── lines.go
 │   ├── parser/                   # Go AST parsing (legacy, used by Go provider)
 │   ├── analyzer/                 # Analysis and aggregation logic
 │   │   └── detectors/            # Anti-pattern detectors
@@ -1283,7 +1349,8 @@ code-review-assistant/
 │   ├── python/                   # Python test fixtures
 │   ├── python-deps/              # Python project with a circular import
 │   ├── javascript/               # JavaScript/TypeScript test fixtures
-│   └── kotlin/                   # Kotlin test fixtures
+│   ├── kotlin/                   # Kotlin test fixtures
+│   └── java/                     # Java test fixtures
 ├── main.go
 └── README.md
 ```
@@ -1375,18 +1442,15 @@ Add to config.yaml or use CLI:
 code-review-assistant analyze . --exclude "generated/**" --exclude "**/*.pb.go"
 ```
 
-### Gradle Projects and Language Detection
+### Java, Kotlin and Language Detection
 
-Gradle manifests (`build.gradle`, `build.gradle.kts`) trigger Kotlin detection,
-with two caveats:
+Gradle and Maven projects can hold Java, Kotlin or both. CRA detects the language
+with the most source files, not counting tests and build output, and Kotlin if both
+have as many. Use `--language java` or `--language kotlin` to choose, or
+`--language all` for both.
 
-- A Java-only Gradle project will be detected as Kotlin and report zero files,
-  because CRA does not yet support Java.
-- A Kotlin project that also contains a `package.json` (e.g. for tooling or a
-  frontend in the same repo) will be detected as JavaScript, since `package.json`
-  is checked first.
-
-In both cases, use `--language kotlin` (or `--language javascript`) to override. In the second, `--language all` covers both.
+A project that also has a `package.json` (e.g. for tooling or a frontend in the same
+repo) is detected as JavaScript, since that file is checked first.
 
 ### Storage Issues
 
@@ -1400,7 +1464,7 @@ code-review-assistant analyze . --save-report --storage-path /custom/path
 
 Future enhancements will be prioritized based on user feedback:
 
-- Additional language support (Rust, Java, C#, etc.)
+- Additional language support (Rust, C#, etc.)
 - Git history integration and code churn detection
 - Multi-repository analysis
 - Custom rules engine with plugin support

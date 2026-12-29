@@ -4,7 +4,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"sync"
+
+	"github.com/daniel-munoz/code-review-assistant/internal/parser"
 )
 
 var (
@@ -56,7 +59,7 @@ func All() []Language {
 //   - go.mod → Go
 //   - pyproject.toml, setup.py, requirements.txt → Python
 //   - package.json, tsconfig.json → JavaScript/TypeScript
-//   - build.gradle.kts, settings.gradle.kts, build.gradle, settings.gradle → Kotlin
+//   - Gradle build files, pom.xml → Java or Kotlin, whichever has more files
 //
 // The first match wins; DetectLanguages returns them all.
 //
@@ -65,7 +68,7 @@ func DetectLanguage(projectPath string) (Language, error) {
 	if languages := DetectLanguages(projectPath); len(languages) > 0 {
 		return languages[0], nil
 	}
-	return nil, fmt.Errorf("could not detect language in %s: no supported manifest files found (supported: Go, Python, JavaScript/TypeScript, Kotlin)", projectPath)
+	return nil, fmt.Errorf("could not detect language in %s: no supported manifest files found (supported: Go, Python, JavaScript/TypeScript, Java, Kotlin)", projectPath)
 }
 
 // DetectLanguages returns every language with a manifest file in the project
@@ -86,12 +89,6 @@ func DetectLanguages(projectPath string) []Language {
 		// JavaScript/TypeScript: package.json or tsconfig.json
 		{"package.json", "javascript"},
 		{"tsconfig.json", "javascript"},
-		// Kotlin: Gradle build files (checked after other manifests; a Java-only
-		// Gradle repo will also match - CRA has no Java provider to prefer)
-		{"settings.gradle.kts", "kotlin"},
-		{"build.gradle.kts", "kotlin"},
-		{"settings.gradle", "kotlin"},
-		{"build.gradle", "kotlin"},
 	}
 
 	var found []Language
@@ -102,6 +99,45 @@ func DetectLanguages(projectPath string) []Language {
 		}
 		if lang, ok := Get(check.langName); ok {
 			seen[check.langName] = true
+			found = append(found, lang)
+		}
+	}
+	return append(found, detectJVMLanguages(projectPath)...)
+}
+
+// detectJVMLanguages tells Java from Kotlin in a Gradle or Maven project, since
+// both use the same manifest files. The language with the most source files
+// comes first, or Kotlin if they have as many. Tests and build output don't
+// count. Without any source files, Gradle means Kotlin and Maven means Java.
+func detectJVMLanguages(projectPath string) []Language {
+	fallback := ""
+	if fileExists(filepath.Join(projectPath, "pom.xml")) {
+		fallback = "java"
+	}
+	for _, name := range []string{"settings.gradle.kts", "build.gradle.kts", "settings.gradle", "build.gradle"} {
+		if fileExists(filepath.Join(projectPath, name)) {
+			fallback = "kotlin"
+		}
+	}
+	if fallback == "" {
+		return nil
+	}
+
+	var found []Language
+	files := make(map[string]int)
+	for _, name := range []string{"kotlin", "java"} {
+		lang, ok := Get(name)
+		if !ok {
+			continue
+		}
+		paths, _ := parser.FindFiles(projectPath, parser.FileFilter{Exclude: lang.DefaultExcludePatterns(), Extensions: lang.Extensions()})
+		if files[name] = len(paths); len(paths) > 0 {
+			found = append(found, lang)
+		}
+	}
+	sort.SliceStable(found, func(i, j int) bool { return files[found[i].Name()] > files[found[j].Name()] })
+	if len(found) == 0 {
+		if lang, ok := Get(fallback); ok {
 			found = append(found, lang)
 		}
 	}

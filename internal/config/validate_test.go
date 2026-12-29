@@ -49,7 +49,7 @@ func TestLoad_InvalidValuesAreErrors(t *testing.T) {
 		{"negative", "analysis:\n  complexity_threshold: -5\n", `config.yaml:2: analysis.complexity_threshold: must be 0 or more, got -5`},
 		{"ratio as percent", "analysis:\n  min_comment_ratio: 15\n", `config.yaml:2: analysis.min_comment_ratio: must be between 0 and 1, got 15`},
 		{"percent", "analysis:\n  min_coverage_threshold: 101\n", `config.yaml:2: analysis.min_coverage_threshold: must be between 0 and 100, got 101`},
-		{"language", "language: ruby\n", `config.yaml:1: language: unknown value "ruby" (valid: auto, all, go, python, javascript, kotlin)`},
+		{"language", "language: ruby\n", `config.yaml:1: language: unknown value "ruby" (valid: auto, all, go, python, javascript, kotlin, java)`},
 		{"format", "output:\n  format: jsn\n", `config.yaml:2: output.format: unknown value "jsn" (valid: console, markdown, md, json, html, sarif)`},
 		{"backend", "storage:\n  backend: mysql\n", `config.yaml:2: storage.backend: unknown value "mysql" (valid: file, sqlite)`},
 	}

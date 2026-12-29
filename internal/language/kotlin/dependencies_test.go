@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/dependencies"
+	"github.com/daniel-munoz/code-review-assistant/internal/language/jvm"
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
 )
 
@@ -139,33 +140,6 @@ func TestDependencyAnalyzer_Analyze_EdgeCases(t *testing.T) {
 	})
 }
 
-func TestCategorizeImport(t *testing.T) {
-	declared := map[string]bool{
-		"com.example.alpha": true,
-		"com.example.beta":  true,
-	}
-
-	cases := []struct {
-		imp  string
-		want string
-	}{
-		{"com.example.alpha.Alpha", "internal"},
-		{"com.example.alpha.*", "internal"},
-		{"com.example.alpha", "internal"}, // package-level facade import
-		{"kotlin.math.abs", "stdlib"},
-		{"java.util.UUID", "stdlib"},
-		{"javax.inject.Inject", "stdlib"},
-		{"kotlinx.coroutines.flow.Flow", "external"},
-		{"com.thirdparty.http.Client", "external"},
-		{"com.example.alpha.Alpha.Companion", "internal"}, // nested member resolves via longest declared prefix
-		{"com.example.alphax.Thing", "external"},          // prefix similarity is not a match
-	}
-
-	for _, tc := range cases {
-		assert.Equal(t, tc.want, categorizeImport(tc.imp, declared), tc.imp)
-	}
-}
-
 func TestDependencyAnalyzer_DetectCircularDependencies(t *testing.T) {
 	analyzer, err := NewDependencyAnalyzer(".")
 	require.NoError(t, err)
@@ -218,7 +192,7 @@ func TestDependencyAnalyzer_DependencyGraph(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Equal(t, []dependencies.GraphEdge{
-		{From: rootPackage, To: "com.example.policy"},
+		{From: jvm.RootPackage, To: "com.example.policy"},
 		{From: "com.example.metrics", To: "com.example.policy", Cyclic: true},
 		{From: "com.example.metrics", To: "external:kotlinx.coroutines"},
 		{From: "com.example.metrics", To: "external:kotlinx.coroutines.flow"},

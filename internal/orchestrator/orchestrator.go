@@ -15,6 +15,7 @@ import (
 	"github.com/daniel-munoz/code-review-assistant/internal/git"
 	"github.com/daniel-munoz/code-review-assistant/internal/language"
 	_ "github.com/daniel-munoz/code-review-assistant/internal/language/golang"     // Register Go language
+	_ "github.com/daniel-munoz/code-review-assistant/internal/language/java"       // Register Java language
 	_ "github.com/daniel-munoz/code-review-assistant/internal/language/javascript" // Register JavaScript/TypeScript language
 	_ "github.com/daniel-munoz/code-review-assistant/internal/language/kotlin"     // Register Kotlin language
 	_ "github.com/daniel-munoz/code-review-assistant/internal/language/python"     // Register Python language

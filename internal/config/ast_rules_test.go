@@ -62,7 +62,7 @@ func TestLoad_InvalidASTRules(t *testing.T) {
 			`config.yaml:3: custom_rules.ast[0].severity: required`,
 			`config.yaml:3: custom_rules.ast[0].message: required`,
 		}},
-		{"language", rule("ruby", "(call) @c", "M"), []string{`config.yaml:4: custom_rules.ast[0].language: unknown value "ruby" (valid: go, python, javascript, kotlin)`}},
+		{"language", rule("ruby", "(call) @c", "M"), []string{`config.yaml:4: custom_rules.ast[0].language: unknown value "ruby" (valid: go, python, javascript, kotlin, java)`}},
 		{"node type", rule("python", "(function_definitoin) @f", "M"), []string{
 			`config.yaml:5: custom_rules.ast[0].query: line 1: no node type "function_definitoin" in this language (did you mean function_definition?)`}},
 		{"node type of another language", rule("go", "(function_definition) @f", "M"), []string{

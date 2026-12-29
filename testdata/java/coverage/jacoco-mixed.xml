@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE report PUBLIC "-//JACOCO//DTD Report 1.1//EN" "report.dtd">
+<report name="mixed">
+  <package name="com/example/shop">
+    <class name="com/example/shop/Cart" sourcefilename="Cart.java">
+      <counter type="LINE" missed="2" covered="8"/>
+    </class>
+    <sourcefile name="Cart.java">
+      <counter type="INSTRUCTION" missed="10" covered="40"/>
+      <counter type="LINE" missed="2" covered="8"/>
+    </sourcefile>
+    <sourcefile name="Offer.java">
+      <counter type="LINE" missed="8" covered="2"/>
+    </sourcefile>
+    <sourcefile name="Prices.kt">
+      <counter type="LINE" missed="0" covered="60"/>
+    </sourcefile>
+    <counter type="LINE" missed="10" covered="70"/>
+  </package>
+  <package name="com/example/ui">
+    <sourcefile name="Screen.kt">
+      <counter type="LINE" missed="5" covered="5"/>
+    </sourcefile>
+    <counter type="LINE" missed="5" covered="5"/>
+  </package>
+</report>

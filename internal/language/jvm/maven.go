@@ -1,0 +1,213 @@
+package jvm
+
+import (
+	"bytes"
+	"encoding/xml"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/daniel-munoz/code-review-assistant/internal/coverage"
+)
+
+const (
+	mavenManifest = "pom.xml"
+	jacocoMaven   = "jacoco-maven-plugin"
+)
+
+// mavenReportPath is where the report goal of the JaCoCo plugin writes, in the
+// directory of each module.
+var mavenReportPath = filepath.Join("target", "site", "jacoco", "jacoco.xml")
+
+// failedProjectRe matches Maven's report of a failed module and captures its
+// artifact ID.
+var failedProjectRe = regexp.MustCompile(`Failed to execute goal .* on project ([\w.-]+):`)
+
+// mavenBuild implements buildTool for Maven, with JaCoCo.
+type mavenBuild struct {
+	projectPath string
+	executable  string
+	modules     []mavenModule
+}
+
+func newMavenBuild(projectPath string) (*mavenBuild, error) {
+	executable, err := findExecutable(projectPath, "Maven", "mvn", "mvnw", "mvnw.cmd")
+	if err != nil {
+		return nil, err
+	}
+	b := &mavenBuild{projectPath: projectPath, executable: executable, modules: mavenModules(projectPath)}
+	for _, module := range b.modules {
+		if module.pom.usesJacoco {
+			return b, nil
+		}
+	}
+	return nil, &coverage.UnavailableError{Reason: "no coverage plugin detected in the Maven build; add " + jacocoMaven + " to pom.xml to enable coverage"}
+}
+
+func (b *mavenBuild) name() string { return "Maven" }
+func (b *mavenBuild) goal() string { return "jacoco:report" }
+
+// command runs the tests and then the report goal, by its full name so that it
+// also works where only a module has the plugin. --fail-at-end lets the modules
+// that don't depend on a failed one finish.
+func (b *mavenBuild) command() (string, []string) {
+	return b.executable, []string{"--batch-mode", "--fail-at-end", "test", "org.jacoco:" + jacocoMaven + ":report"}
+}
+
+func (b *mavenBuild) findReports() []string {
+	var reports []string
+	for _, module := range b.modules {
+		if path := filepath.Join(b.projectPath, module.name, mavenReportPath); isFile(path) {
+			reports = append(reports, path)
+		}
+	}
+	return reports
+}
+
+func (b *mavenBuild) moduleOf(report string) string {
+	rel, err := filepath.Rel(b.projectPath, report)
+	if err != nil || rel == mavenReportPath {
+		return rootModule
+	}
+	return strings.TrimSuffix(rel, string(filepath.Separator)+mavenReportPath)
+}
+
+// keepsReports is false: the goal writes each report again, and leaves an old
+// one in place only when it skips a module without test data.
+func (b *mavenBuild) keepsReports() bool { return false }
+
+func (b *mavenBuild) upToDateModules(string) moduleSet { return nil }
+
+// missingModules lists the modules that failed, that had a report before, or
+// that have tests.
+func (b *mavenBuild) missingModules(reported, known moduleSet, output string) []coverage.MissingModule {
+	failed := map[string]bool{}
+	for _, m := range failedProjectRe.FindAllStringSubmatch(output, -1) {
+		failed[m[1]] = true
+	}
+
+	missing := []coverage.MissingModule{}
+	for _, module := range b.modules {
+		hasFailed := failed[module.pom.artifactID]
+		if reported[module.name] || !hasFailed && !known[module.name] && !hasTests(filepath.Join(b.projectPath, module.name)) {
+			continue
+		}
+		m := newMissingModule(module.name, "")
+		if hasFailed {
+			m.Reason += " (its Maven build failed)"
+		}
+		missing = append(missing, m)
+	}
+	return missing
+}
+
+func (b *mavenBuild) explain(string) string { return "" }
+
+func (b *mavenBuild) noReportHint() string {
+	return "check that " + jacocoMaven + " runs its prepare-agent goal and that the project has tests"
+}
+
+// mavenModule is a directory with a pom.xml. Its name is the path of the
+// directory in the project, or rootModule.
+type mavenModule struct {
+	name string
+	pom  pom
+}
+
+// mavenModules lists the project and its modules, at any depth. Modules that
+// only a profile adds are left out.
+func mavenModules(projectPath string) []mavenModule {
+	var modules []mavenModule
+	seen := map[string]bool{}
+	var add func(name string)
+	add = func(name string) {
+		name = filepath.Clean(name)
+		if strings.HasSuffix(name, ".xml") { // A module can also name its pom file
+			name = filepath.Dir(name)
+		}
+		if name == "." {
+			name = rootModule
+		}
+		if seen[name] {
+			return
+		}
+		seen[name] = true
+		p, err := readPom(filepath.Join(projectPath, name, mavenManifest))
+		if errors.Is(err, os.ErrNotExist) {
+			return
+		}
+		modules = append(modules, mavenModule{name: name, pom: p})
+		for _, child := range p.modules {
+			add(filepath.Join(name, filepath.FromSlash(child)))
+		}
+	}
+	add(rootModule)
+	return modules
+}
+
+// pom holds what coverage needs to know of a pom.xml.
+type pom struct {
+	artifactID string
+	modules    []string
+	usesJacoco bool // Names the JaCoCo plugin anywhere, also in a profile
+}
+
+// readPom reads a pom.xml. With an error it returns what comes before it.
+func readPom(path string) (pom, error) {
+	var p pom
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return p, err
+	}
+	decoder := xml.NewDecoder(bytes.NewReader(toUTF8(data)))
+	decoder.CharsetReader = func(_ string, input io.Reader) (io.Reader, error) { return input, nil }
+
+	var elements []string
+	for {
+		token, err := decoder.Token()
+		if err == io.EOF {
+			return p, nil
+		}
+		if err != nil {
+			return p, err
+		}
+		switch token := token.(type) {
+		case xml.StartElement:
+			elements = append(elements, token.Name.Local)
+		case xml.EndElement:
+			elements = elements[:len(elements)-1]
+		case xml.CharData:
+			p.setValue(strings.Join(elements, "/"), strings.TrimSpace(string(token)))
+		}
+	}
+}
+
+// setValue takes the text of the element at path, such as "project/artifactId".
+func (p *pom) setValue(path, value string) {
+	switch {
+	case value == "":
+	case path == "project/artifactId":
+		p.artifactID = value
+	case path == "project/modules/module":
+		p.modules = append(p.modules, value)
+	case strings.HasSuffix(path, "/plugin/artifactId") && value == jacocoMaven:
+		p.usesJacoco = true
+	}
+}
+
+// toUTF8 converts text that isn't UTF-8 as if it were Latin-1. The names that
+// matter here are ASCII in both.
+func toUTF8(data []byte) []byte {
+	if utf8.Valid(data) {
+		return data
+	}
+	runes := make([]rune, len(data))
+	for i, b := range data {
+		runes[i] = rune(b)
+	}
+	return []byte(string(runes))
+}

@@ -7,6 +7,7 @@ package kotlin
 import (
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
 	"github.com/daniel-munoz/code-review-assistant/internal/language"
+	"github.com/daniel-munoz/code-review-assistant/internal/language/jvm"
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
 	"github.com/daniel-munoz/code-review-assistant/internal/status"
 )
@@ -58,9 +59,9 @@ func (k *KotlinLanguage) DetectorRunner(cfg *config.AnalysisConfig) language.Det
 	return NewDetectorRunner(cfg)
 }
 
-// CoverageRunner returns a Gradle-based (Kover/JaCoCo) coverage runner.
+// CoverageRunner returns a coverage runner for Gradle (Kover or JaCoCo) and Maven (JaCoCo).
 func (k *KotlinLanguage) CoverageRunner(cfg *config.AnalysisConfig, statusReporter status.Reporter) language.CoverageRunner {
-	return NewCoverageRunner(cfg.CoverageTimeout, statusReporter)
+	return jvm.NewCoverageRunner(".kt", cfg.CoverageTimeout, statusReporter)
 }
 
 // DependencyAnalyzer returns a Kotlin dependency analyzer grouping by

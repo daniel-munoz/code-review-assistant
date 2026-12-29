@@ -113,3 +113,22 @@ custom_rules:
       query: (as_expression "as" (_) @type .) @issue
       severity: info
       message: "This cast fails when the value is not a {type}. Consider as?"
+
+    # --- Java ---
+
+    # catch (Exception e) or catch (Throwable e)
+    - name: java_broad_catch
+      language: java
+      query: |
+        ((catch_clause (catch_formal_parameter (catch_type (type_identifier) @type))) @issue
+          (#any-of? @type "Exception" "Throwable"))
+      severity: warning
+      message: "Catch something more specific than {type}"
+
+    # name == "text"
+    - name: java_string_identity
+      language: java
+      query: |
+        (binary_expression operator: ["==" "!="] right: (string_literal)) @issue
+      severity: warning
+      message: "This compares objects, not text. Use equals: {issue}"

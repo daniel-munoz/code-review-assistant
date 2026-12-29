@@ -143,7 +143,7 @@ var numberRules = map[string]numberRule{
 
 // settingOptions lists the values of settings that take one of a fixed set.
 var settingOptions = map[string][]string{
-	"language":        {"auto", "all", "go", "python", "javascript", "kotlin"},
+	"language":        {"auto", "all", "go", "python", "javascript", "kotlin", "java"},
 	"output.format":   {"console", "markdown", "md", "json", "html", "sarif"},
 	"storage.backend": {"file", "sqlite"},
 }
