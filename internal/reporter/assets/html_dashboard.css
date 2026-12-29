@@ -224,3 +224,66 @@ details.section > summary .section-title {
         display: none;
     }
 }
+
+/* Trend charts */
+#trends {
+    margin-top: 2rem;
+    scroll-margin-top: 8rem;
+}
+
+#trend-controls fieldset {
+    flex-wrap: wrap;
+    min-width: 0;
+}
+
+#trend-status {
+    flex-basis: 100%;
+}
+
+.filters .trend-period {
+    flex: 0 1 auto;
+}
+
+.trend-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+    gap: 1.5rem;
+}
+
+.trend-card {
+    min-width: 0;
+    padding: 1rem;
+    background: var(--bg);
+    border-radius: 0.5rem;
+    font-size: 0.875rem;
+}
+
+.trend-card h4,
+.trend-direction {
+    font-weight: 600;
+}
+
+.trend-latest {
+    font-size: 1.5rem;
+    font-weight: 700;
+}
+
+.trend-canvas {
+    position: relative;
+    height: 200px;
+    margin-top: 0.75rem;
+}
+
+.trend-change,
+.trend-threshold {
+    color: var(--text-secondary);
+}
+
+.trend-threshold::before {
+    content: '';
+    display: inline-block;
+    width: 1.5rem;
+    margin-right: 0.5rem;
+    vertical-align: middle;
+    border-top: 2px dashed var(--danger);
+}

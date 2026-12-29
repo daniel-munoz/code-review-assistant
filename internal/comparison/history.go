@@ -131,7 +131,7 @@ func (c *Comparator) History(ctx context.Context, store storage.Storage, project
 		if err != nil {
 			return nil, fmt.Errorf("failed to read stored run: %w", err)
 		}
-		runs = append(runs, newRun(report))
+		runs = append(runs, NewRun(report))
 	}
 	slices.Reverse(runs) // List returns the newest first
 	return c.NewHistory(projectPath, runs), nil
@@ -199,9 +199,9 @@ func (c *Comparator) direction(percent float64, g goal) TrendDirection {
 	return trend
 }
 
-// newRun extracts the metrics of a stored report. A zero that stands for "not
+// NewRun extracts the metrics of a stored report. A zero that stands for "not
 // measured" becomes nil.
-func newRun(report *storage.StoredReport) Run {
+func NewRun(report *storage.StoredReport) Run {
 	run := Run{
 		ID:        report.ID,
 		Timestamp: report.Timestamp,

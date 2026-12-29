@@ -390,7 +390,7 @@ func TestBuildChartData(t *testing.T) {
 		},
 	}
 
-	data := buildChartData(result, nil)
+	data := buildChartData(result)
 
 	require.NotNil(t, data)
 	assert.NotNil(t, data.ComplexityDist)
@@ -398,11 +398,11 @@ func TestBuildChartData(t *testing.T) {
 	assert.NotNil(t, data.Heatmap)
 	assert.NotNil(t, data.CoverageBreakdown)
 	assert.NotNil(t, data.DependencyGraph)
-	assert.Nil(t, data.MetricsTimeSeries) // No storage provided
+	assert.Nil(t, data.Trends) // No storage provided
 }
 
 func TestBuildChartData_Nil(t *testing.T) {
-	data := buildChartData(nil, nil)
+	data := buildChartData(nil)
 	assert.Nil(t, data)
 }
 
@@ -424,7 +424,7 @@ func TestBuildChartData_MinimalResult(t *testing.T) {
 		// No coverage, no dependencies
 	}
 
-	data := buildChartData(result, nil)
+	data := buildChartData(result)
 
 	require.NotNil(t, data)
 	assert.NotNil(t, data.ComplexityDist)

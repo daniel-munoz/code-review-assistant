@@ -105,3 +105,20 @@ func TestTrendsCLI_BadFlags(t *testing.T) {
 		assert.Contains(t, res.stderr, want)
 	}
 }
+
+func TestAnalyzeCLI_HTMLTrendsUseTheSettings(t *testing.T) {
+	dir := fixtureRepo(t)
+	args := []string{"--storage-path=./st", "--save-report", "--enable-coverage=false"}
+	require.Equal(t, 0, runCRA(t, dir, args...).exitCode)
+
+	config := "analysis:\n  complexity_threshold: 7\n  min_coverage_threshold: 65\ncomparison:\n  stable_threshold: 1000000\n"
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "cra.yaml"), []byte(config), 0o600))
+	appendTo(t, filepath.Join(dir, "large.go"), strings.Repeat("// More.\n", 1000))
+	res := runCRA(t, dir, append(args, "--format=html", "--config=cra.yaml")...)
+	require.Equal(t, 0, res.exitCode, res.stderr)
+
+	assert.Contains(t, res.stdout, "Limit for one function: 7<")
+	assert.Contains(t, res.stdout, "Minimum for a package: 65%<")
+	assert.Contains(t, res.stdout, "→ Stable")
+	assert.NotContains(t, res.stdout, "↑ Increasing")
+}

@@ -371,15 +371,48 @@ const htmlTemplateBody = `{{define "stat-cards"}}<div class="stats-grid">
             </div>
             {{end}}
 
-            {{if .ChartData.MetricsTimeSeries}}
-            <div style="margin-top: 2rem;">
+            {{with .ChartData.Trends}}
+            <div id="trends">
                 <h3 class="chart-title">📈 Historical Trends</h3>
+                {{if .Error}}
+                <p class="notice">The stored runs could not be read: {{.Error}}</p>
+                {{else}}
+                {{$all := index .Periods 0}}
                 <p style="color: var(--text-secondary); font-size: 0.9rem; margin-bottom: 1rem;">
-                    Metrics over time showing code quality evolution. Based on {{len .ChartData.MetricsTimeSeries.Labels}} historical reports.
+                    The stored runs of this project, and this report as the latest one. A trend compares the first and the latest run of the period that measured the metric. A gap in a line is a run that didn't.
                 </p>
-                <div class="chart-container">
-                    <canvas id="trendsChart"></canvas>
+                <div class="filters" id="trend-controls" hidden>
+                    <label class="filter-field trend-period">Period
+                        <select id="trend-period" autocomplete="off">
+                            {{range .Periods}}<option value="{{.Days}}">{{.Label}}</option>{{end}}
+                        </select>
+                    </label>
+                    <fieldset>
+                        <legend>Show</legend>
+                        {{range .Metrics}}
+                        <label><input type="checkbox" name="trend-metric" value="{{.Key}}" checked autocomplete="off"> {{.Label}}</label>
+                        {{end}}
+                        <label><input type="checkbox" id="trend-thresholds" checked autocomplete="off"> Threshold lines</label>
+                    </fieldset>
+                    <button type="button" class="button" id="trend-csv">Download CSV</button>
+                    <span id="trend-status" role="status"></span>
                 </div>
+                <p class="notice" id="trend-offline" hidden>The charts need Chart.js, which could not be loaded. The numbers and the CSV file are complete.</p>
+                <div id="trend-notes">{{range $all.Notes}}<p class="notice">Note: {{.}}</p>{{end}}</div>
+                <div class="trend-grid">
+                    {{range .Metrics}}
+                    {{$trend := index $all.Trends .Key}}
+                    <div class="trend-card" data-trend="{{.Key}}">
+                        <h4>{{.Label}}</h4>
+                        <div class="trend-latest" data-field="latest">{{$trend.Latest}}</div>
+                        <div class="trend-direction {{$trend.Class}}" data-field="direction">{{$trend.Direction}}</div>
+                        <div class="trend-change" data-field="change">{{$trend.Change}}</div>
+                        <div class="trend-canvas" hidden><canvas role="img"></canvas></div>
+                        {{if .ThresholdLabel}}<div class="trend-threshold" data-field="threshold">{{.ThresholdLabel}}</div>{{end}}
+                    </div>
+                    {{end}}
+                </div>
+                {{end}}
             </div>
             {{end}}
         </details>

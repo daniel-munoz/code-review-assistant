@@ -112,18 +112,32 @@ func New(cfg *config.Config, targetPath string) (*Orchestrator, error) {
 		return o, nil
 	}
 
+	if err := o.setUpHistory(); err != nil {
+		return nil, err
+	}
+	return o, nil
+}
+
+// setUpHistory opens the storage and creates the comparator, where enabled.
+func (o *Orchestrator) setUpHistory() error {
+	cfg := o.config
 	// Phase 3: Create storage if enabled
 	if cfg.Storage.Enabled {
+		var err error
 		o.storage, err = OpenStorage(&cfg.Storage)
 		if err != nil {
-			return nil, fmt.Errorf("failed to create storage: %w", err)
+			return fmt.Errorf("failed to create storage: %w", err)
 		}
 	}
 
 	// Inject storage into HTMLReporter for historical trends
 	if o.storage != nil {
-		if htmlReporter, ok := r.(*reporter.HTMLReporter); ok {
-			htmlReporter.WithStorage(o.storage)
+		if htmlReporter, ok := o.reporter.(*reporter.HTMLReporter); ok {
+			htmlReporter.WithStorage(o.storage).WithTrendSettings(reporter.TrendSettings{
+				StableThreshold: cfg.Comparison.StableThreshold,
+				MaxComplexity:   cfg.Analysis.ComplexityThreshold,
+				MinCoverage:     cfg.Analysis.MinCoverageThreshold,
+			})
 		}
 	}
 
@@ -132,7 +146,7 @@ func New(cfg *config.Config, targetPath string) (*Orchestrator, error) {
 		o.comparator = comparison.NewComparator(cfg.Comparison.StableThreshold)
 	}
 
-	return o, nil
+	return nil
 }
 
 // partialRun names the kind of run that covers less than a full one: "diff",
