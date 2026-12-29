@@ -54,6 +54,7 @@ type PresetAnalysis struct {
 	MaxImports              *int     `yaml:"max_imports"`
 	MaxExternalDependencies *int     `yaml:"max_external_dependencies"`
 	DetectCircularDeps      *bool    `yaml:"detect_circular_deps"`
+	ChurnThreshold          *int     `yaml:"churn_threshold"`
 }
 
 // presetField maps one preset key to its PresetAnalysis and AnalysisConfig fields.
@@ -102,6 +103,7 @@ var presetFields = []presetField{
 	field("max_imports", func(p *PresetAnalysis) *int { return p.MaxImports }, func(a *AnalysisConfig) *int { return &a.MaxImports }),
 	field("max_external_dependencies", func(p *PresetAnalysis) *int { return p.MaxExternalDependencies }, func(a *AnalysisConfig) *int { return &a.MaxExternalDependencies }),
 	field("detect_circular_deps", func(p *PresetAnalysis) *bool { return p.DetectCircularDeps }, func(a *AnalysisConfig) *bool { return &a.DetectCircularDeps }),
+	field("churn_threshold", func(p *PresetAnalysis) *int { return p.ChurnThreshold }, func(a *AnalysisConfig) *int { return &a.ChurnThreshold }),
 }
 
 // ApplyTo copies the preset's set values onto a, leaving the rest unchanged.

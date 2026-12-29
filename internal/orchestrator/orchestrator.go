@@ -52,6 +52,7 @@ type Orchestrator struct {
 
 	stderr      io.Writer                // Warnings and notes (stdout carries only the report)
 	fullMetrics []*parser.FileMetrics    // Diff mode with --with-deps: whole-project metrics for dependency analysis
+	history     *git.History             // What churn is measured from; nil without churn
 	result      *analyzer.AnalysisResult // Result of the last successful analysis, for exit-code decisions
 
 	layout  *monorepo.Layout  // With --project: the projects of the repository
@@ -257,6 +258,7 @@ func OpenStorage(cfg *config.StorageConfig) (storage.Storage, error) {
 //     - Runs anti-pattern detectors
 //     - Executes test coverage analysis (if enabled)
 //     - Performs dependency analysis
+//     - Measures code churn from the git history (if enabled)
 //
 //  4. Compare Stage (Phase 3):
 //     - Compare current results with previous report (if enabled)
@@ -297,6 +299,8 @@ func (o *Orchestrator) Run(targetPath string) error {
 		o.status.Update("[LOAD] Loading previous report...")
 	}
 	previousReport, previousTimestamp := o.loadPreviousReport(ctx, o.projectDir(targetPath))
+
+	o.readHistory(targetPath)
 
 	// Stages 2 and 3: Parse the files and analyze their metrics
 	result, err := o.analyzeProject(targetPath)
@@ -355,7 +359,11 @@ func (o *Orchestrator) analyzeProject(targetPath string) (*analyzer.AnalysisResu
 	if len(fileMetrics) == 0 {
 		return nil, nil
 	}
-	return o.analyzer.Analyze(o.projectDir(targetPath), fileMetrics) // Reports its own status
+	result, err := o.analyzer.Analyze(o.projectDir(targetPath), fileMetrics) // Reports its own status
+	if err == nil {
+		o.addChurn(result, targetPath)
+	}
+	return result, err
 }
 
 func (o *Orchestrator) noFilesError(targetPath string) error {

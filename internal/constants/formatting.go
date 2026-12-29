@@ -25,3 +25,12 @@ var DefaultExcludePatterns = []string{
 	"**/testdata/**",
 	"**/*.pb.go",
 }
+
+// DefaultChurnExcludePatterns are analyzed like any other file, but have no
+// code churn: tools write them, or they are only ever added.
+var DefaultChurnExcludePatterns = []string{
+	"**/migrations/**",
+	"**/generated/**",
+	"**/*.generated.*",
+	"**/*_pb2.py",
+}

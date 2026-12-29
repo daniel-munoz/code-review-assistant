@@ -26,3 +26,6 @@ analysis:
   max_imports: 10
   max_external_dependencies: 10
   detect_circular_deps: true
+
+  # Code churn (whether it is measured is not part of a preset)
+  churn_threshold: 300

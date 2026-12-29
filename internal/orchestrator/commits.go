@@ -26,7 +26,7 @@ import (
 const maxCommitsAtOnce = 3
 
 // CommitAnalyzer analyzes past commits in temporary directories, with the
-// configuration of today and without coverage. The repository isn't touched.
+// configuration of today and without coverage or churn. The repository isn't touched.
 type CommitAnalyzer struct {
 	cfg      config.Config
 	target   string
@@ -41,6 +41,7 @@ type CommitAnalyzer struct {
 func NewCommitAnalyzer(cfg *config.Config, targetPath string) (*CommitAnalyzer, error) {
 	a := &CommitAnalyzer{cfg: *cfg, target: targetPath, status: status.NewReporter(&cfg.Output)}
 	a.cfg.Analysis.EnableCoverage = false
+	a.cfg.Analysis.EnableChurn = false // The temporary directories have no history
 	a.cfg.Storage.Enabled = false
 	a.cfg.Comparison.Enabled = false
 	a.cfg.Output = config.OutputConfig{Format: "console", QuietMode: true}

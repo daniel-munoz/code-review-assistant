@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// historyRepo has three commits on the main line, the last of them a merge.
-func historyRepo(t *testing.T) string {
+// mainLineRepo has three commits on the main line, the last of them a merge.
+func mainLineRepo(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	gitT(t, dir, "init", "-q", "-b", "main")
@@ -41,7 +41,7 @@ func subjects(commits []Commit) []string {
 }
 
 func TestMainLine(t *testing.T) {
-	dir := historyRepo(t)
+	dir := mainLineRepo(t)
 
 	commits, err := MainLine(filepath.Join(dir, "sub"), 0)
 	require.NoError(t, err)
@@ -66,7 +66,7 @@ func TestMainLine_Errors(t *testing.T) {
 }
 
 func TestIsShallow(t *testing.T) {
-	dir := historyRepo(t)
+	dir := mainLineRepo(t)
 	assert.False(t, IsShallow(dir))
 	clone := filepath.Join(t.TempDir(), "clone")
 	gitT(t, dir, "clone", "-q", "--depth=1", "file://"+filepath.ToSlash(dir), clone)
@@ -88,7 +88,7 @@ func files(t *testing.T, dir string) []string {
 }
 
 func TestTree(t *testing.T) {
-	dir := historyRepo(t)
+	dir := mainLineRepo(t)
 	hookLog := filepath.Join(t.TempDir(), "hooks.log")
 	for _, hook := range []string{"post-checkout", "post-index-change"} {
 		writeFile(t, dir, ".git/hooks/"+hook, "#!/bin/sh\necho ran >> '"+filepath.ToSlash(hookLog)+"'\n")
@@ -138,7 +138,7 @@ func snapshot(t *testing.T, dir string) map[string]string {
 
 // Git sets GIT_DIR and GIT_INDEX_FILE for the hooks it runs.
 func TestTree_InsideAHook(t *testing.T) {
-	dir := historyRepo(t)
+	dir := mainLineRepo(t)
 	commits, err := MainLine(dir, 1)
 	require.NoError(t, err)
 	index := filepath.Join(dir, ".git", "index")

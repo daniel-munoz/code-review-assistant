@@ -127,6 +127,8 @@ func init() {
 	analyzeCmd.Flags().IntVar(&maxExternalDependencies, "max-external-dependencies", 0, "maximum external dependencies per package")
 	analyzeCmd.Flags().BoolVar(&detectCircularDeps, "detect-circular-deps", true, "detect circular dependencies between packages")
 
+	addChurnFlags(analyzeCmd)
+
 	// Phase 3: Storage and comparison flags
 	analyzeCmd.Flags().BoolVar(&saveReport, "save-report", false, "save report to storage for historical tracking")
 	analyzeCmd.Flags().BoolVar(&compareReport, "compare", false, "compare with previous report from storage")
@@ -142,9 +144,7 @@ func init() {
 
 	addDiffFlags(analyzeCmd)
 
-	analyzeCmd.Flags().BoolVar(&quickMode, "quick", false, "per-file checks only: skip coverage and dependency analysis")
-	analyzeCmd.MarkFlagsMutuallyExclusive("quick", "with-coverage")
-	analyzeCmd.MarkFlagsMutuallyExclusive("quick", "with-deps")
+	addQuickFlag(analyzeCmd)
 
 	// Exit status
 	analyzeCmd.Flags().StringVar(&failOn, "fail-on", "none", "exit non-zero when issues at or above this severity are found: none, warning, error")
@@ -173,13 +173,20 @@ func addDiffFlags(cmd *cobra.Command) {
 	cmd.MarkFlagsMutuallyExclusive("staged", "since", "branch", "diff-file")
 }
 
+// addQuickFlag registers --quick. It goes after the diff flags, which it excludes.
+func addQuickFlag(cmd *cobra.Command) {
+	cmd.Flags().BoolVar(&quickMode, "quick", false, "per-file checks only: skip coverage, dependency analysis and churn")
+	cmd.MarkFlagsMutuallyExclusive("quick", "with-coverage")
+	cmd.MarkFlagsMutuallyExclusive("quick", "with-deps")
+}
+
 func runAnalyze(cmd *cobra.Command, args []string) error {
 	// Determine and validate target path
 	targetPath = getTargetPath(args)
 	if err := validatePath(targetPath); err != nil {
 		return err
 	}
-	if err := errors.Join(validateDiffFlags(cmd), validateDepGraphFlags(cmd)); err != nil {
+	if err := errors.Join(validateDiffFlags(cmd), validateDepGraphFlags(cmd), validateChurnFlags()); err != nil {
 		return err
 	}
 	if err := validateFailOn(failOn); err != nil {
@@ -237,6 +244,7 @@ func buildOverridesMap(cmd *cobra.Command) map[string]interface{} {
 	addAnalysisOverrides(overrides, cmd)
 	addCoverageOverrides(overrides, cmd)
 	addDependencyOverrides(overrides, cmd)
+	addChurnOverrides(overrides, cmd)
 	addOutputOverrides(overrides, cmd)
 	addStorageOverrides(overrides, cmd)
 	addDiffOverrides(overrides)
