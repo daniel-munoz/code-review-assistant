@@ -13,6 +13,7 @@ import (
 	"github.com/daniel-munoz/code-review-assistant/internal/comparison"
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
 	"github.com/daniel-munoz/code-review-assistant/internal/git"
+	"github.com/daniel-munoz/code-review-assistant/internal/ignore"
 	"github.com/daniel-munoz/code-review-assistant/internal/language"
 	_ "github.com/daniel-munoz/code-review-assistant/internal/language/golang"     // Register Go language
 	_ "github.com/daniel-munoz/code-review-assistant/internal/language/java"       // Register Java language
@@ -53,6 +54,8 @@ type Orchestrator struct {
 	stderr      io.Writer                // Warnings and notes (stdout carries only the report)
 	fullMetrics []*parser.FileMetrics    // Diff mode with --with-deps: whole-project metrics for dependency analysis
 	history     *git.History             // What churn is measured from; nil without churn
+	parseErrors []error                  // Of the files that were left out
+	ignore      *ignore.List             // What not to report; nil with --no-ignore
 	result      *analyzer.AnalysisResult // Result of the last successful analysis, for exit-code decisions
 
 	layout  *monorepo.Layout  // With --project: the projects of the repository
@@ -92,6 +95,9 @@ func newOrchestrator(cfg *config.Config, targetPath string, reuse *reuse) (*Orch
 
 	o := &Orchestrator{config: cfg, status: status.NewReporter(&cfg.Output), stderr: os.Stderr, reuse: reuse}
 	err := o.setUpLanguages(targetPath)
+	if err == nil {
+		err = o.readIgnoreList(targetPath)
+	}
 	if err == nil {
 		err = o.setUpReporter()
 	}
@@ -311,17 +317,11 @@ func (o *Orchestrator) Run(targetPath string) error {
 	}
 	previousReport, previousTimestamp := o.loadPreviousReport(ctx, o.projectDir(targetPath))
 
-	o.readHistory(targetPath)
-
 	// Stages 2 and 3: Parse the files and analyze their metrics
-	result, err := o.analyzeProject(targetPath)
+	result, err := o.fullResult(targetPath)
 	if err != nil {
-		return fmt.Errorf("analysis failed: %w", err)
+		return err
 	}
-	if result == nil {
-		return o.noFilesError(targetPath)
-	}
-	o.describe(result, targetPath)
 
 	// Stage 4: Run comparison if enabled
 	if previousReport != nil {
@@ -373,6 +373,7 @@ func (o *Orchestrator) analyzeProject(targetPath string) (*analyzer.AnalysisResu
 	result, err := o.analyzer.Analyze(o.projectDir(targetPath), fileMetrics) // Reports its own status
 	if err == nil {
 		o.addChurn(result, targetPath)
+		o.dropIgnored(result, targetPath)
 	}
 	return result, err
 }
@@ -405,6 +406,7 @@ func (o *Orchestrator) parseAndValidate(targetPath string) ([]*parser.FileMetric
 
 // reportParseErrors reports parsing errors to the user (max 5 errors shown)
 func (o *Orchestrator) reportParseErrors(parseErrors []error) {
+	o.parseErrors = append(o.parseErrors, parseErrors...)
 	if len(parseErrors) == 0 {
 		return
 	}

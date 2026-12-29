@@ -33,6 +33,8 @@ A run goes `cmd` → `orchestrator` → language provider (parse) → `analyzer`
 | `internal/analyzer/` | Applies thresholds, aggregates metrics, collects issues |
 | `internal/analyzer/detectors/` | Shared `Issue` type and the Go detectors |
 | `internal/rules/` | Runs the custom rules from the config file next to the detectors |
+| `internal/ignore/` | Reads and extends `.cra-ignore`, and matches issues against it |
+| `internal/review/` | The interactive `review` command: its list of issues, keys, code view and editor |
 | `internal/astquery/` | Tree-sitter queries for the custom AST rules, with a grammar per language |
 | `internal/coverage/`, `internal/dependencies/` | Shared result types and the Go implementations |
 | `internal/config/` | Config loading and presets (`presets/*.yaml`) |

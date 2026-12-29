@@ -90,6 +90,9 @@ type AnalysisConfig struct {
 	// Quick skips coverage and dependency analysis (CLI-only: --quick)
 	Quick bool `mapstructure:"-"`
 
+	// NoIgnore reports the issues that .cra-ignore covers too (CLI-only: --no-ignore)
+	NoIgnore bool `mapstructure:"-"`
+
 	// Diff-based analysis (CLI-only; never read from config files)
 	Diff DiffConfig `mapstructure:"-"`
 }
@@ -443,6 +446,7 @@ func (c *Config) mergeWorkerSettings(overrides map[string]interface{}) {
 // mergeDiffSettings merges diff-based analysis settings (CLI-only)
 func (c *Config) mergeDiffSettings(overrides map[string]interface{}) {
 	mergeBool(&c.Analysis.Quick, overrides, "quick")
+	mergeBool(&c.Analysis.NoIgnore, overrides, "no_ignore")
 	mergeStringIfNonEmpty(&c.Analysis.Diff.Mode, overrides, "diff_mode")
 	mergeStringIfNonEmpty(&c.Analysis.Diff.Ref, overrides, "diff_ref")
 	mergeBool(&c.Analysis.Diff.ChangedLines, overrides, "diff_changed_lines")

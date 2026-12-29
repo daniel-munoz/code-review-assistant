@@ -48,6 +48,7 @@ Modular detector system identifies common code smells:
 - **Magic Numbers**: Detects numeric literals that should be named constants
 - **Duplicate Error Handling**: Identifies repetitive error patterns (Go)
 - **Custom Rules**: Reports matches of your own regular expressions and tree-sitter queries (see [Custom Rules](#custom-rules))
+- **Interactive Review**: Steps through the issues to fix, skip or ignore each one (see [Reviewing Issues](#reviewing-issues))
 
 ### Test Coverage Integration (Go)
 
@@ -434,8 +435,77 @@ The first run starts at once. After that, saving, adding, moving or deleting a s
 - In a terminal, the screen is cleared before each run. `--no-clear` keeps the earlier reports.
 - `--notify` shows a desktop notification when a change adds issues at or above `--fail-on`, or warnings and errors without it. It uses `notify-send` on Linux, `osascript` on macOS and PowerShell on Windows.
 - Ctrl+C lets a run that has started finish, and exits with 0 whatever `--fail-on` says. Press it twice to stop at once.
-- Restart after changing the CRA configuration, or after adding a project to a repository that you watch with `--project all`.
+- Changes to `.cra-ignore` in the watched directories count at once. Restart after changing the CRA configuration, or after adding a project to a repository that you watch with `--project all`.
 - Network drives and some container or virtual machine mounts don't report changes, so watching doesn't work there. On Linux, a very large project can need a higher `fs.inotify.max_user_watches`.
+
+### Reviewing Issues
+
+`review` analyzes the project and shows its issues one at a time, errors first:
+
+```bash
+code-review-assistant review                    # the whole project
+code-review-assistant review . --branch=main    # only what your branch changed
+```
+
+```
+Issue 5 of 146   warning   long_function
+internal/analyzer/analyzer.go:412   *MetricsAnalyzer.analyzeCoverage
+Function exceeds length threshold · Lines: 53 (threshold: 50)
+
+   410 |
+   411 | // analyzeCoverage processes coverage results and creates a coverage report
+ > 412 | func (ma *MetricsAnalyzer) analyzeCoverage(coverageResults []*coverage.Packag
+   413 |     report := &CoverageReport{
+
+[f]ix  [s]kip  [i]gnore  [I]gnore all of this type  [g]o to  [q]uit
+```
+
+| Key | What it does |
+|-----|--------------|
+| `f` | Opens the file at that line in the editor that git uses, and analyzes the project again when you close it. An issue that is gone counts as fixed |
+| `s` | Goes to the next issue. Nothing is saved, so the next review shows it again |
+| `i` | Ignores this issue from now on |
+| `I` | Ignores every issue of this type in the project, also future ones, after asking |
+| `g` | Goes to an issue by its number |
+| `q`, Ctrl+C | Stops, and shows how many issues were fixed, skipped and ignored |
+
+- CRA doesn't change your code: `f` only opens the editor. An editor that CRA doesn't know opens the file without going to the line.
+- Coverage is off, because the tests would run again after every fix. `--enable-coverage` turns it on.
+- `review` needs a terminal. Set `NO_COLOR` to turn off its colors.
+
+#### Ignored Issues
+
+Ignored issues are saved in `.cra-ignore`, a YAML file that you can also edit. Commit it, so that everyone on the project and CI ignore the same issues:
+
+```yaml
+ignore:
+  - type: long_function
+    file: internal/analyzer/analyzer.go
+    function: '*MetricsAnalyzer.analyzeCoverage'
+  - type: magic_number
+    file: cmd/init.go
+    function: runInit
+    code: if err := os.MkdirAll(craDir, 0755); err != nil {
+  - type: too_many_returns   # every issue of this type
+```
+
+An entry covers the issues that match all the fields it has. Only `type` is required:
+
+| Field | Matches |
+|-------|---------|
+| `type` | The issue type, or the name of a custom rule |
+| `file` | The file, relative to the directory of `.cra-ignore`, with `/` |
+| `function` | The function, as reports show it |
+| `code` | The text of the line. Differences in spacing don't count, and only the first 200 characters do |
+| `message` | The message of an issue without a file, such as one about a package |
+| `project`, `language` | The project or language of an issue without a file, in a run over several |
+
+- **Location**: CRA uses the nearest `.cra-ignore` in the analyzed directory or the ones above it, up to the root of the git repository. `review` creates it at that root, or in the analyzed directory outside git.
+- **Reports**: `analyze` leaves ignored issues out of every format, the issue count and `--fail-on`. Console, Markdown and HTML reports say how many there are, and JSON has the number in `ignored_issues` (absent if 0). `--no-ignore` reports everything.
+- **After edits**, ignored issues are still recognized, because entries don't have line numbers. An issue comes back when its file or function is renamed, or its line changes. An ignored function stays ignored when it grows.
+- **Identical lines** in one function are ignored together.
+- **History**: `--compare` doesn't list a newly ignored issue as fixed, but the issue count goes down there and in `trends`. `trends --commits` applies the file of today to every commit.
+- To see an issue again, delete its entry. A mistake in the file, such as an unknown field, stops the run with an error.
 
 ### Git Hooks
 
@@ -1291,6 +1361,7 @@ code-review-assistant analyze [path] [flags]
 - `--quick` - Per-file checks only: skip coverage, dependency analysis, churn and hotspots. The run isn't saved or compared
 - `--with-coverage` - Run coverage analysis in diff mode
 - `--with-deps` - Run dependency analysis in diff mode (parses the whole project)
+- `--no-ignore` - Also report the issues that `.cra-ignore` covers. See [Ignored Issues](#ignored-issues)
 - `--fail-on` - Exit non-zero when issues at or above this severity are found: none, warning, error (default: none). See [Exit Codes](#exit-codes)
 
 **Watch Flags** (see [Watch Mode](#watch-mode-analyze-while-you-edit)):
@@ -1327,6 +1398,22 @@ code-review-assistant analyze [path] [flags]
 - `--compare` - Compare with previous report from storage
 - `--storage-backend` - Storage backend: file or sqlite (default: file)
 - `--storage-path` - Custom storage path (default: ~/.cra)
+
+### review
+
+Step through the issues in a terminal, to fix, skip or ignore each one. See [Reviewing Issues](#reviewing-issues).
+
+```bash
+code-review-assistant review [path] [flags]
+```
+
+- `[path]` - Directory to analyze (default: current directory)
+- `--language, -l`, `--project`, `--preset` - As in [`analyze`](#analyze)
+- `--since` - Review only files changed since a ref, such as `--since=HEAD` for uncommitted changes
+- `--branch` - Review only files changed since the merge-base with a branch
+- `--changed-lines`, `--diff-context` - With `--since` or `--branch`, only issues in [changed code](#changed-lines-only)
+- `--enable-coverage` - Run the tests for coverage issues too, again after every fix (default: false)
+- `--config, -c` - Path to config file
 
 ### trends
 
@@ -1628,6 +1715,7 @@ code-review-assistant/
 ├── cmd/                          # CLI commands
 │   ├── root.go
 │   ├── analyze.go
+│   ├── review.go
 │   ├── trends.go
 │   ├── validate_rules.go
 │   └── watch.go
@@ -1681,6 +1769,8 @@ code-review-assistant/
 │   ├── dependencies/             # Dependency analysis (Go)
 │   ├── comparison/               # Historical comparison logic
 │   ├── reporter/                 # Report formatting
+│   ├── ignore/                   # The list of ignored issues, .cra-ignore
+│   ├── review/                   # Interactive review of the issues
 │   ├── rules/                    # Custom rules from the config file
 │   ├── storage/                  # Persistent storage
 │   ├── git/                      # Git diffs, index, history and metadata

@@ -176,7 +176,7 @@ func (s *watchSession) run(changed []string) error {
 
 	total := plural(len(result.Issues), "issue")
 	if s.last != nil {
-		added, fixed := compareIssues(s.last.Issues, result.Issues)
+		added, fixed := compareIssues(s.last.Issues, result.Issues, result.Ignored)
 		if len(added)+fixed == 0 {
 			total += " (no change)"
 		} else {
@@ -212,8 +212,9 @@ func (s *watchSession) notifyOf(added []*analyzer.Issue) {
 
 // compareIssues returns the issues that are only in now, and how many are only
 // in before. Lines and the numbers in messages don't matter: an edit can change
-// them for an issue that was there already.
-func compareIssues(before, now []*analyzer.Issue) (added []*analyzer.Issue, fixed int) {
+// them for an issue that was there already. One that is ignored now is not
+// fixed.
+func compareIssues(before, now, ignored []*analyzer.Issue) (added []*analyzer.Issue, fixed int) {
 	type key struct{ kind, file, function, message string }
 	keyOf := func(i *analyzer.Issue) key {
 		if i.File == "" { // Only the message says which package it is about
@@ -233,7 +234,14 @@ func compareIssues(before, now []*analyzer.Issue) (added []*analyzer.Issue, fixe
 			added = append(added, issue)
 		}
 	}
-	return added, len(before) - (len(now) - len(added))
+	fixed = len(before) - (len(now) - len(added))
+	for _, issue := range ignored {
+		if left[keyOf(issue)] > 0 {
+			left[keyOf(issue)]--
+			fixed--
+		}
+	}
+	return added, fixed
 }
 
 func listChanges(changed []string) string {

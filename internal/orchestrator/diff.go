@@ -16,26 +16,36 @@ import (
 // runDiff analyzes only the files changed according to the configured diff
 // mode. Diff runs are never saved or compared.
 func (o *Orchestrator) runDiff(targetPath string) error {
-	changes, err := loadChanges(targetPath, o.config.Analysis.Diff)
+	o.noteHistorySkipped()
+	result, err := o.diffResult(targetPath)
 	if err != nil {
 		return err
 	}
-	defer source.Overlay(stagedContent(targetPath, changes.Unstaged))()
-	o.noteHistorySkipped()
-	o.noteProjects(changes.Files)
-
-	o.status.Start()
-	defer o.status.Stop()
-
-	result, err := o.analyzeChanges(targetPath, changes)
-	if err != nil {
-		return fmt.Errorf("analysis failed: %w", err)
-	}
-	o.describe(result, targetPath)
 	if err = o.report(result); err != nil {
 		err = fmt.Errorf("failed to generate report: %w", err)
 	}
 	return err
+}
+
+// diffResult analyzes the changed files.
+func (o *Orchestrator) diffResult(targetPath string) (*analyzer.AnalysisResult, error) {
+	changes, err := loadChanges(targetPath, o.config.Analysis.Diff)
+	if err != nil {
+		return nil, err
+	}
+	defer source.Overlay(stagedContent(targetPath, changes.Unstaged))()
+	o.noteProjects(changes.Files)
+
+	o.status.Start()
+	defer o.status.Stop()
+	defer o.status.Clear()
+
+	result, err := o.analyzeChanges(targetPath, changes)
+	if err != nil {
+		return nil, fmt.Errorf("analysis failed: %w", err)
+	}
+	o.describe(result, targetPath)
+	return result, nil
 }
 
 // noteHistorySkipped tells users whose config enables history that this kind of
@@ -73,6 +83,7 @@ func (o *Orchestrator) analyzeChanges(targetPath string, changes *git.ChangeSet)
 		return nil, err
 	}
 	result.Scope = scope
+	o.dropIgnored(result, targetPath)
 	if diff.ChangedLines {
 		filterToChangedLines(result, targetPath, changes)
 	}

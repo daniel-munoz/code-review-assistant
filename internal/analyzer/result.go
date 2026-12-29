@@ -60,6 +60,11 @@ type AnalysisResult struct {
 	// is set too, and everything above is over all of them.
 	Projects []*ProjectSummary `json:"projects,omitzero"`
 
+	// IgnoredIssues counts the issues that .cra-ignore covers. They are in Ignored,
+	// and in none of the other fields.
+	IgnoredIssues int      `json:"ignored_issues,omitempty"`
+	Ignored       []*Issue `json:"-"`
+
 	// RootPath is the analyzed directory when ProjectPath is one project in it
 	// (--project <name>), whose files can also be in shared directories.
 	RootPath string `json:"-"`

@@ -168,3 +168,12 @@ func TestWatchCLI_RejectsFlagsThatDoNotFit(t *testing.T) {
 		assert.Contains(t, res.stderr, tc.want, tc.args)
 	}
 }
+
+func TestWatch_IgnoreList(t *testing.T) {
+	dir := ignoreRepo(t)
+	p := startWatch(t, dir, "--quick")
+	assert.Contains(t, p.stderr.String(), "2 issues.")
+	write(t, dir, ".cra-ignore", ignoreF)
+	p.waitForRuns(t, 2)
+	assert.Contains(t, p.stderr.String(), "1 issue (no change)")
+}

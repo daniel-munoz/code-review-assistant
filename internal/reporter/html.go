@@ -97,6 +97,7 @@ type TemplateData struct {
 	Timestamp   string
 	Duration    string
 	Scope       string
+	Ignored     string
 	Preset      string
 
 	// Summary metrics
@@ -170,6 +171,7 @@ func (hr *HTMLReporter) buildTemplateData(result *analyzer.AnalysisResult, comp 
 	data := hr.buildView(result)
 	data.ProjectName = filepath.Base(result.ProjectPath)
 	data.Scope = formatScope(result.Scope)
+	data.Ignored = formatIgnored(result)
 	data.Preset = result.Preset
 	data.Timestamp = time.Now().Format("2006-01-02 15:04:05")
 	data.Comparison = comp
