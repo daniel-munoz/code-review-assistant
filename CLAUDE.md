@@ -39,6 +39,7 @@ A run goes `cmd` → `orchestrator` → language provider (parse) → `analyzer`
 | `internal/review/` | The interactive `review` command: its list of issues, keys, code view and editor |
 | `internal/astquery/` | Tree-sitter queries for the custom AST rules, with a grammar per language |
 | `internal/duplicates/` | Finds statements with the same structure in more than one place. It reads all languages through the grammars of `astquery`; a new one needs its node kinds in `read.go` |
+| `internal/suggest/` | Finds what to extract, group or flatten for `--suggestions`. It reads all languages through the grammars of `astquery`; a new one needs its node kinds in `kinds.go`, `handlers.go` and `nesting.go` |
 | `internal/coverage/`, `internal/dependencies/` | Shared result types and the Go implementations |
 | `internal/config/` | Config loading and presets (`presets/*.yaml`) |
 | `internal/constants/` | Default thresholds |
@@ -80,5 +81,5 @@ Detectors are written per language because each works on its own AST.
 3. Add a blank import in `internal/orchestrator/orchestrator.go`. Without it the language is never registered.
 4. Add its manifest files to `DetectLanguage` in `internal/language/registry.go`, and to `manifests` in `internal/monorepo/finder.go` if one makes a directory a project. Order is priority: the first match wins. Java and Kotlin share their manifest files, so `detectJVMLanguages` counts source files.
 5. Add the name to the lists in `internal/config/settings.go`, `cmd/analyze.go`, `cmd/init.go`, `config/config.yaml`, `action.yml` and `README.md`.
-6. Add its tree-sitter grammar to `grammars` and `Languages` in `internal/astquery/grammar.go`, for the custom AST rules and duplicate code, its extensions to `docs/ast-rules.md`, and the kinds of nodes that are literals, blocks and imports to `roles` in `internal/duplicates/read.go`.
+6. Add its tree-sitter grammar to `grammars` and `Languages` in `internal/astquery/grammar.go`, for the custom AST rules and duplicate code, its extensions to `docs/ast-rules.md`, and the kinds of nodes that are literals, blocks and imports to `roles` in `internal/duplicates/read.go`. For `--suggestions`, add its nodes to `internal/suggest/` and its fixtures to `TestMeasuresLikeTheReports`, which compares complexity and nesting with the parser and detector.
 7. Add fixtures under `testdata/<lang>/` and tests for the parser, detectors and detection.

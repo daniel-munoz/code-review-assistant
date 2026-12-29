@@ -166,6 +166,9 @@ analysis:
   # hotspot_churn_weight: 1         # How much the commits count in the score (0.1 to 10)
   # hotspot_complexity_weight: 1    # How much the complexity counts in the score (0.1 to 10)
 
+  # Refactoring suggestions, in the issues about functions
+  # suggestions: false              # Suggest what to extract, flatten or group
+
   # Blame settings (from git blame; reports then name the authors)
   # include_blame: false            # Show who introduced and last changed each issue
   # include_authors: false          # Show what each author changed and owns

@@ -58,6 +58,10 @@ const (
 	DefaultHotspotWeight    = 1.0 // Of churn, and of complexity
 )
 
+// DefaultSuggestions leaves out how to refactor functions, which makes reports
+// longer.
+const DefaultSuggestions = false
+
 // DefaultIncludeBlame leaves git blame out, because reports with it name people.
 const DefaultIncludeBlame = false
 

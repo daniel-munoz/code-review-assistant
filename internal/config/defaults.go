@@ -61,6 +61,7 @@ func registerHistoryDefaults(v *viper.Viper, defaults *Config) {
 	v.SetDefault("analysis.hotspot_count", defaults.Analysis.HotspotCount)
 	v.SetDefault("analysis.hotspot_churn_weight", defaults.Analysis.HotspotChurnWeight)
 	v.SetDefault("analysis.hotspot_complexity_weight", defaults.Analysis.HotspotComplexityWeight)
+	v.SetDefault("analysis.suggestions", defaults.Analysis.Suggestions)
 	v.SetDefault("analysis.include_blame", defaults.Analysis.IncludeBlame)
 	v.SetDefault("analysis.include_authors", defaults.Analysis.IncludeAuthors)
 	v.SetDefault("analysis.anonymize_authors", defaults.Analysis.AnonymizeAuthors)

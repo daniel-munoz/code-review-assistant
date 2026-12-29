@@ -73,7 +73,7 @@ func (hr *HTMLReporter) Report(result *analyzer.AnalysisResult, comp *comparison
 	data := hr.buildTemplateData(result, comp)
 
 	// Parse and execute template
-	tmpl, err := template.New("html").Funcs(hr.templateFuncs()).Parse(htmlTemplate)
+	tmpl, err := template.New("html").Funcs(hr.templateFuncs()).Funcs(suggestionFuncs).Parse(htmlTemplate)
 	if err != nil {
 		return fmt.Errorf("failed to parse HTML template: %w", err)
 	}

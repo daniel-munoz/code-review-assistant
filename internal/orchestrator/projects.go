@@ -168,13 +168,14 @@ func (o *Orchestrator) noteScope(targetPath string) {
 }
 
 // describe completes a result with what is the same for the whole run, with
-// duplicates and authors, and the issues with their blame.
+// duplicates and authors, and the issues with suggestions and their blame.
 func (o *Orchestrator) describe(result *analyzer.AnalysisResult, targetPath string) {
 	result.Preset = o.config.Preset
 	if o.project != nil {
 		result.RootPath = targetPath
 	}
 	o.addDuplicates(result, targetPath) // First, so that these issues get blame too
+	o.addSuggestions(result)
 	people, err := o.findPeople(targetPath)
 	o.addAuthors(result, targetPath, people, err)
 	o.addBlame(result, targetPath, people, err)

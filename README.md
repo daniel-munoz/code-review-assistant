@@ -39,6 +39,7 @@ A comprehensive CLI tool that analyzes codebases to provide actionable insights 
 - **Code Churn**: Shows which files changed most in the git history, for their size ([details](#code-churn))
 - **Hotspots**: Ranks the files that change often and are complex, with a recommendation for each ([details](#hotspots))
 - **Duplicate Code**: Finds code that is in more than one place, also when names, strings or numbers differ ([details](#duplicate-code))
+- **Refactoring Suggestions**: Says which lines to extract, which parameters to group and which conditions to invert, on request ([details](#refactoring-suggestions))
 - **Blame**: Shows who introduced and last changed each issue, on request ([details](#blame))
 - **Author Metrics**: Shows what each author changed and who owns each file, on request, with or without names ([details](#author-metrics))
 
@@ -297,7 +298,7 @@ projects:
 | `language` | no | As in the `language` setting. Default: detected |
 | `shared` | no | Directories whose files belong to this project too |
 | `exclude_patterns` | no | More patterns to skip, relative to the project |
-| `analysis` | no | Settings of the main `analysis` section for this project only, except `exclude_patterns`, `workers`, the [duplicate code](#duplicate-code) settings, the [churn](#code-churn) settings other than `churn_threshold`, the [hotspot](#hotspots) settings other than `hotspot_threshold`, `include_blame`, `include_authors` and `anonymize_authors` |
+| `analysis` | no | Settings of the main `analysis` section for this project only, except `exclude_patterns`, `workers`, the [duplicate code](#duplicate-code) settings, the [churn](#code-churn) settings other than `churn_threshold`, the [hotspot](#hotspots) settings other than `hotspot_threshold`, `suggestions`, `include_blame`, `include_authors` and `anonymize_authors` |
 
 - Files in a `shared` directory are checked with the limits of each project that lists it. Totals count them once, and so does the list of issues. An issue that only one project's limits flag belongs to that project only.
 - Command-line flags win over the settings of a project. `analysis.exclude_patterns` applies to every project, relative to the analyzed directory.
@@ -475,6 +476,7 @@ Function exceeds length threshold · Lines: 53 (threshold: 50)
 
 - CRA doesn't change your code: `f` only opens the editor. An editor that CRA doesn't know opens the file without going to the line.
 - Coverage is off, because the tests would run again after every fix. `--enable-coverage` turns it on.
+- With `analysis.suggestions: true`, issues about functions also show how to refactor them. See [Refactoring Suggestions](#refactoring-suggestions).
 - With `analysis.include_blame: true`, each issue also shows who introduced it and who last changed the code. See [Blame](#blame).
 - `review` needs a terminal. Set `NO_COLOR` to turn off its colors.
 
@@ -740,6 +742,60 @@ In JSON, each file has its `duplicated_lines`, each issue has the other places i
 
 A place inside a function has its name in `function`, and one in a run with `--project all` has its `projects`.
 
+### Refactoring Suggestions
+
+With `--suggestions`, an issue about the length, complexity, nesting or parameters of a function also says how to refactor it. It works in every supported language, and CRA never changes your code.
+
+```bash
+code-review-assistant analyze . --suggestions
+code-review-assistant analyze . --suggestions --branch=main   # only for the files that this branch changed
+```
+
+```
+⚠️  [WARNING] Function has high cyclomatic complexity
+  File: shop.go:3
+  Function: *Store.Import
+  Complexity: 12 (threshold: 10)
+  Suggestion: Extract Method, lines 14-23
+    The new function takes row and returns price and currency.
+    Why: it leaves *Store.Import with 26 lines and a complexity of 10.
+```
+
+| Suggestion | For | What to do |
+|------------|-----|------------|
+| **Extract Method** (`extract_method`) | Too long or too complex | Move the lines into a function of their own, with the given parameters and results |
+| **Split Function** (`split_function`) | Too long or too complex, and one new function isn't enough | The same with two or three parts, which don't overlap |
+| **Introduce Parameter Object** (`introduce_parameter_object`) | Too many parameters | Put the parameters that belong together in one struct, class or object |
+| **Replace Nested Conditional with Guard Clauses** (`guard_clauses`) | Too deeply nested | Invert the condition and return or continue early, so that the code in it moves one level out |
+
+There is only a suggestion if something fits:
+
+- **Lines to extract** are statements in a row, at least 5 lines. The new function has to be within your limits for length and complexity, with at most 4 parameters and one result, or two in Go. A Go error that the lines return comes on top. CRA leaves out lines that can't move without changing what the code does, such as those with a `break` for a loop around them, a `defer` that would run too early, or a variable that a closure changes. Of what is left it prefers lines that divide the function evenly, pass few variables and are a paragraph of the code.
+- **Parameters** belong together if another function in the project takes at least three of them too, with the same names and types, or else if at least three names have a word in common, as in `startX`, `startY` and `startTime`. In a diff run, only functions in the changed files are compared.
+- **Conditions** are those of an `if` without `else` that has the rest of the function, or of a loop, in it.
+- A function that is both too long and too complex has the suggestion once, in the issue about its complexity.
+- CRA reads the syntax and doesn't know types or what the code means. Look at a suggestion before you follow it, and run your tests afterwards. The sizes that it gives are estimates, because the call of the new function can take more than one line.
+- The number and severity of issues stay the same, and so does what `--fail-on` does. `analysis.suggestions: true` turns suggestions on for every run, and for [`review`](#reviewing-issues).
+
+In JSON, each issue with a suggestion has it in `suggestions`:
+
+```json
+{
+  "type": "high_complexity",
+  "file": "shop.go",
+  "line": 3,
+  "suggestions": [{
+    "type": "extract_method",
+    "name": "Extract Method",
+    "message": "The new function takes row and returns price and currency.",
+    "reason": "It leaves *Store.Import with 26 lines and a complexity of 10.",
+    "regions": [{ "line": 14, "end_line": 23, "inputs": ["row"], "outputs": ["price", "currency"] }]
+  }]
+}
+```
+
+`introduce_parameter_object` also has the names in `parameters`, and the other functions that take them in `related`.
+
 ### Blame
 
 With `--include-blame`, each issue shows the commit that introduced it and the one that last changed the code, with author and date. They come from `git blame`.
@@ -895,6 +951,7 @@ code-review-assistant analyze . --dep-graph-format svg --dep-graph-types interna
 - One rule per check, with stable IDs: `too-many-parameters`, `high-complexity`, `long-function`, `deep-nesting`, `too-many-returns`, `magic-number`, `duplicate-error-handling`, `duplicate-code`, `large-file`, `low-maintainability`, `high-churn`, `hotspot`, `non-null-assertion`, `run-blocking`.
 - Severities map to SARIF levels: `error` → `error`, `warning` → `warning`, `info` → `note`. File-level findings (such as `large-file`, `high-churn` and `hotspot`) point at line 1.
 - Paths are relative to the git repository root, so annotations land on the right lines even when you analyze a subdirectory.
+- With [`--suggestions`](#refactoring-suggestions), the message of a result also has the suggestion, and its code is in the related locations.
 - Project-level findings (low coverage, too many imports or external dependencies, circular dependencies, low comment ratio) have no file location, so they are **not** included in SARIF. Use another format to see them.
 
 On GitHub, the [GitHub Action](#github-action) runs CRA and uploads the SARIF for you. To wire it up by hand instead:
@@ -1251,6 +1308,9 @@ analysis:
   hotspot_threshold: 50          # Score from 0 to 100 (0 = off)
   hotspot_count: 10              # Files to list
 
+  # Refactoring suggestions, in the issues about functions
+  suggestions: false             # Suggest what to extract, flatten or group
+
   # Blame, from git blame (reports then name the authors)
   include_blame: false           # Show who introduced and last changed each issue
   include_authors: false         # Show what each author changed and owns
@@ -1316,6 +1376,7 @@ comparison:
 | `analysis.hotspot_count` | `10` | a whole number, 1 or more | 1 to 100 | Hotspots to list |
 | `analysis.hotspot_churn_weight` | `1` | a number, 0.1 to 10 | 0.1 to 10 | How much the commits count in the score |
 | `analysis.hotspot_complexity_weight` | `1` | a number, 0.1 to 10 | 0.1 to 10 | How much the complexity counts in the score |
+| `analysis.suggestions` | `false` | true or false |  | Show how to refactor functions in the issues about them ([suggestions](#refactoring-suggestions)) |
 | `analysis.include_blame` | `false` | true or false |  | Show who introduced and last changed each issue ([blame](#blame)) |
 | `analysis.include_authors` | `false` | true or false |  | Show what each author changed and owns ([author metrics](#author-metrics)) |
 | `analysis.anonymize_authors` | `false` | true or false |  | Show numbers instead of names, for authors and blame |
@@ -1582,6 +1643,9 @@ code-review-assistant analyze [path] [flags]
 **Hotspot Flags** (see [Hotspots](#hotspots)):
 - `--hotspot-threshold` - Score from 0 to 100 before a file is reported (default: 50, 0 = off)
 - `--hotspot-count` - How many hotspots to list (default: 10)
+
+**Suggestions Flag** (see [Refactoring Suggestions](#refactoring-suggestions)):
+- `--suggestions` - Suggest how to refactor functions that are too long, complex or deeply nested, or take too many parameters (default: false)
 
 **Blame Flag** (see [Blame](#blame)):
 - `--include-blame` - Show who introduced and last changed each issue, from git blame (default: false)

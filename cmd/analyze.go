@@ -95,6 +95,7 @@ Example usage:
   code-review-assistant analyze . --branch=origin/main --fail-on=error
   code-review-assistant analyze . --branch=origin/main --changed-lines
   code-review-assistant analyze . --diff-file=patch.diff --changed-lines
+  code-review-assistant analyze . --suggestions
   code-review-assistant analyze . --include-blame
   code-review-assistant analyze . --include-authors --anonymize-authors
   code-review-assistant analyze . --dep-graph-format svg -o graph.svg
@@ -133,13 +134,10 @@ func init() {
 	analyzeCmd.Flags().BoolVar(&detectCircularDeps, "detect-circular-deps", true, "detect circular dependencies between packages")
 
 	addDuplicateFlags(analyzeCmd)
+	addSuggestionFlags(analyzeCmd)
 	addHistoryFlags(analyzeCmd)
 
-	// Phase 3: Storage and comparison flags
-	analyzeCmd.Flags().BoolVar(&saveReport, "save-report", false, "save report to storage for historical tracking")
-	analyzeCmd.Flags().BoolVar(&compareReport, "compare", false, "compare with previous report from storage")
-	analyzeCmd.Flags().StringVar(&storageBackend, "storage-backend", "file", "storage backend: file or sqlite")
-	analyzeCmd.Flags().StringVar(&storagePath, "storage-path", "", "custom storage path (default: ~/.cra)")
+	addStorageFlags(analyzeCmd)
 
 	// Live status flags
 	analyzeCmd.Flags().BoolVarP(&quietMode, "quiet", "q", false, "disable live status reporting")
@@ -156,6 +154,14 @@ func init() {
 	addDepGraphFlags(analyzeCmd)
 
 	addAnalyzeCompletions(analyzeCmd)
+}
+
+// addStorageFlags registers the flags for stored reports and comparisons.
+func addStorageFlags(cmd *cobra.Command) {
+	cmd.Flags().BoolVar(&saveReport, "save-report", false, "save report to storage for historical tracking")
+	cmd.Flags().BoolVar(&compareReport, "compare", false, "compare with previous report from storage")
+	cmd.Flags().StringVar(&storageBackend, "storage-backend", "file", "storage backend: file or sqlite")
+	cmd.Flags().StringVar(&storagePath, "storage-path", "", "custom storage path (default: ~/.cra)")
 }
 
 // addScopeFlags registers the flags that choose the language and the project.
@@ -263,6 +269,7 @@ func buildOverridesMap(cmd *cobra.Command) map[string]interface{} {
 	addDuplicateOverrides(overrides, cmd)
 	addChurnOverrides(overrides, cmd)
 	addHotspotOverrides(overrides, cmd)
+	addSuggestionOverrides(overrides, cmd)
 	addBlameOverrides(overrides, cmd)
 	addAuthorOverrides(overrides, cmd)
 	addOutputOverrides(overrides, cmd)

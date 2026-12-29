@@ -44,6 +44,7 @@ func NewCommitAnalyzer(cfg *config.Config, targetPath string) (*CommitAnalyzer, 
 	a := &CommitAnalyzer{cfg: *cfg, target: targetPath, status: status.NewReporter(&cfg.Output)}
 	a.cfg.Analysis.EnableCoverage = false
 	a.cfg.Analysis.EnableChurn = false // The temporary directories have no history
+	a.cfg.Analysis.Suggestions = false // Trends show no issues
 	a.cfg.Storage.Enabled = false
 	a.cfg.Comparison.Enabled = false
 	a.cfg.Output = config.OutputConfig{Format: "console", QuietMode: true}

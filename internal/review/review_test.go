@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer"
+	"github.com/daniel-munoz/code-review-assistant/internal/analyzer/detectors"
 	"github.com/daniel-munoz/code-review-assistant/internal/ignore"
 )
 
@@ -233,6 +234,27 @@ func TestReview_ShowsBlame(t *testing.T) {
 	require.NoError(t, r.Run())
 	assert.Contains(t, out.String(), "It is bad\nIntroduced: 3f9c2ab by Ana")
 	assert.Contains(t, out.String(), "on 2026-03-01\nLast changed: not committed yet\n\n")
+	assert.NotContains(t, out.String(), "\x1b", "names can't control the terminal")
+}
+
+// The suggestions are there when the config file turns them on.
+func TestReview_ShowsSuggestions(t *testing.T) {
+	f := newFixture(t, "bad 1\n")
+	assert.NotContains(t, f.review(t, "s"), "Suggestion:")
+
+	var out bytes.Buffer
+	keys := script("s")
+	r := &Reviewer{Keys: &keys, Out: &out, Width: func() int { return 80 }, Analyze: func() (*Analysis, error) {
+		a, err := f.analyze()
+		a.Result.Issues[0].Suggestions = []*analyzer.Suggestion{{
+			Name: "Extract Method", Message: "The new function takes a\x1b[2J.", Reason: "It leaves F with 9 lines.",
+			Regions: []detectors.Region{{Line: 3, EndLine: 8}},
+		}}
+		return a, err
+	}}
+	require.NoError(t, r.Run())
+	assert.Contains(t, out.String(), "It is bad\nSuggestion: Extract Method, lines 3-8\n  The new function takes a")
+	assert.Contains(t, out.String(), "\n  Why: it leaves F with 9 lines.\n")
 	assert.NotContains(t, out.String(), "\x1b", "names can't control the terminal")
 }
 
