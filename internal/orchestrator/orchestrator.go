@@ -68,6 +68,8 @@ type Orchestrator struct {
 
 	historyHead string // When watching: the commit that history was read at
 	reuse       *reuse // Shared by all runs; nil unless this is for watching
+
+	authors *authorHistory // What author metrics are measured from
 }
 
 // New creates a new Orchestrator with the given configuration.

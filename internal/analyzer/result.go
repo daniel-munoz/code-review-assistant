@@ -46,9 +46,10 @@ type AnalysisResult struct {
 	Dependencies   *DependencyReport `json:"dependencies,omitempty"`
 	Churn          *ChurnReport      `json:"churn,omitempty"`
 	Hotspots       *HotspotReport    `json:"hotspots,omitempty"`
-	Blame          *BlameReport      `json:"blame,omitempty"`  // Set only with --include-blame
-	Scope          *Scope            `json:"scope,omitempty"`  // Set only for diff-based runs
-	Preset         string            `json:"preset,omitempty"` // Active preset label; empty when none
+	Blame          *BlameReport      `json:"blame,omitempty"`   // Set only with --include-blame
+	Authors        *AuthorReport     `json:"authors,omitempty"` // Set only with --include-authors
+	Scope          *Scope            `json:"scope,omitempty"`   // Set only for diff-based runs
+	Preset         string            `json:"preset,omitempty"`  // Active preset label; empty when none
 
 	// Languages has the numbers of each language, by name. It is nil, and absent
 	// from JSON, unless the run was over several languages (--language all). The
@@ -146,6 +147,7 @@ type FileAnalysis struct {
 	LargeFile bool                `json:"large_file"`         // Exceeds threshold
 	Churn     *FileChurn          `json:"churn,omitempty"`    // Nil if it was not measured
 	Hotspot   *FileHotspot        `json:"hotspot,omitempty"`  // Nil without churn
+	Owners    []*FileOwner        `json:"owners,omitempty"`   // Most lines first; set only with --include-authors
 	Language  string              `json:"language,omitempty"` // Set only with --language all or --project all
 	Projects  []string            `json:"projects,omitempty"` // Set only with --project all; a shared file has several
 }

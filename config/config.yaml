@@ -82,6 +82,10 @@ analysis:
   # Blame, from git blame (reports then name the authors)
   include_blame: false           # Show who introduced and last changed each issue
 
+  # Author metrics, from the git history (reports then name the authors)
+  include_authors: false         # Show what each author changed and owns
+  anonymize_authors: false       # Show numbers instead of names, for authors and blame
+
 output:
   format: "console"               # Output format: console, markdown, json
   verbose: false                  # Show detailed per-file metrics

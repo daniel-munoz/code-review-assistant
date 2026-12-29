@@ -406,7 +406,7 @@ const htmlTemplateBody = `{{define "stat-cards"}}<div class="stats-grid">
         </div>
         {{end}}
 
-` + htmlTemplateBlame + `        {{if .ChartData}}
+` + htmlTemplateBlame + htmlTemplateAuthors + `        {{if .ChartData}}
 ` + htmlTemplateVisualizations + `        {{end}}
 
         {{if and .Metrics .Metrics.LargestFiles}}

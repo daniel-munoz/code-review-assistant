@@ -363,6 +363,9 @@ func (cr *ConsoleReporter) printFileDetails(files []*analyzer.FileAnalysis) {
 		if file.Hotspot != nil {
 			fmt.Printf("  Hotspot Score: %s\n", describeHotspot(file.Hotspot))
 		}
+		if owners := describeOwners(file); owners != "" {
+			fmt.Printf("  Owners: %s\n", owners)
+		}
 
 		if file.LargeFile {
 			fmt.Println("  ⚠️  Large file")

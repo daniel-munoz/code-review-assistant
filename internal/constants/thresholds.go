@@ -53,6 +53,15 @@ const (
 // DefaultIncludeBlame leaves git blame out, because reports with it name people.
 const DefaultIncludeBlame = false
 
+// Author metrics are off for the same reason.
+const (
+	DefaultIncludeAuthors   = false
+	DefaultAnonymizeAuthors = false
+)
+
+// AuthorPeriods are the latest days that author metrics count separately.
+var AuthorPeriods = []int{30, 90, 365}
+
 // Reporting and calculation constants
 const (
 	TopFilesLimit            = 10   // Number of largest files to report

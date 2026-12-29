@@ -20,6 +20,7 @@ func addHistoryFlags(cmd *cobra.Command) {
 	addChurnFlags(cmd)
 	addHotspotFlags(cmd)
 	addBlameFlags(cmd)
+	addAuthorFlags(cmd)
 }
 
 func addHotspotFlags(cmd *cobra.Command) {

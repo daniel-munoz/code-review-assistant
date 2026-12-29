@@ -54,9 +54,15 @@ type sarifLog struct {
 }
 
 type sarifRun struct {
-	Tool       sarifTool         `json:"tool"`
-	Results    []sarifResult     `json:"results"`
-	Properties map[string]string `json:"properties,omitempty"`
+	Tool       sarifTool           `json:"tool"`
+	Results    []sarifResult       `json:"results"`
+	Properties *sarifRunProperties `json:"properties,omitempty"`
+}
+
+// sarifRunProperties is like sarifProperties, about the whole run.
+type sarifRunProperties struct {
+	Preset  string                 `json:"preset,omitempty"`
+	Authors *analyzer.AuthorReport `json:"authors,omitempty"`
 }
 
 type sarifTool struct {
@@ -197,8 +203,8 @@ func (sr *SARIFReporter) buildLog(result *analyzer.AnalysisResult) sarifLog {
 		}},
 		Results: results,
 	}
-	if result.Preset != "" {
-		run.Properties = map[string]string{"preset": result.Preset}
+	if result.Preset != "" || result.Authors != nil {
+		run.Properties = &sarifRunProperties{Preset: result.Preset, Authors: result.Authors}
 	}
 
 	return sarifLog{

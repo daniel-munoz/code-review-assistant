@@ -127,6 +127,9 @@ type TemplateData struct {
 	Authors       [][]string     // Rows of the table with the authors
 	AuthorOptions []authorOption // Choices in the author filter
 
+	// Author metrics, only over the whole run
+	Contributors *analyzer.AuthorReport
+
 	// Numbers at the top of each section
 	Cards StatCards
 
@@ -177,6 +180,7 @@ func (hr *HTMLReporter) buildTemplateData(result *analyzer.AnalysisResult, comp 
 	data.Comparison = comp
 	data.Detectors = buildDetectorOptions(result.Issues)
 	data.AuthorOptions = buildAuthorOptions(result.Blame)
+	data.Contributors = result.Authors
 
 	data.Views = []*TemplateData{data}
 	hr.addViews(data, result)
@@ -300,6 +304,12 @@ func (hr *HTMLReporter) templateFuncs() template.FuncMap {
 		"introducedBy":         introducedBy,
 		"authorColumns":        func() []string { return authorColumns },
 		"authorLink":           authorLink,
+		"contributorTitle":     contributorTitle,
+		"contributorNote":      func() string { return contributorNote },
+		"contributorFacts":     contributorFacts,
+		"contributorColumns":   contributorColumns,
+		"contributorRows":      func(r *analyzer.AuthorReport) [][]string { rows, _ := contributorRows(r, 0); return rows },
+		"describeOwners":       describeOwners,
 		"severityIcon":         severityIcon,
 		"severityClass":        severityClass,
 		"issueTypeLabel":       formatIssueType,

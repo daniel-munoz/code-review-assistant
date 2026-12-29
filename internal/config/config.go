@@ -84,6 +84,10 @@ type AnalysisConfig struct {
 	// IncludeBlame adds who introduced and last changed each issue, from git blame
 	IncludeBlame bool `mapstructure:"include_blame"`
 
+	// Author metrics, from the git history and git blame
+	IncludeAuthors   bool `mapstructure:"include_authors"`
+	AnonymizeAuthors bool `mapstructure:"anonymize_authors"` // Numbers in place of names, for blame too
+
 	// Parallel processing
 	Workers int `mapstructure:"workers"` // 0=auto (runtime.NumCPU), 1=sequential, N=parallel
 
@@ -222,7 +226,9 @@ func Default() *Config {
 			HotspotChurnWeight:      constants.DefaultHotspotWeight,
 			HotspotComplexityWeight: constants.DefaultHotspotWeight,
 
-			IncludeBlame: constants.DefaultIncludeBlame,
+			IncludeBlame:     constants.DefaultIncludeBlame,
+			IncludeAuthors:   constants.DefaultIncludeAuthors,
+			AnonymizeAuthors: constants.DefaultAnonymizeAuthors,
 
 			// Parallel processing defaults
 			Workers: 0, // Auto-detect CPU count
@@ -357,6 +363,8 @@ func registerHistoryDefaults(v *viper.Viper, defaults *Config) {
 	v.SetDefault("analysis.hotspot_churn_weight", defaults.Analysis.HotspotChurnWeight)
 	v.SetDefault("analysis.hotspot_complexity_weight", defaults.Analysis.HotspotComplexityWeight)
 	v.SetDefault("analysis.include_blame", defaults.Analysis.IncludeBlame)
+	v.SetDefault("analysis.include_authors", defaults.Analysis.IncludeAuthors)
+	v.SetDefault("analysis.anonymize_authors", defaults.Analysis.AnonymizeAuthors)
 }
 
 // Merge merges CLI flag overrides into the configuration.
@@ -392,7 +400,7 @@ func (c *Config) mergeAnalysisSettings(overrides map[string]interface{}) {
 	c.mergeCoverageSettings(overrides)
 	c.mergeDependencySettings(overrides)
 	c.mergeChurnSettings(overrides)
-	mergeBool(&c.Analysis.IncludeBlame, overrides, "include_blame")
+	c.mergeAuthorSettings(overrides)
 	c.mergeWorkerSettings(overrides)
 	c.mergeDiffSettings(overrides)
 	c.mergeExcludePatterns(overrides)

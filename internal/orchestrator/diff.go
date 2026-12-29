@@ -48,12 +48,15 @@ func (o *Orchestrator) diffResult(targetPath string) (*analyzer.AnalysisResult, 
 	return result, nil
 }
 
-// noteHistorySkipped tells users whose config enables history that this kind of
-// run has none.
+// noteHistorySkipped tells users whose config enables history or author metrics
+// that this kind of run has none.
 func (o *Orchestrator) noteHistorySkipped() {
 	kind := partialRun(o.config)
 	if kind != "" && (o.config.Storage.Enabled || o.config.Comparison.Enabled) {
 		fmt.Fprintf(o.errOut(), "Note: %s runs are not saved or compared (storage/comparison skipped)\n", kind)
+	}
+	if kind != "" && o.config.Analysis.IncludeAuthors {
+		fmt.Fprintf(o.errOut(), "Note: %s runs have no author metrics\n", kind)
 	}
 }
 

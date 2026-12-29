@@ -45,3 +45,10 @@ func mergeStringIfNonEmpty(target *string, overrides map[string]interface{}, key
 		*target = val
 	}
 }
+
+// mergeAuthorSettings merges the settings of the parts of a report that name people.
+func (c *Config) mergeAuthorSettings(overrides map[string]interface{}) {
+	mergeBool(&c.Analysis.IncludeBlame, overrides, "include_blame")
+	mergeBool(&c.Analysis.IncludeAuthors, overrides, "include_authors")
+	mergeBool(&c.Analysis.AnonymizeAuthors, overrides, "anonymize_authors")
+}
