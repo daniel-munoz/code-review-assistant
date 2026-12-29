@@ -28,7 +28,8 @@ func TestBuiltinPresets_Values(t *testing.T) {
 			MinCoverageThreshold: 30, MaxImports: 15, MaxExternalDependencies: 15,
 			DetectMagicNumbers: false, DetectDuplicateErrors: false,
 			DetectNonNullAssertions: true, DetectRunBlocking: true, DetectCircularDeps: true,
-			ChurnThreshold: 500,
+			ChurnThreshold:   500,
+			HotspotThreshold: 70,
 		}},
 		{"standard", AnalysisConfig{
 			LargeFileThreshold: 500, LongFunctionThreshold: 50, ComplexityThreshold: 10,
@@ -36,7 +37,8 @@ func TestBuiltinPresets_Values(t *testing.T) {
 			MinCoverageThreshold: 50, MaxImports: 10, MaxExternalDependencies: 10,
 			DetectMagicNumbers: true, DetectDuplicateErrors: true,
 			DetectNonNullAssertions: true, DetectRunBlocking: true, DetectCircularDeps: true,
-			ChurnThreshold: 300,
+			ChurnThreshold:   300,
+			HotspotThreshold: 50,
 		}},
 		{"strict", AnalysisConfig{
 			LargeFileThreshold: 300, LongFunctionThreshold: 30, ComplexityThreshold: 7,
@@ -44,7 +46,8 @@ func TestBuiltinPresets_Values(t *testing.T) {
 			MinCoverageThreshold: 80, MaxImports: 7, MaxExternalDependencies: 7,
 			DetectMagicNumbers: true, DetectDuplicateErrors: true,
 			DetectNonNullAssertions: true, DetectRunBlocking: true, DetectCircularDeps: true,
-			ChurnThreshold: 200,
+			ChurnThreshold:   200,
+			HotspotThreshold: 40,
 		}},
 	}
 

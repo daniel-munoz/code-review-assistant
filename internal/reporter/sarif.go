@@ -36,6 +36,7 @@ var sarifRuleCatalog = map[string]struct {
 	"long_function":            {"Function exceeds the configured length threshold", "warning"},
 	"high_complexity":          {"Function exceeds the configured cyclomatic complexity threshold", "warning"},
 	"high_churn":               {"File changed a lot for its size in the measured period", "note"},
+	"hotspot":                  {"Complex file that changes often, compared with the other files", "note"},
 	"too_many_parameters":      {"Function has more parameters than the configured maximum", "warning"},
 	"deep_nesting":             {"Code is nested deeper than the configured maximum", "warning"},
 	"too_many_returns":         {"Function has more return statements than the configured maximum", "note"},

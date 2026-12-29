@@ -59,6 +59,7 @@ func (mr *MarkdownReporter) Report(result *analyzer.AnalysisResult, comp *compar
 	mr.writeAggregateMetrics(result.Metrics)
 	mr.writeLargestFiles(result.Metrics.LargestFiles)
 	mr.writeMostComplexFunctions(result.Metrics.MostComplexFunctions)
+	mr.writeHotspots(result.Hotspots)
 	mr.writeChurn(result.Churn)
 	mr.writeCoverageReport(result.Coverage)
 	mr.writeDependencyReport(result.Dependencies)
@@ -322,6 +323,9 @@ func (mr *MarkdownReporter) writeFileDetails(files []*analyzer.FileAnalysis) {
 		fmt.Fprintf(mr.output, "- **Comment Ratio:** %.1f%%\n", file.Metrics.CommentRatio()*constants.PercentageMultiplier)
 		if file.Churn != nil {
 			fmt.Fprintf(mr.output, "- **Churn:** %s\n", describeChurn(file.Churn))
+		}
+		if file.Hotspot != nil {
+			fmt.Fprintf(mr.output, "- **Hotspot Score:** %s\n", describeHotspot(file.Hotspot))
 		}
 
 		if file.LargeFile {

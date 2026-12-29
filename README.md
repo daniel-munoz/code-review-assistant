@@ -36,6 +36,7 @@ A comprehensive CLI tool that analyzes codebases to provide actionable insights 
 - **Large File Detection**: Identify files exceeding size thresholds
 - **Long Function Detection**: Flag functions that may need refactoring
 - **Code Churn**: Shows which files changed most in the git history, for their size ([details](#code-churn))
+- **Hotspots**: Ranks the files that change often and are complex, with a recommendation for each ([details](#hotspots))
 
 ### Anti-Pattern Detection
 
@@ -291,7 +292,7 @@ projects:
 | `language` | no | As in the `language` setting. Default: detected |
 | `shared` | no | Directories whose files belong to this project too |
 | `exclude_patterns` | no | More patterns to skip, relative to the project |
-| `analysis` | no | Settings of the main `analysis` section for this project only, except `exclude_patterns`, `workers` and the [churn](#code-churn) settings other than `churn_threshold` |
+| `analysis` | no | Settings of the main `analysis` section for this project only, except `exclude_patterns`, `workers`, the [churn](#code-churn) settings other than `churn_threshold`, and the [hotspot](#hotspots) settings other than `hotspot_threshold` |
 
 - Files in a `shared` directory are checked with the limits of each project that lists it. Totals count them once, and so does the list of issues. An issue that only one project's limits flag belongs to that project only.
 - Command-line flags win over the settings of a project. `analysis.exclude_patterns` applies to every project, relative to the analyzed directory.
@@ -514,6 +515,41 @@ In JSON, each file has its numbers and `result.churn` has the totals. They are a
 
 `max_commits` is there if you set a limit, and `shallow_clone` is `true` if commits are missing.
 
+### Hotspots
+
+A hotspot is a file that changes often and is complex, so it's a good place to start improving. The idea comes from Adam Tornhill's book *Your Code as a Crime Scene*. A full run finds them whenever it measures [churn](#code-churn), over the same commits and files.
+
+```bash
+code-review-assistant analyze .                            # list the 10 files with the highest scores
+code-review-assistant analyze . --hotspot-count 25         # list more
+code-review-assistant analyze . --hotspot-threshold 70     # report fewer as issues
+```
+
+- **Score**: the commits that changed a file and the complexity of all its functions together, each as a part of the highest one in the run, multiplied. It is the geometric mean of the two, from 0 to 100. With at most 10 commits and a complexity of at most 200, a file with 5 commits and a complexity of 100 scores 50. A file needs both: a complex file that nobody touches scores 0, and a simple one that changes a lot stays low.
+- **Commits, not lines**: the churn section compares files by changed lines for their size. Here that would hide large files, which are often the worst hotspots.
+- **Weights**: raise `analysis.hotspot_churn_weight` or `analysis.hotspot_complexity_weight` to make one of the two count more. Only the ratio matters.
+- Console, Markdown and HTML reports list the hotspots with their score, both ranks and a recommendation. The HTML report also has a chart of all files that changed. SARIF has only the issues.
+- A file is a `hotspot` issue if its score is above `analysis.hotspot_threshold` (default: 50), at least 3 commits changed it, and it has a function over `complexity_threshold`. Its severity is `info`, so it never makes `--fail-on` fail a build.
+- Scores compare the files of one run. They can change when other files do, and the top file can still score 100 after you improve it.
+- With `--language all` and `--project all`, all files are ranked together. A project can have a `hotspot_threshold` of its own.
+
+In JSON, each file has its score and `result.hotspots` has the list. Both are absent when churn was not measured:
+
+```json
+{
+  "files": [{ "path": "internal/app.go", "hotspot": { "score": 73.5, "churn_rank": 2, "complexity_rank": 1, "complexity": 84 } }],
+  "hotspots": {
+    "churn_weight": 1,
+    "complexity_weight": 1,
+    "files_ranked": 57,
+    "top_files": [{
+      "path": "internal/app.go", "score": 73.5, "churn_rank": 2, "complexity_rank": 1, "complexity": 84, "commits": 9,
+      "recommendation": "Split up App.Run (complexity 21, limit 10)."
+    }]
+  }
+}
+```
+
 ### HTML Dashboard
 
 `--format html` writes a single page that you can open, email or attach to a build:
@@ -526,10 +562,11 @@ In JSON, each file has its numbers and `result.churn` has the totals. They are a
 - **Sorting**: click a column header, and click it again to reverse the order.
 - **Navigation**: sections fold, and most numbers at the top link to their details. The error, warning and info counts also filter the issues.
 - **Complexity by directory**: a treemap with a tile for every directory that has source files. Size is lines of code, without comments and blank lines. Color is the average complexity per function: green at 0, yellow at half of `analysis.complexity_threshold`, and red from that limit on. The heatmap of files uses the same colors. Hover over a tile for details, click a directory to open it and see its files, and use the path above the map to go back. The arrow keys and Enter work too. **Download SVG** and **Download PNG** save the directory that is open, which is not part of the link.
+- **Hotspots**: a chart of the files that changed, by commits and total complexity. The ones in the list are red. Hover over a dot for its numbers.
 - **Dependency graph**: checkboxes show or hide internal, external and standard library packages. It starts with internal ones only. Click a package to highlight what it imports and what imports it. Circular dependencies are red, and the layout is the same every time. These choices are not part of the link.
 - **Historical trends**: with storage on (`--save-report`) and at least one earlier run, each metric has its own chart, with this report as the latest run. See below.
 
-Search, filters, sorting and the directory treemap work offline. The other charts load Chart.js and vis-network from a CDN. Without JavaScript, all the tables and issues are still there.
+Search, filters, sorting, the directory treemap and the hotspot chart work offline. The other charts load Chart.js and vis-network from a CDN. Without JavaScript, all the tables and issues are still there.
 
 The historical trends cover average complexity, issues, coverage, lines and functions:
 
@@ -561,8 +598,8 @@ code-review-assistant analyze . --dep-graph-format svg --dep-graph-types interna
 
 `--format sarif` writes a [SARIF 2.1.0](https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html) report that GitHub code scanning and [reviewdog](https://github.com/reviewdog/reviewdog) turn into inline pull request annotations.
 
-- One rule per check, with stable IDs: `too-many-parameters`, `high-complexity`, `long-function`, `deep-nesting`, `too-many-returns`, `magic-number`, `duplicate-error-handling`, `large-file`, `high-churn`, `non-null-assertion`, `run-blocking`.
-- Severities map to SARIF levels: `error` → `error`, `warning` → `warning`, `info` → `note`. File-level findings (such as `large-file` and `high-churn`) point at line 1.
+- One rule per check, with stable IDs: `too-many-parameters`, `high-complexity`, `long-function`, `deep-nesting`, `too-many-returns`, `magic-number`, `duplicate-error-handling`, `large-file`, `high-churn`, `hotspot`, `non-null-assertion`, `run-blocking`.
+- Severities map to SARIF levels: `error` → `error`, `warning` → `warning`, `info` → `note`. File-level findings (such as `large-file`, `high-churn` and `hotspot`) point at line 1.
 - Paths are relative to the git repository root, so annotations land on the right lines even when you analyze a subdirectory.
 - Project-level findings (low coverage, too many imports or external dependencies, circular dependencies, low comment ratio) have no file location, so they are **not** included in SARIF. Use another format to see them.
 
@@ -910,6 +947,10 @@ analysis:
   churn_days: 90                 # Days of history (0 = all)
   churn_threshold: 300           # Changed lines, as a percentage of the file's lines (0 = off)
 
+  # Hotspots: files with high churn and high complexity
+  hotspot_threshold: 50          # Score from 0 to 100 (0 = off)
+  hotspot_count: 10              # Files to list
+
 output:
   format: "console"              # Output format: console, markdown, json, html
   verbose: false                 # Show detailed per-file metrics
@@ -962,6 +1003,10 @@ comparison:
 | `analysis.churn_max_commits` | `0` | a whole number, 0 or more | 0 to 100000 | Latest commits to measure (0 = no limit) |
 | `analysis.churn_threshold` | `300` | a whole number, 0 or more | 0 to 5000 | Changed lines before a file is reported, as a percentage of its lines (0 = off) |
 | `analysis.churn_exclude_patterns` | `**/migrations/**`, `**/generated/**`, `**/*.generated.*`, `**/*_pb2.py` | a list of text |  | Glob patterns to leave out of churn only |
+| `analysis.hotspot_threshold` | `50` | a whole number, 0 to 100 | 0 to 100 | Score before a file is reported as a [hotspot](#hotspots) (0 = off) |
+| `analysis.hotspot_count` | `10` | a whole number, 1 or more | 1 to 100 | Hotspots to list |
+| `analysis.hotspot_churn_weight` | `1` | a number, 0.1 to 10 | 0.1 to 10 | How much the commits count in the score |
+| `analysis.hotspot_complexity_weight` | `1` | a number, 0.1 to 10 | 0.1 to 10 | How much the complexity counts in the score |
 | `analysis.workers` | `0` | a whole number, 0 or more | 0 to 256 | Files analyzed at once (0 = one per CPU, 1 = sequential) |
 | `output.format` | `console` | `console`, `markdown`, `md`, `json`, `html`, `sarif` |  | Report format |
 | `output.verbose` | `false` | true or false |  | Show per-file details |
@@ -1129,6 +1174,7 @@ code-review-assistant analyze . --preset=strict --branch=origin/main --format sa
 | `max_imports` | 15 | 10 | 7 |
 | `max_external_dependencies` | 15 | 10 | 7 |
 | `churn_threshold` | 500 | 300 | 200 |
+| `hotspot_threshold` | 70 | 50 | 40 |
 | `detect_magic_numbers` | false | true | true |
 | `detect_duplicate_errors` | false | true | true |
 | `detect_non_null_assertions` | true | true | true |
@@ -1188,7 +1234,7 @@ code-review-assistant analyze [path] [flags]
 - `--diff-file` - Analyze only files changed by a patch file (e.g. `--diff-file=patch.diff`)
 - `--changed-lines` - With a diff flag, report only issues in changed code. See [Changed Lines Only](#changed-lines-only)
 - `--diff-context` - With `--changed-lines`, lines around a change that count as changed (default: 3)
-- `--quick` - Per-file checks only: skip coverage, dependency analysis and churn. The run isn't saved or compared
+- `--quick` - Per-file checks only: skip coverage, dependency analysis, churn and hotspots. The run isn't saved or compared
 - `--with-coverage` - Run coverage analysis in diff mode
 - `--with-deps` - Run dependency analysis in diff mode (parses the whole project)
 - `--fail-on` - Exit non-zero when issues at or above this severity are found: none, warning, error (default: none). See [Exit Codes](#exit-codes)
@@ -1209,6 +1255,10 @@ code-review-assistant analyze [path] [flags]
 - `--churn-days` - Days of history to measure (default: 90, 0 = all)
 - `--churn-max-commits` - Measure at most this many of the latest commits (default: 0 = no limit)
 - `--churn-threshold` - Changed lines before a file is reported, as a percentage of its size (default: 300, 0 = off)
+
+**Hotspot Flags** (see [Hotspots](#hotspots)):
+- `--hotspot-threshold` - Score from 0 to 100 before a file is reported (default: 50, 0 = off)
+- `--hotspot-count` - How many hotspots to list (default: 10)
 
 **Output & Storage Flags:**
 - `--format, -f` - Output format: console, markdown, json, html, sarif (default: console)
@@ -1709,7 +1759,6 @@ code-review-assistant analyze . --save-report --storage-path /custom/path
 Future enhancements will be prioritized based on user feedback:
 
 - Additional language support (Rust, C#, etc.)
-- Hotspots: files with both high churn and high complexity
 - Multi-repository analysis
 - Custom rules engine with plugin support
 

@@ -128,7 +128,7 @@ func init() {
 	analyzeCmd.Flags().IntVar(&maxExternalDependencies, "max-external-dependencies", 0, "maximum external dependencies per package")
 	analyzeCmd.Flags().BoolVar(&detectCircularDeps, "detect-circular-deps", true, "detect circular dependencies between packages")
 
-	addChurnFlags(analyzeCmd)
+	addHistoryFlags(analyzeCmd)
 
 	// Phase 3: Storage and comparison flags
 	analyzeCmd.Flags().BoolVar(&saveReport, "save-report", false, "save report to storage for historical tracking")
@@ -187,7 +187,7 @@ func runAnalyze(cmd *cobra.Command, args []string) error {
 	if err := validatePath(targetPath); err != nil {
 		return err
 	}
-	if err := errors.Join(validateDiffFlags(cmd), validateDepGraphFlags(cmd), validateChurnFlags(), validateWatchFlags(cmd)); err != nil {
+	if err := errors.Join(validateDiffFlags(cmd), validateDepGraphFlags(cmd), validateChurnFlags(), validateHotspotFlags(), validateWatchFlags(cmd)); err != nil {
 		return err
 	}
 	if err := validateFailOn(failOn); err != nil {
@@ -249,6 +249,7 @@ func buildOverridesMap(cmd *cobra.Command) map[string]interface{} {
 	addCoverageOverrides(overrides, cmd)
 	addDependencyOverrides(overrides, cmd)
 	addChurnOverrides(overrides, cmd)
+	addHotspotOverrides(overrides, cmd)
 	addOutputOverrides(overrides, cmd)
 	addStorageOverrides(overrides, cmd)
 	addDiffOverrides(overrides)

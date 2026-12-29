@@ -132,6 +132,7 @@ func merge(projectPath string, parts []part) *AnalysisResult {
 	merged.TotalFiles, merged.TotalFunctions = len(files), len(functions)
 	merged.Metrics = calculateAggregateMetrics(files, functions)
 	merged.Churn = combineChurn(parts, merged.Files)
+	merged.Hotspots = combineHotspots(parts, merged.Files)
 	merged.Scope = combineScopes(parts, merged.Issues)
 	return merged
 }
