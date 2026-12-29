@@ -118,16 +118,18 @@ func (c *HotspotChart) place() {
 	}
 }
 
+// roundSteps are the distances between the numbers on an axis, up to a power of 10.
+var roundSteps = []int{1, 2, 5}
+
 // axisTicks returns round numbers from 0 to the highest value or just above it.
 func axisTicks(highest int) []int {
-	const most = 5 // Steps on an axis
-	step := 1
-	for scale := 1; highest > step*most; scale *= 10 {
-		for _, step = range []int{scale, 2 * scale, 5 * scale} {
-			if highest <= step*most {
-				break
-			}
+	const mostSteps, base = 5, 10
+	step := roundSteps[0]
+	for i, scale := 0, 1; step*mostSteps < highest; i++ {
+		if i == len(roundSteps) {
+			i, scale = 0, scale*base
 		}
+		step = roundSteps[i] * scale
 	}
 	ticks := []int{0}
 	for last := 0; last < highest; {
