@@ -24,7 +24,7 @@ A run goes `cmd` → `orchestrator` → language provider (parse) → `analyzer`
 | Path | What it holds |
 |------|---------------|
 | `main.go`, `cmd/` | Entry point, Cobra commands, flags, exit codes |
-| `internal/orchestrator/` | Runs the pipeline, including diff mode, `--language all` (`languages.go`), `--project` (`projects.go`) and `--watch` (`watch.go`, with unchanged files kept in memory by `reuse.go`) |
+| `internal/orchestrator/` | Runs the pipeline, including diff mode, `--language all` (`languages.go`), `--project` (`projects.go`), past commits (`commits.go`) and `--watch` (`watch.go`, with unchanged files kept in memory by `reuse.go`) |
 | `internal/language/` | `Language` interface, registry, auto-detection |
 | `internal/language/{golang,python,javascript,kotlin,java}/` | One provider per language |
 | `internal/language/jvm/` | What Java and Kotlin share: coverage with Gradle and Maven, JaCoCo reports, package dependencies |
@@ -41,7 +41,7 @@ A run goes `cmd` → `orchestrator` → language provider (parse) → `analyzer`
 | `internal/storage/`, `internal/comparison/` | Report history (file or SQLite) and run-to-run comparison |
 | `internal/source/` | Reads the files to analyze, with staged content in place of the disk for `--staged` |
 | `internal/hooks/` | Git hook scripts and their installer |
-| `internal/git/`, `internal/parallel/`, `internal/status/` | Git diff, metadata and history (for churn), worker pool, live progress |
+| `internal/git/`, `internal/parallel/`, `internal/status/` | Git diff, metadata, history (for churn) and past commits, worker pool, live progress |
 | `internal/watch/`, `internal/notify/` | File changes with debounce, and desktop notifications, for `--watch` |
 | `testdata/` | Fixtures per language (Go is in `sample/`, several languages together in `polyglot/`) |
 
