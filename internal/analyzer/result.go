@@ -39,6 +39,11 @@ type AnalysisResult struct {
 	Dependencies   *DependencyReport `json:"dependencies,omitempty"`
 	Scope          *Scope            `json:"scope,omitempty"`  // Set only for diff-based runs
 	Preset         string            `json:"preset,omitempty"` // Active preset label; empty when none
+
+	// Languages has the numbers of each language, by name. It is nil, and absent
+	// from JSON, unless the run was over several languages (--language all). The
+	// fields above are then over all of them.
+	Languages []*LanguageSummary `json:"languages,omitzero"`
 }
 
 // Scope describes the subset of the project a diff-based run analyzed.
@@ -112,7 +117,8 @@ type FunctionInfo struct {
 type FileAnalysis struct {
 	Path      string              `json:"path"`
 	Metrics   *parser.FileMetrics `json:"metrics"`
-	LargeFile bool                `json:"large_file"` // Exceeds threshold
+	LargeFile bool                `json:"large_file"`         // Exceeds threshold
+	Language  string              `json:"language,omitempty"` // Set only with --language all
 }
 
 // CoverageReport contains test coverage analysis results.
@@ -145,6 +151,7 @@ type PackageCoverage struct {
 	Coverage    float64 `json:"coverage"`
 	Error       string  `json:"error,omitempty"`
 	Skipped     bool    `json:"skipped"`
+	Language    string  `json:"language,omitempty"` // Set only with --language all
 }
 
 // DependencyReport contains comprehensive dependency analysis results.
@@ -189,6 +196,7 @@ type PackageDependencies struct {
 	ExternalImports     []string `json:"external_imports"`
 	TotalImports        int      `json:"total_imports"`
 	ExternalImportCount int      `json:"external_import_count"`
+	Language            string   `json:"language,omitempty"` // Set only with --language all
 }
 
 // CircularDependency represents a circular import dependency between packages.
@@ -201,5 +209,6 @@ type PackageDependencies struct {
 // Circular dependencies prevent compilation and indicate architectural
 // problems that should be resolved by restructuring package boundaries.
 type CircularDependency struct {
-	Cycle []string `json:"cycle"` // The circular dependency chain
+	Cycle    []string `json:"cycle"`              // The circular dependency chain
+	Language string   `json:"language,omitempty"` // Set only with --language all
 }

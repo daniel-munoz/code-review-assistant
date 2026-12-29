@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer"
@@ -49,12 +51,15 @@ type Orchestrator struct {
 	stderr      io.Writer                // Warnings and notes (stdout carries only the report)
 	fullMetrics []*parser.FileMetrics    // Diff mode with --with-deps: whole-project metrics for dependency analysis
 	result      *analyzer.AnalysisResult // Result of the last successful analysis, for exit-code decisions
+
+	languageRuns []*Orchestrator // With --language all: one for each language, in place of lang, parser and analyzer
+	coverageTurn *sync.Mutex     // In a languageRun: held while its test suite runs
 }
 
 // New creates a new Orchestrator with the given configuration.
 //
 // This function initializes all pipeline components:
-//   - Language: detects or uses configured language for analysis
+//   - Language: detects or uses configured language for analysis, or all of them
 //   - Parser: for AST-based metrics extraction
 //   - Analyzer: for applying thresholds and detecting issues
 //   - Reporter: for formatted output (based on config.Output.Format)
@@ -64,41 +69,16 @@ type Orchestrator struct {
 // The targetPath is used for language auto-detection when config.Language is "auto".
 // Returns an error if component creation fails.
 func New(cfg *config.Config, targetPath string) (*Orchestrator, error) {
-	// Create status reporter (needed by analyzer and parser)
-	statusReporter := status.NewReporter(&cfg.Output)
-
-	// Get language provider (detect or use configured)
-	lang, err := getLanguage(cfg, targetPath)
-	if err != nil {
-		return nil, fmt.Errorf("failed to detect language: %w", err)
-	}
-
-	// Merge language-specific exclude patterns with config patterns
-	langPatterns := lang.DefaultExcludePatterns()
-	if len(langPatterns) > 0 {
-		cfg.Analysis.ExcludePatterns = mergeExcludePatterns(cfg.Analysis.ExcludePatterns, langPatterns)
-	}
-
 	partial := partialRun(cfg)
 	if partial != "" {
 		// Coverage is whole-project: partial runs include it only on request.
 		cfg.Analysis.EnableCoverage = cfg.Analysis.Diff.WithCoverage
 	}
 
-	o := &Orchestrator{
-		config: cfg,
-		lang:   lang,
-		parser: lang.Parser(cfg.Analysis.Workers),
-		status: statusReporter,
-		stderr: os.Stderr,
-	}
-
-	detectorRunner, err := rules.NewRunner(lang.DetectorRunner(&cfg.Analysis), cfg.CustomRules, lang.Name(), targetPath)
-	if err != nil {
+	o := &Orchestrator{config: cfg, status: status.NewReporter(&cfg.Output), stderr: os.Stderr}
+	if err := o.setUpLanguages(targetPath); err != nil {
 		return nil, err
 	}
-	coverageRunner := lang.CoverageRunner(&cfg.Analysis, statusReporter)
-	o.analyzer = analyzer.NewAnalyzer(&cfg.Analysis, statusReporter, detectorRunner, coverageRunner, o.depFactory())
 
 	// Create reporter
 	r, err := reporter.NewReporter(&cfg.Output)
@@ -119,6 +99,38 @@ func New(cfg *config.Config, targetPath string) (*Orchestrator, error) {
 		return nil, err
 	}
 	return o, nil
+}
+
+// setUpLanguages prepares the configured or detected language, or all of them.
+func (o *Orchestrator) setUpLanguages(targetPath string) error {
+	if o.config.Language == AllLanguages {
+		return o.newLanguageRuns(targetPath)
+	}
+	lang, err := getLanguage(o.config, targetPath)
+	if err != nil {
+		return fmt.Errorf("failed to detect language: %w", err)
+	}
+	return o.setUpLanguage(lang, targetPath)
+}
+
+// setUpLanguage creates the parser and the analyzer of a language, and adds its
+// default exclude patterns to the configured ones.
+func (o *Orchestrator) setUpLanguage(lang language.Language, targetPath string) error {
+	cfg := o.config
+	cfg.Analysis.ExcludePatterns = mergeExcludePatterns(cfg.Analysis.ExcludePatterns, lang.DefaultExcludePatterns())
+
+	o.lang = lang
+	o.parser = lang.Parser(cfg.Analysis.Workers)
+	detectorRunner, err := rules.NewRunner(lang.DetectorRunner(&cfg.Analysis), cfg.CustomRules, lang.Name(), targetPath)
+	if err != nil {
+		return err
+	}
+	coverageRunner := lang.CoverageRunner(&cfg.Analysis, o.status)
+	if o.coverageTurn != nil {
+		coverageRunner = oneAtATime(coverageRunner, o.coverageTurn, lang.DisplayName())
+	}
+	o.analyzer = analyzer.NewAnalyzer(&cfg.Analysis, o.status, detectorRunner, coverageRunner, o.depFactory())
+	return nil
 }
 
 // setUpHistory opens the storage and creates the comparator, where enabled.
@@ -172,7 +184,7 @@ func partialRun(cfg *config.Config) string {
 // Otherwise, it looks up the specified language by name.
 func getLanguage(cfg *config.Config, targetPath string) (language.Language, error) {
 	langName := cfg.Language
-	if langName == "" || langName == "auto" {
+	if isAuto(langName) {
 		// Auto-detect from project files
 		lang, err := language.DetectLanguage(targetPath)
 		if err != nil {
@@ -258,6 +270,7 @@ func (o *Orchestrator) Run(targetPath string) error {
 		return o.runDiff(targetPath)
 	}
 	o.noteHistorySkipped()
+	o.noteOtherLanguages(targetPath)
 
 	ctx := context.Background()
 
@@ -271,19 +284,13 @@ func (o *Orchestrator) Run(targetPath string) error {
 	}
 	previousReport, previousTimestamp := o.loadPreviousReport(ctx, targetPath)
 
-	// Stage 2: Parse and validate files
-	o.status.Update(fmt.Sprintf("[PARSE] Discovering %s files...", o.lang.DisplayName()))
-	fileMetrics, parseErrors := o.parseAndValidate(targetPath)
-	o.reportParseErrors(parseErrors)
-
-	if len(fileMetrics) == 0 {
-		return fmt.Errorf("no %s files found to analyze in %s", o.lang.DisplayName(), targetPath)
-	}
-
-	// Stage 3: Analyze the parsed metrics (status reporting delegated to analyzer)
-	result, err := o.analyzer.Analyze(targetPath, fileMetrics)
+	// Stages 2 and 3: Parse the files and analyze their metrics
+	result, err := o.analyzeProject(targetPath)
 	if err != nil {
 		return fmt.Errorf("analysis failed: %w", err)
+	}
+	if result == nil {
+		return o.noFilesError(targetPath)
 	}
 	result.Preset = o.config.Preset
 
@@ -293,8 +300,10 @@ func (o *Orchestrator) Run(targetPath string) error {
 	}
 	comparisonResult := o.runComparison(result, previousReport, previousTimestamp)
 	if comparisonResult != nil {
-		if note := comparisonResult.PresetMismatchNote(); note != "" {
-			fmt.Fprintf(o.errOut(), "Warning: %s\n", note)
+		for _, note := range []string{comparisonResult.PresetMismatchNote(), comparisonResult.LanguageMismatchNote()} {
+			if note != "" {
+				fmt.Fprintf(o.errOut(), "Warning: %s\n", note)
+			}
 		}
 	}
 
@@ -309,6 +318,31 @@ func (o *Orchestrator) Run(targetPath string) error {
 	o.saveReportIfEnabled(ctx, targetPath, result)
 
 	return nil
+}
+
+// analyzeProject parses and analyzes the whole project. It returns nil if there
+// are no files to analyze.
+func (o *Orchestrator) analyzeProject(targetPath string) (*analyzer.AnalysisResult, error) {
+	if o.languageRuns != nil {
+		return o.analyzeLanguages(targetPath, func(run *Orchestrator) (*analyzer.AnalysisResult, error) {
+			return run.analyzeProject(targetPath)
+		})
+	}
+
+	o.status.Update(fmt.Sprintf("[PARSE] Discovering %s files...", o.lang.DisplayName()))
+	fileMetrics, parseErrors := o.parseAndValidate(targetPath)
+	o.reportParseErrors(parseErrors)
+	if len(fileMetrics) == 0 {
+		return nil, nil
+	}
+	return o.analyzer.Analyze(targetPath, fileMetrics) // Reports its own status
+}
+
+func (o *Orchestrator) noFilesError(targetPath string) error {
+	if o.languageRuns != nil {
+		return fmt.Errorf("no source files of any supported language found to analyze in %s", targetPath)
+	}
+	return fmt.Errorf("no %s files found to analyze in %s", o.lang.DisplayName(), targetPath)
 }
 
 // loadPreviousReport loads the most recent report for comparison
@@ -337,16 +371,18 @@ func (o *Orchestrator) reportParseErrors(parseErrors []error) {
 		return
 	}
 
-	fmt.Fprintf(o.errOut(), "Warning: %d files failed to parse:\n", len(parseErrors))
+	var text strings.Builder // One write, so that other languages can't cut in
+	fmt.Fprintf(&text, "Warning: %d files failed to parse:\n", len(parseErrors))
 	maxErrors := 5
 	for i, err := range parseErrors {
 		if i >= maxErrors {
-			fmt.Fprintf(o.errOut(), "  ... and %d more errors\n", len(parseErrors)-maxErrors)
+			fmt.Fprintf(&text, "  ... and %d more errors\n", len(parseErrors)-maxErrors)
 			break
 		}
-		fmt.Fprintf(o.errOut(), "  - %v\n", err)
+		fmt.Fprintf(&text, "  - %v\n", err)
 	}
-	fmt.Fprintln(o.errOut())
+	fmt.Fprintln(&text)
+	fmt.Fprint(o.errOut(), text.String())
 }
 
 // runComparison runs comparison if enabled and previous report exists

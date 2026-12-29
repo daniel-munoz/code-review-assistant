@@ -11,30 +11,37 @@ const detectorSelect = byId('filter-detector');
 const severityBoxes = all('input[name="severity"]');
 const chips = byId('active-filters');
 const clearButton = byId('clear-filters');
+const languageTabs = all('[data-language-tab]');
+const views = all('[data-view]');
 
 const issues = all('#issue-list [data-item]').map(element => ({
     element,
     severity: element.dataset.severity,
     detector: element.dataset.detector,
     file: element.dataset.file,
+    language: element.dataset.language,
     text: searchText(element)
 }));
 
 // Everything else that the search covers: table rows, files and packages.
 const entries = all('[data-item]')
     .filter(element => !element.closest('#issue-list'))
-    .map(element => ({ element, text: searchText(element) }));
+    .map(element => {
+        const view = element.closest('[data-view]');
+        return { element, text: searchText(element), language: element.dataset.language, view: view ? view.dataset.view : undefined };
+    });
 
 const groups = all('[data-group]').map(element => {
     const note = document.createElement('p');
     note.className = 'no-matches';
-    note.textContent = 'Nothing here matches the active filters.';
     note.hidden = true;
     element.after(note);
-    return { element, note, items: all('[data-item]', element) };
+    const items = issues.concat(entries).filter(item => element.contains(item.element));
+    return { element, note, items, saysEmpty: element.closest('[data-says-empty]') !== null };
 });
 
 let filters = emptyFilters();
+let shownLanguage = '';
 
 function searchText(element) {
     return (element.textContent + ' ' + (element.dataset.text || '')).replace(/\s+/g, ' ').toLowerCase();
@@ -50,6 +57,7 @@ function setFilters(next) {
 }
 
 function applyFilters() {
+    showLanguage(filters.language);
     const matches = issueMatcher(filters);
     const words = searchWords(filters.q);
     let shownIssues = 0, shownEntries = 0;
@@ -59,16 +67,19 @@ function applyFilters() {
         if (show) shownIssues++;
     });
     entries.forEach(entry => {
-        const show = matchesWords(entry.text, words);
+        const show = inLanguage(entry, filters.language) && matchesWords(entry.text, words);
         entry.element.hidden = !show;
         if (show) shownEntries++;
     });
 
-    const active = formatFilterHash(filters) !== '';
+    const active = isNarrowed(filters);
     groups.forEach(group => {
-        const matched = group.items.some(item => !item.hidden);
+        const matched = group.items.some(item => !item.element.hidden);
+        const available = group.items.some(item => inLanguage(item, filters.language));
         group.element.hidden = !matched;
-        group.note.hidden = matched;
+        // The section itself says so when a language has no results.
+        group.note.hidden = matched || (!available && group.saysEmpty);
+        group.note.textContent = available ? 'Nothing here matches the active filters.' : 'Nothing to list for this language.';
         // Open what the filters narrowed, or the result would stay out of sight.
         if (active && (group.element.id === 'issue-list' || (matched && words.length > 0))) {
             openAround(group.element);
@@ -81,9 +92,10 @@ function applyFilters() {
 
 function showStatus(shownIssues, shownEntries, searching) {
     const count = (shown, total, noun) => shown.toLocaleString('en-US') + ' of ' + total.toLocaleString('en-US') + ' ' + noun;
+    const available = items => items.filter(item => inLanguage(item, filters.language)).length;
     const parts = [];
-    if (issues.length > 0) parts.push(count(shownIssues, issues.length, 'issues'));
-    if (searching && entries.length > 0) parts.push(count(shownEntries, entries.length, 'table rows, files and packages'));
+    if (issues.length > 0) parts.push(count(shownIssues, available(issues), 'issues'));
+    if (searching && entries.length > 0) parts.push(count(shownEntries, available(entries), 'table rows, files and packages'));
     byId('filter-status').textContent = parts.length > 0 ? 'Showing ' + parts.join(' and ') : '';
 }
 
@@ -95,6 +107,22 @@ function showChips(active) {
     if (filters.detector) addChip('Detector', detectorLabel(filters.detector), { detector: '' });
     if (filters.file) addChip('File', filters.file, { file: '' });
     clearButton.hidden = !active;
+}
+
+// showLanguage switches everything outside the filtered lists to a language tab.
+// The scripts of the charts listen for the event, and read the language from the
+// body when they start.
+function showLanguage(language) {
+    if (language === shownLanguage) return;
+    shownLanguage = language;
+    document.body.dataset.language = language;
+    languageTabs.forEach(tab => tab.setAttribute('aria-pressed', String(tab.dataset.languageTab === language)));
+    views.forEach(view => { view.hidden = view.dataset.view !== language; });
+    Array.from(detectorSelect ? detectorSelect.options : []).filter(option => option.value).forEach(option => {
+        const count = issues.filter(issue => issue.detector === option.value && inLanguage(issue, language)).length;
+        option.textContent = option.textContent.replace(/ \(\d+\)$/, '') + ' (' + count + ')';
+    });
+    document.dispatchEvent(new Event('languagechange:report'));
 }
 
 function addChip(name, value, change) {
@@ -136,7 +164,8 @@ function readControls() {
         q: searchBox.value.trim(),
         severity: severityBoxes.filter(box => box.checked).map(box => box.value),
         detector: detectorSelect ? detectorSelect.value : filters.detector,
-        file: fileBox ? fileBox.value.trim() : filters.file
+        file: fileBox ? fileBox.value.trim() : filters.file,
+        language: filters.language
     };
     applyFilters();
     updateHash();
@@ -149,9 +178,12 @@ let applyTimer;
 }));
 severityBoxes.concat(detectorSelect || []).forEach(control => control.addEventListener('change', readControls));
 clearButton.addEventListener('click', () => {
-    setFilters(emptyFilters());
+    setFilters(Object.assign(emptyFilters(), { language: filters.language }));
     searchBox.focus();
 });
+languageTabs.forEach(tab => tab.addEventListener('click', () => {
+    setFilters(Object.assign({}, filters, { language: tab.dataset.languageTab }));
+}));
 
 // URL hash
 
@@ -169,6 +201,8 @@ function updateHash() {
 function followHash() {
     if (location.hash === '' || hasFilterParams(location.hash)) {
         filters = parseFilterHash(location.hash);
+        // A shared link can name a language that this report doesn't have.
+        if (!languageTabs.some(tab => tab.dataset.languageTab === filters.language)) filters.language = '';
         showInControls();
         applyFilters();
         if (filters.severity.length > 0 || filters.detector || filters.file) reveal('issues');
@@ -201,7 +235,9 @@ all('a.stat-card').forEach(card => card.addEventListener('click', event => {
     const { severity, detector } = card.dataset;
     // Show exactly the issues that the card counts, so drop the other filters.
     if (severity || detector) {
-        setFilters(Object.assign(emptyFilters(), { severity: severity ? [severity] : [], detector: detector || '' }));
+        setFilters(Object.assign(emptyFilters(), {
+            severity: severity ? [severity] : [], detector: detector || '', language: filters.language
+        }));
     }
     reveal(card.hash.slice(1));
 }));

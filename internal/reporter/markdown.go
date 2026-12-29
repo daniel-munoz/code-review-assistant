@@ -53,12 +53,13 @@ func (mr *MarkdownReporter) Report(result *analyzer.AnalysisResult, comp *compar
 	}
 
 	mr.writeSummary(result)
+	mr.writeLanguages(languageRows(result))
 	mr.writeAggregateMetrics(result.Metrics)
 	mr.writeLargestFiles(result.Metrics.LargestFiles)
 	mr.writeMostComplexFunctions(result.Metrics.MostComplexFunctions)
 	mr.writeCoverageReport(result.Coverage)
 	mr.writeDependencyReport(result.Dependencies)
-	mr.writeIssues(result.Issues)
+	mr.writeIssues(result)
 
 	// Phase 3: Add detailed comparison if available and verbose
 	if comp != nil && mr.config.Verbose {
@@ -116,6 +117,23 @@ func (mr *MarkdownReporter) writeSummary(result *analyzer.AnalysisResult) {
 		formatNumber(result.TotalFunctions))
 }
 
+// writeLanguages writes the numbers of each language, with the total last.
+func (mr *MarkdownReporter) writeLanguages(rows [][]string) {
+	if len(rows) == 0 {
+		return
+	}
+	fmt.Fprintf(mr.output, "## Languages\n\n")
+	fmt.Fprintf(mr.output, "| %s |\n", strings.Join(languageColumns, " | "))
+	fmt.Fprintf(mr.output, "|%s\n", strings.Repeat("---|", len(languageColumns)))
+	for i, row := range rows {
+		if i == len(rows)-1 {
+			row[0] = "**" + row[0] + "**"
+		}
+		fmt.Fprintf(mr.output, "| %s |\n", strings.Join(row, " | "))
+	}
+	fmt.Fprintf(mr.output, "\n")
+}
+
 func (mr *MarkdownReporter) writeAggregateMetrics(metrics *analyzer.AggregateMetrics) {
 	fmt.Fprintf(mr.output, "## Aggregate Metrics\n\n")
 
@@ -128,13 +146,22 @@ func (mr *MarkdownReporter) writeAggregateMetrics(metrics *analyzer.AggregateMet
 	fmt.Fprintf(mr.output, "| Complexity (95th %%ile) | %d |\n\n", metrics.ComplexityP95)
 }
 
-func (mr *MarkdownReporter) writeIssues(issues []*analyzer.Issue) {
-	if len(issues) == 0 {
+// writeIssues writes the issues, grouped by language if there are several.
+func (mr *MarkdownReporter) writeIssues(result *analyzer.AnalysisResult) {
+	if len(result.Issues) == 0 {
 		return
 	}
 
-	fmt.Fprintf(mr.output, "## Issues Found (%d)\n\n", len(issues))
+	fmt.Fprintf(mr.output, "## Issues Found (%d)\n\n", len(result.Issues))
+	for _, group := range groupIssues(result) {
+		if group.Title != "" {
+			fmt.Fprintf(mr.output, "### %s\n\n", group.Title)
+		}
+		mr.writeIssueList(group.Issues)
+	}
+}
 
+func (mr *MarkdownReporter) writeIssueList(issues []*analyzer.Issue) {
 	for _, issue := range issues {
 		// Icon based on severity
 		icon := ""
@@ -367,6 +394,9 @@ func (mr *MarkdownReporter) writeComparisonSummary(comp *comparison.ComparisonRe
 	fmt.Fprintf(mr.output, "## 📊 Comparison with Previous Report\n\n")
 	fmt.Fprintf(mr.output, "**Previous Report:** %s\n\n", comp.PreviousTimestamp.Format("2006-01-02 15:04:05"))
 	if note := comp.PresetMismatchNote(); note != "" {
+		fmt.Fprintf(mr.output, "> **Note:** %s\n\n", note)
+	}
+	if note := comp.LanguageMismatchNote(); note != "" {
 		fmt.Fprintf(mr.output, "> **Note:** %s\n\n", note)
 	}
 	if note := comp.CoverageIncompleteNote(); note != "" {

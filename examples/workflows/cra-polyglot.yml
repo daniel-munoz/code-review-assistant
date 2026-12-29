@@ -1,6 +1,10 @@
 # Code Review Assistant for a repository with several languages.
 #
-# CRA analyzes one language per run, so use a matrix. With `language` set, the
+# This runs one job per language, which lets each have its own path. If all
+# languages share a root, a single job with `language: all` gives one combined
+# report instead (in releases after v1.6.0).
+#
+# With `language` set, the
 # action names the code scanning category and report artifact after it
 # (cra-go, cra-report-go, ...), which keeps the matrix jobs from colliding.
 

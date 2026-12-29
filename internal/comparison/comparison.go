@@ -2,11 +2,15 @@ package comparison
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer"
 	"github.com/daniel-munoz/code-review-assistant/internal/constants"
 )
+
+// oneLanguage stands for a run without --language all in notes.
+const oneLanguage = "one language"
 
 // Comparator compares analysis results to identify trends and changes.
 //
@@ -239,7 +243,12 @@ func (c *Comparator) categorizeIssues(current, previous []*analyzer.Issue) ([]*a
 }
 
 // issueKey generates a unique key for an issue based on type, file, line, and function.
+// The language counts only for an issue without a file, which could otherwise be
+// about any of them.
 func (c *Comparator) issueKey(issue *analyzer.Issue) string {
+	if issue.File == "" && issue.Language != "" {
+		return issue.Type + "|" + issue.Language
+	}
 	return issue.Type + "|" + issue.File + "|" + string(rune(issue.Line)) + "|" + issue.Function
 }
 
@@ -280,6 +289,32 @@ func (r *ComparisonResult) PresetMismatchNote() string {
 		return ""
 	}
 	return fmt.Sprintf("comparing runs with different presets (%s → %s); deltas include rule changes", previous, current)
+}
+
+// LanguageMismatchNote warns that the runs analyzed different languages, or
+// returns "" when they didn't. A run over one language doesn't record which.
+func (r *ComparisonResult) LanguageMismatchNote() string {
+	previous, current := languagesOf(r.Previous), languagesOf(r.Current)
+	if previous == current {
+		return ""
+	}
+	return fmt.Sprintf("comparing runs over different languages (%s → %s); deltas include the added or removed files", previous, current)
+}
+
+// languagesOf names the languages of a run, or oneLanguage.
+func languagesOf(result *analyzer.AnalysisResult) string {
+	if result == nil || result.Languages == nil {
+		return oneLanguage
+	}
+	return strings.Join(languageNames(result), ", ")
+}
+
+func languageNames(result *analyzer.AnalysisResult) []string {
+	var names []string
+	for _, summary := range result.Languages {
+		names = append(names, summary.Language)
+	}
+	return names
 }
 
 // CoverageIncompleteNote warns that the coverage change can't be trusted

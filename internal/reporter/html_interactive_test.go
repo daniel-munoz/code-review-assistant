@@ -233,10 +233,10 @@ func TestFilterLogic(t *testing.T) {
 		{"glob escapes regexp characters", file("[id]*.ts", "pages/[id].ts"), `true`},
 		{"issue without a file", file("*.go", ""), `false`},
 
-		{"hash round trip", `parseFilterHash('#' + formatFilterHash({q: 'a&b c', severity: ['error', 'info'], detector: 'magic_number', file: 'a/**/*.go'}))`,
-			`{"q":"a&b c","severity":["error","info"],"detector":"magic_number","file":"a/**/*.go"}`},
+		{"hash round trip", `parseFilterHash('#' + formatFilterHash({q: 'a&b c', severity: ['error', 'info'], detector: 'magic_number', file: 'a/**/*.go', language: 'go'}))`,
+			`{"q":"a&b c","severity":["error","info"],"detector":"magic_number","file":"a/**/*.go","language":"go"}`},
 		{"no filters give an empty hash", `formatFilterHash(emptyFilters())`, `""`},
-		{"hash keeps slashes readable", `formatFilterHash({q: '', severity: [], detector: '', file: 'a/*.go'})`, `"file=a/*.go"`},
+		{"hash keeps slashes readable", `formatFilterHash({q: '', severity: [], detector: '', file: 'a/*.go', language: ''})`, `"file=a/*.go"`},
 		{"unknown severities are dropped", `parseFilterHash('#severity=fatal&severity=error&severity=error').severity`, `["error"]`},
 		{"an anchor is not a filter", `hasFilterParams('#largest-files')`, `false`},
 		{"a filter hash is a filter", `hasFilterParams('#q=x')`, `true`},
@@ -249,6 +249,14 @@ func TestFilterLogic(t *testing.T) {
 		{"all search words in any order", `matchesIssue(` + issue + `, parseFilterHash('q=A.go MAGIC'))`, `true`},
 		{"one search word missing", `matchesIssue(` + issue + `, parseFilterHash('q=magic zebra'))`, `false`},
 		{"filters combine", `matchesIssue(` + issue + `, parseFilterHash('severity=error&file=cmd'))`, `false`},
+
+		{"other language", `matchesIssue(Object.assign(` + issue + `, {language: 'go'}), parseFilterHash('language=python'))`, `false`},
+		{"same language", `matchesIssue(Object.assign(` + issue + `, {language: 'go'}), parseFilterHash('language=go'))`, `true`},
+		{"the tab for all languages", `inLanguage({language: 'go'}, '')`, `true`},
+		{"a view shows only in its own tab", `['', 'go', 'python'].map(tab => inLanguage({view: 'go'}, tab))`, `[false,true,false]`},
+		{"the view of all languages", `['', 'go'].map(tab => inLanguage({view: ''}, tab))`, `[true,false]`},
+		{"a language alone doesn't narrow", `isNarrowed(parseFilterHash('language=go'))`, `false`},
+		{"a filter narrows", `isNarrowed(parseFilterHash('language=go&q=x'))`, `true`},
 
 		{"numbers sort as numbers", `sortedOrder(['10', '9', '100'], 1)`, `[1,0,2]`},
 		{"descending", `sortedOrder(['10', '9', '100'], -1)`, `[2,0,1]`},

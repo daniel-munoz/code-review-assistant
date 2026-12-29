@@ -69,13 +69,15 @@ metrics, and identify potential issues such as large files, long functions,
 and low test coverage.
 
 Language is auto-detected by default. Currently supports Go, Python,
-JavaScript/TypeScript, and Kotlin.
+JavaScript/TypeScript, and Kotlin. A project with several languages gets one
+report over all of them with --language all.
 
 Example usage:
   code-review-assistant analyze .
   code-review-assistant analyze /path/to/project
   code-review-assistant analyze . --language javascript
   code-review-assistant analyze . --language kotlin
+  code-review-assistant analyze . --language all
   code-review-assistant analyze . --large-file-threshold 1000
   code-review-assistant analyze . --exclude "generated/**" --verbose
   code-review-assistant analyze . --quick
@@ -97,7 +99,7 @@ func init() {
 	rootCmd.AddCommand(analyzeCmd)
 
 	// Language flag
-	analyzeCmd.Flags().StringVarP(&languageFlag, "language", "l", "auto", "language to analyze (auto, go, python, javascript, kotlin)")
+	analyzeCmd.Flags().StringVarP(&languageFlag, "language", "l", "auto", "language to analyze (auto, all, go, python, javascript, kotlin); all combines every language in the project")
 
 	// Preset flag
 	analyzeCmd.Flags().StringVar(&presetFlag, "preset", "", "analysis preset: strict, standard, relaxed, or path to a preset YAML file")

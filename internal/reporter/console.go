@@ -84,13 +84,19 @@ func (cr *ConsoleReporter) Report(result *analyzer.AnalysisResult, comp *compari
 	cr.printSummary(result)
 	fmt.Println()
 
+	// Languages (if the run was over several)
+	if rows := languageRows(result); rows != nil {
+		cr.printLanguages(rows)
+		fmt.Println()
+	}
+
 	// Aggregate Metrics
 	cr.printAggregateMetrics(result.Metrics)
 	fmt.Println()
 
 	// Issues
 	if len(result.Issues) > 0 {
-		cr.printIssues(result.Issues)
+		cr.printIssues(result)
 		fmt.Println()
 	}
 

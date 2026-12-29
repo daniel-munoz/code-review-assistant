@@ -58,8 +58,19 @@ func All() []Language {
 //   - package.json, tsconfig.json → JavaScript/TypeScript
 //   - build.gradle.kts, settings.gradle.kts, build.gradle, settings.gradle → Kotlin
 //
+// The first match wins; DetectLanguages returns them all.
+//
 // Returns an error if no supported language can be detected.
 func DetectLanguage(projectPath string) (Language, error) {
+	if languages := DetectLanguages(projectPath); len(languages) > 0 {
+		return languages[0], nil
+	}
+	return nil, fmt.Errorf("could not detect language in %s: no supported manifest files found (supported: Go, Python, JavaScript/TypeScript, Kotlin)", projectPath)
+}
+
+// DetectLanguages returns every language with a manifest file in the project
+// directory, in the priority order of DetectLanguage.
+func DetectLanguages(projectPath string) []Language {
 	// Check for language-specific manifest files in priority order
 	// Only includes languages that are currently implemented
 	manifestChecks := []struct {
@@ -83,15 +94,18 @@ func DetectLanguage(projectPath string) (Language, error) {
 		{"build.gradle", "kotlin"},
 	}
 
+	var found []Language
+	seen := make(map[string]bool)
 	for _, check := range manifestChecks {
-		if fileExists(filepath.Join(projectPath, check.file)) {
-			if lang, ok := Get(check.langName); ok {
-				return lang, nil
-			}
+		if seen[check.langName] || !fileExists(filepath.Join(projectPath, check.file)) {
+			continue
+		}
+		if lang, ok := Get(check.langName); ok {
+			seen[check.langName] = true
+			found = append(found, lang)
 		}
 	}
-
-	return nil, fmt.Errorf("could not detect language in %s: no supported manifest files found (supported: Go, Python, JavaScript/TypeScript, Kotlin)", projectPath)
+	return found
 }
 
 // fileExists checks if a file exists at the given path.

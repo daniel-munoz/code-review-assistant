@@ -17,6 +17,10 @@ type ChartData struct {
 	Treemap           *TreemapData            `json:"treemap,omitempty"`
 	DependencyGraph   *DependencyGraphData    `json:"dependencyGraph"`
 	Trends            *TrendChartData         `json:"trends,omitempty"`
+
+	// Languages has the charts of each language, if there are several. The ones
+	// above are then over all of them. Trends have no split by language.
+	Languages map[string]*ChartData `json:"languages,omitempty"`
 }
 
 // ComplexityDistribution for histogram showing function complexity distribution
@@ -49,6 +53,7 @@ type HeatmapCell struct {
 	Functions  int     `json:"functions"`  // Number of functions
 	Color      string  `json:"color"`      // Color based on complexity
 	Size       int     `json:"size"`       // Relative size for grid (1-5)
+	Language   string  `json:"-"`          // Empty unless there are several
 }
 
 // DependencyGraphData for network visualization
@@ -281,6 +286,7 @@ func buildHeatmapData(result *analyzer.AnalysisResult, scale *ComplexityScale) [
 			Functions:  len(file.Metrics.Functions),
 			Color:      color,
 			Size:       size,
+			Language:   file.Language,
 		}
 
 		cells = append(cells, cell)

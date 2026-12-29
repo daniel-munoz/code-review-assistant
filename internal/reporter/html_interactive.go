@@ -24,6 +24,11 @@ var htmlDashboardJS string
 //go:embed assets/html_graph.js
 var htmlGraphJS string
 
+// htmlLanguageChartsJS switches the charts between languages.
+//
+//go:embed assets/html_language_charts.js
+var htmlLanguageChartsJS string
+
 //go:embed assets/html_dashboard.css
 var htmlDashboardCSS string
 
@@ -41,6 +46,11 @@ func dashboardScript() template.JS {
 // graphScript returns the JavaScript that draws the dependency graph.
 func graphScript() template.JS {
 	return template.JS(htmlGraphJS)
+}
+
+// languageChartsScript returns the JavaScript that follows the language tabs.
+func languageChartsScript() template.JS {
+	return template.JS(htmlLanguageChartsJS)
 }
 
 // detectorOption is one entry in the detector filter.

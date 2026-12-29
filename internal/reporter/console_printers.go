@@ -35,6 +35,21 @@ func (cr *ConsoleReporter) printSummary(result *analyzer.AnalysisResult) {
 	table.Render()
 }
 
+// printLanguages prints the numbers of each language side by side.
+func (cr *ConsoleReporter) printLanguages(rows [][]string) {
+	fmt.Println("LANGUAGES")
+	fmt.Println(strings.Repeat("-", 60))
+
+	table := tablewriter.NewWriter(os.Stdout)
+	table.SetHeader(languageColumns)
+	table.SetAutoWrapText(false)
+	table.SetBorder(false)
+	table.SetColumnSeparator("")
+	table.SetAlignment(tablewriter.ALIGN_LEFT)
+	table.AppendBulk(rows)
+	table.Render()
+}
+
 // printAggregateMetrics prints aggregate code quality metrics
 func (cr *ConsoleReporter) printAggregateMetrics(metrics *analyzer.AggregateMetrics) {
 	fmt.Println("AGGREGATE METRICS")
@@ -66,12 +81,22 @@ func (cr *ConsoleReporter) printAggregateMetrics(metrics *analyzer.AggregateMetr
 // - Issue-specific metrics (value vs threshold)
 //
 // Issues are expected to be pre-sorted by severity using SortIssuesBySeverity.
+// A run over several languages has a group for each language.
 // The function adapts its output based on issue type to provide the most
 // relevant information for each category.
-func (cr *ConsoleReporter) printIssues(issues []*analyzer.Issue) {
-	fmt.Printf("ISSUES FOUND (%d)\n", len(issues))
+func (cr *ConsoleReporter) printIssues(result *analyzer.AnalysisResult) {
+	fmt.Printf("ISSUES FOUND (%d)\n", len(result.Issues))
 	fmt.Println(strings.Repeat("-", 60))
 
+	for _, group := range groupIssues(result) {
+		if group.Title != "" {
+			fmt.Printf("%s\n\n", group.Title)
+		}
+		printIssueList(group.Issues)
+	}
+}
+
+func printIssueList(issues []*analyzer.Issue) {
 	for _, issue := range issues {
 		// Icon based on severity
 		icon := ""
@@ -350,6 +375,9 @@ func (cr *ConsoleReporter) printComparisonSummary(comp *comparison.ComparisonRes
 	fmt.Println(strings.Repeat("-", 60))
 	fmt.Printf("Previous: %s\n", comp.PreviousTimestamp.Format("2006-01-02 15:04:05"))
 	if note := comp.PresetMismatchNote(); note != "" {
+		fmt.Printf("Note: %s\n", note)
+	}
+	if note := comp.LanguageMismatchNote(); note != "" {
 		fmt.Printf("Note: %s\n", note)
 	}
 	if note := comp.CoverageIncompleteNote(); note != "" {
