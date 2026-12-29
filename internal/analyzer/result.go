@@ -14,8 +14,9 @@ import (
 // analyzer/detectors.Issue, simplifying the API surface.
 type Issue = detectors.Issue
 
-// IssueBlame and LineChange are aliases like Issue.
+// IssueBlame, LineChange and Place are aliases like Issue.
 type (
+	Place      = detectors.Place
 	IssueBlame = detectors.Blame
 	LineChange = detectors.LineChange
 )
@@ -52,6 +53,8 @@ type AnalysisResult struct {
 	Preset         string            `json:"preset,omitempty"`  // Active preset label; empty when none
 
 	Maintainability *MaintainabilityReport `json:"maintainability,omitempty"` // Nil without functions
+
+	Duplicates *DuplicateReport `json:"duplicates,omitempty"` // Nil if duplicates were not looked for
 
 	// Languages has the numbers of each language, by name. It is nil, and absent
 	// from JSON, unless the run was over several languages (--language all). The
@@ -152,6 +155,8 @@ type FileAnalysis struct {
 	Owners    []*FileOwner        `json:"owners,omitempty"`   // Most lines first; set only with --include-authors
 	Language  string              `json:"language,omitempty"` // Set only with --language all or --project all
 	Projects  []string            `json:"projects,omitempty"` // Set only with --project all; a shared file has several
+
+	DuplicatedLines int `json:"duplicated_lines,omitempty"` // Code lines that are also elsewhere
 
 	Maintainability *float64 `json:"maintainability,omitempty"` // Average index of the functions, nil without any
 }

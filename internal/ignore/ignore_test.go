@@ -246,3 +246,33 @@ func TestNilListIgnoresNothing(t *testing.T) {
 	assert.Equal(t, issues, kept)
 	assert.Empty(t, ignored)
 }
+
+// A duplicate is in several places, and which one it is reported at depends on
+// the files in the run.
+func TestFilter_Duplicates(t *testing.T) {
+	dir := project(t, map[string]string{"a.go": code, "b.go": code, "c.go": code})
+	at := Origin{Target: dir}
+	place := func(name string, line int) detectors.Place {
+		return detectors.Place{File: filepath.Join(dir, name), Line: line, EndLine: 7, Function: "Long"}
+	}
+	duplicate := func(first detectors.Place, others ...detectors.Place) *detectors.Issue {
+		return &detectors.Issue{Type: "duplicate_code", File: first.File, Line: first.Line, EndLine: first.EndLine, Function: first.Function, Related: others}
+	}
+	list := open(t, dir)
+	entry := list.EntryFor(duplicate(place("a.go", 4), place("b.go", 4)), at)
+	assert.Equal(t, Entry{Type: "duplicate_code", File: "a.go", Function: "Long", Code: "x := n * 42"}, entry)
+	require.NoError(t, list.Add(entry))
+
+	covered := []*detectors.Issue{
+		duplicate(place("a.go", 4), place("b.go", 4)),
+		duplicate(place("b.go", 4), place("a.go", 4)),
+		duplicate(place("c.go", 4), place("b.go", 4), place("a.go", 4)),
+	}
+	others := []*detectors.Issue{
+		duplicate(place("b.go", 4), place("c.go", 4)),
+		duplicate(place("a.go", 5), place("b.go", 5)),
+	}
+	kept, ignored := open(t, dir).Filter(append(covered, others...), at)
+	assert.Equal(t, covered, ignored)
+	assert.Equal(t, others, kept)
+}

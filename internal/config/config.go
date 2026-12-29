@@ -68,6 +68,11 @@ type AnalysisConfig struct {
 	MaxExternalDependencies int  `mapstructure:"max_external_dependencies"`
 	DetectCircularDeps      bool `mapstructure:"detect_circular_deps"`
 
+	// Duplicate code
+	EnableDuplicates   bool `mapstructure:"enable_duplicates"`
+	DuplicateMinLines  int  `mapstructure:"duplicate_min_lines"`  // A copy has to reach both
+	DuplicateMinTokens int  `mapstructure:"duplicate_min_tokens"` // Names, operators, brackets and so on
+
 	// Code churn, from the git history
 	EnableChurn          bool     `mapstructure:"enable_churn"`
 	ChurnDays            int      `mapstructure:"churn_days"`        // 0 for the whole history
@@ -113,7 +118,7 @@ func (a *AnalysisConfig) CoverageTimeoutOr(fallback int) int {
 
 // DiffConfig holds diff-based analysis settings. They come only from CLI
 // flags (--staged, --since, --branch, --diff-file, --changed-lines,
-// --diff-context, --with-coverage, --with-deps).
+// --diff-context, --with-coverage, --with-deps, --with-duplicates).
 type DiffConfig struct {
 	Mode         string // "", "staged", "since", "branch" or "diff-file"
 	Ref          string // Ref for "since" / "branch", patch path for "diff-file"
@@ -121,6 +126,8 @@ type DiffConfig struct {
 	Context      int    // With ChangedLines: lines around a change that count as changed
 	WithCoverage bool   // Run coverage in diff mode
 	WithDeps     bool   // Run dependency analysis (over the full project) in diff mode
+
+	WithDuplicates bool // Look for duplicates (over the full project) in diff mode
 }
 
 // Enabled reports whether a diff mode was selected.
@@ -213,6 +220,11 @@ func Default() *Config {
 			MaxImports:              constants.DefaultMaxImports,
 			MaxExternalDependencies: constants.DefaultMaxExternalDependencies,
 			DetectCircularDeps:      constants.DefaultDetectCircularDeps,
+
+			// Duplicate code defaults
+			EnableDuplicates:   constants.DefaultEnableDuplicates,
+			DuplicateMinLines:  constants.DefaultDuplicateMinLines,
+			DuplicateMinTokens: constants.DefaultDuplicateMinTokens,
 
 			// Code churn defaults
 			EnableChurn:          constants.DefaultEnableChurn,
@@ -340,6 +352,7 @@ func (c *Config) mergeAnalysisSettings(overrides map[string]interface{}) {
 	c.mergeAntiPatternSettings(overrides)
 	c.mergeCoverageSettings(overrides)
 	c.mergeDependencySettings(overrides)
+	c.mergeDuplicateSettings(overrides)
 	c.mergeChurnSettings(overrides)
 	c.mergeAuthorSettings(overrides)
 	c.mergeWorkerSettings(overrides)
@@ -405,6 +418,7 @@ func (c *Config) mergeDiffSettings(overrides map[string]interface{}) {
 	}
 	mergeBool(&c.Analysis.Diff.WithCoverage, overrides, "diff_with_coverage")
 	mergeBool(&c.Analysis.Diff.WithDeps, overrides, "diff_with_deps")
+	mergeBool(&c.Analysis.Diff.WithDuplicates, overrides, "diff_with_duplicates")
 }
 
 // mergeOutputSettings merges output configuration settings

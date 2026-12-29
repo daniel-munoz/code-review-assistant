@@ -168,13 +168,29 @@ func (l *List) Filter(issues []*detectors.Issue, at Origin) (kept, ignored []*de
 	text := lines{}
 	kept = make([]*detectors.Issue, 0, len(issues))
 	for _, issue := range issues {
-		if slices.ContainsFunc(byType[issue.Type], func(e Entry) bool { return l.covers(e, issue, at, text) }) {
+		if slices.ContainsFunc(byType[issue.Type], func(e Entry) bool { return l.coversAny(e, places(issue), at, text) }) {
 			ignored = append(ignored, issue)
 		} else {
 			kept = append(kept, issue)
 		}
 	}
 	return kept, ignored
+}
+
+// places returns the issue as it would be at each of the places that it is about.
+// Which one of them it is reported at depends on the files in the run.
+func places(issue *detectors.Issue) []*detectors.Issue {
+	all := []*detectors.Issue{issue}
+	for _, place := range issue.Related {
+		other := *issue
+		other.File, other.Line, other.EndLine, other.Function = place.File, place.Line, place.EndLine, place.Function
+		all = append(all, &other)
+	}
+	return all
+}
+
+func (l *List) coversAny(e Entry, issues []*detectors.Issue, at Origin, text lines) bool {
+	return slices.ContainsFunc(issues, func(issue *detectors.Issue) bool { return l.covers(e, issue, at, text) })
 }
 
 func (l *List) covers(e Entry, issue *detectors.Issue, at Origin, text lines) bool {
@@ -184,7 +200,7 @@ func (l *List) covers(e Entry, issue *detectors.Issue, at Origin, text lines) bo
 		matches(e.Function, issue.Function) &&
 		matches(sameCycle(e.Message), sameCycle(issue.Message)) &&
 		matches(e.Language, language) &&
-		matches(e.Project, project) &&
+		(matches(e.Project, project) || slices.Contains(issue.Projects, e.Project)) &&
 		(e.Code == "" || shorten(e.Code) == text.at(issue)) // Last, since it reads the file
 }
 
@@ -204,7 +220,7 @@ func (l *List) entryFor(issue *detectors.Issue, at Origin, text lines) Entry {
 	case issue.File == "":
 		_, e.Project = tagsOf(issue, at)
 		e.Message, e.Language = sameCycle(issue.Message), issue.Language
-	case issue.Function != "" && issue.EndLine > 0:
+	case issue.Function != "" && issue.EndLine > 0 && issue.Related == nil:
 		// About the whole function
 	case issue.Line > 0:
 		e.Code = text.at(issue)

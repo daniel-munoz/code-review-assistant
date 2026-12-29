@@ -144,6 +144,11 @@ analysis:
   # max_external_dependencies: 10   # Max external dependencies before warning
   # detect_circular_deps: true      # Detect circular import dependencies
 
+  # Duplicate code settings (statements with the same structure in more than one place)
+  # enable_duplicates: true         # Look for duplicates (full runs, or with --with-duplicates)
+  # duplicate_min_lines: 5          # Lines that a copy has at least
+  # duplicate_min_tokens: 50        # Names, operators, brackets and so on that a copy has at least
+
   # Code churn settings (from the git history, full runs only)
   # enable_churn: true              # Measure how much each file changed
   # churn_days: 90                  # Days of history to measure (0 = all)

@@ -29,7 +29,7 @@ func TestBuiltinPresets_Values(t *testing.T) {
 			DetectMagicNumbers: false, DetectDuplicateErrors: false,
 			DetectNonNullAssertions: true, DetectRunBlocking: true, DetectCircularDeps: true,
 			ChurnThreshold:   500,
-			HotspotThreshold: 70,
+			HotspotThreshold: 70, DuplicateMinLines: 10, DuplicateMinTokens: 100,
 		}},
 		{"standard", AnalysisConfig{
 			LargeFileThreshold: 500, LongFunctionThreshold: 50, ComplexityThreshold: 10, MinMaintainability: 65,
@@ -38,7 +38,7 @@ func TestBuiltinPresets_Values(t *testing.T) {
 			DetectMagicNumbers: true, DetectDuplicateErrors: true,
 			DetectNonNullAssertions: true, DetectRunBlocking: true, DetectCircularDeps: true,
 			ChurnThreshold:   300,
-			HotspotThreshold: 50,
+			HotspotThreshold: 50, DuplicateMinLines: 5, DuplicateMinTokens: 50,
 		}},
 		{"strict", AnalysisConfig{
 			LargeFileThreshold: 300, LongFunctionThreshold: 30, ComplexityThreshold: 7, MinMaintainability: 75,
@@ -47,7 +47,7 @@ func TestBuiltinPresets_Values(t *testing.T) {
 			DetectMagicNumbers: true, DetectDuplicateErrors: true,
 			DetectNonNullAssertions: true, DetectRunBlocking: true, DetectCircularDeps: true,
 			ChurnThreshold:   200,
-			HotspotThreshold: 40,
+			HotspotThreshold: 40, DuplicateMinLines: 5, DuplicateMinTokens: 50,
 		}},
 	}
 

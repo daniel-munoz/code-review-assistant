@@ -140,6 +140,9 @@ type TemplateData struct {
 	// Maintainability index
 	Maintainability *analyzer.MaintainabilityReport
 
+	// Duplicate code
+	Duplicates *analyzer.DuplicateReport
+
 	// Hotspots
 	Hotspots     *analyzer.HotspotReport
 	HotspotChart *HotspotChart
@@ -245,6 +248,7 @@ func (hr *HTMLReporter) buildView(result *analyzer.AnalysisResult) *TemplateData
 		ChartData:      buildChartData(result, hr.complexityLimit),
 
 		Maintainability: result.Maintainability,
+		Duplicates:      result.Duplicates,
 	}
 
 	// Calculate percentages
@@ -301,6 +305,9 @@ func (hr *HTMLReporter) templateFuncs() template.FuncMap {
 		"formatChurn":             formatChurn,
 		"allMaintainable":         func() string { return allMaintainable },
 		"maintainabilityNote":     func() string { return maintainabilityNote },
+		"describeDuplicates":      describeDuplicates,
+		"largestDuplicates":       largestDuplicates,
+		"formatPlace":             formatPlace,
 		"describeScore":           describeScore,
 		"maintainabilityCategory": maintainability.CategoryOf,
 		"noChurn":                 func() string { return noChurn },

@@ -32,10 +32,11 @@ const ruleWidth = 60
 // 8. Maintainability
 // 9. Hotspots
 // 10. Code churn
-// 11. Test coverage report
-// 12. Dependency analysis
-// 13. Detailed comparison (verbose mode)
-// 14. Per-file details (verbose mode)
+// 11. Duplicate code
+// 12. Test coverage report
+// 13. Dependency analysis
+// 14. Detailed comparison (verbose mode)
+// 15. Per-file details (verbose mode)
 //
 // Printing logic is split across:
 // - console.go (this file): Main struct and Report() orchestration
@@ -107,10 +108,11 @@ func (cr *ConsoleReporter) Report(result *analyzer.AnalysisResult, comp *compari
 		fmt.Println()
 	}
 
-	// Maintainability, Hotspots and Code Churn
+	// Maintainability, Hotspots, Code Churn and Duplicate Code
 	cr.printMaintainability(result.Maintainability)
 	cr.printHotspots(result.Hotspots)
 	cr.printChurn(result.Churn)
+	printDuplicates(result.Duplicates)
 
 	// Coverage Report
 	if result.Coverage != nil {

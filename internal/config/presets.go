@@ -55,6 +55,8 @@ type PresetAnalysis struct {
 	MaxImports              *int     `yaml:"max_imports"`
 	MaxExternalDependencies *int     `yaml:"max_external_dependencies"`
 	DetectCircularDeps      *bool    `yaml:"detect_circular_deps"`
+	DuplicateMinLines       *int     `yaml:"duplicate_min_lines"`
+	DuplicateMinTokens      *int     `yaml:"duplicate_min_tokens"`
 	ChurnThreshold          *int     `yaml:"churn_threshold"`
 	HotspotThreshold        *int     `yaml:"hotspot_threshold"`
 }
@@ -106,6 +108,8 @@ var presetFields = []presetField{
 	field("max_imports", func(p *PresetAnalysis) *int { return p.MaxImports }, func(a *AnalysisConfig) *int { return &a.MaxImports }),
 	field("max_external_dependencies", func(p *PresetAnalysis) *int { return p.MaxExternalDependencies }, func(a *AnalysisConfig) *int { return &a.MaxExternalDependencies }),
 	field("detect_circular_deps", func(p *PresetAnalysis) *bool { return p.DetectCircularDeps }, func(a *AnalysisConfig) *bool { return &a.DetectCircularDeps }),
+	field("duplicate_min_lines", func(p *PresetAnalysis) *int { return p.DuplicateMinLines }, func(a *AnalysisConfig) *int { return &a.DuplicateMinLines }),
+	field("duplicate_min_tokens", func(p *PresetAnalysis) *int { return p.DuplicateMinTokens }, func(a *AnalysisConfig) *int { return &a.DuplicateMinTokens }),
 	field("churn_threshold", func(p *PresetAnalysis) *int { return p.ChurnThreshold }, func(a *AnalysisConfig) *int { return &a.ChurnThreshold }),
 	field("hotspot_threshold", func(p *PresetAnalysis) *int { return p.HotspotThreshold }, func(a *AnalysisConfig) *int { return &a.HotspotThreshold }),
 }

@@ -33,6 +33,13 @@ func Parse(language, path string, content []byte) (*File, error) {
 // Close frees the syntax tree.
 func (f *File) Close() { f.tree.Close() }
 
+// Root returns the top of the syntax tree, which is gone after Close.
+func (f *File) Root() *sitter.Node { return f.tree.RootNode() }
+
+// Grammar returns the grammar that parsed the file. It is the same one for every
+// file that has it.
+func (f *File) Grammar() *sitter.Language { return f.grammar.load() }
+
 // WriteTree writes the syntax tree the way a query spells it, with the line and
 // column of each node.
 func (f *File) WriteTree(w io.Writer) error {

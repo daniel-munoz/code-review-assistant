@@ -38,6 +38,7 @@ A comprehensive CLI tool that analyzes codebases to provide actionable insights 
 - **Long Function Detection**: Flag functions that may need refactoring
 - **Code Churn**: Shows which files changed most in the git history, for their size ([details](#code-churn))
 - **Hotspots**: Ranks the files that change often and are complex, with a recommendation for each ([details](#hotspots))
+- **Duplicate Code**: Finds code that is in more than one place, also when names, strings or numbers differ ([details](#duplicate-code))
 - **Blame**: Shows who introduced and last changed each issue, on request ([details](#blame))
 - **Author Metrics**: Shows what each author changed and who owns each file, on request, with or without names ([details](#author-metrics))
 
@@ -296,7 +297,7 @@ projects:
 | `language` | no | As in the `language` setting. Default: detected |
 | `shared` | no | Directories whose files belong to this project too |
 | `exclude_patterns` | no | More patterns to skip, relative to the project |
-| `analysis` | no | Settings of the main `analysis` section for this project only, except `exclude_patterns`, `workers`, the [churn](#code-churn) settings other than `churn_threshold`, the [hotspot](#hotspots) settings other than `hotspot_threshold`, `include_blame`, `include_authors` and `anonymize_authors` |
+| `analysis` | no | Settings of the main `analysis` section for this project only, except `exclude_patterns`, `workers`, the [duplicate code](#duplicate-code) settings, the [churn](#code-churn) settings other than `churn_threshold`, the [hotspot](#hotspots) settings other than `hotspot_threshold`, `include_blame`, `include_authors` and `anonymize_authors` |
 
 - Files in a `shared` directory are checked with the limits of each project that lists it. Totals count them once, and so does the list of issues. An issue that only one project's limits flag belongs to that project only.
 - Command-line flags win over the settings of a project. `analysis.exclude_patterns` applies to every project, relative to the analyzed directory.
@@ -392,7 +393,7 @@ code-review-assistant analyze . --branch=main --changed-lines
 ```
 
 - Only changed files that the language analyzes (matching extension, not excluded) are parsed, and only their issues are reported. JSON output includes a `scope` object (`mode`, `ref`, `base`, `files`).
-- Coverage and dependency analysis are project-wide, so they're skipped in diff mode. Add `--with-coverage` or `--with-deps` to include them (`--with-deps` parses the whole project).
+- Coverage and dependency analysis are project-wide, so they're skipped in diff mode. Add `--with-coverage` or `--with-deps` to include them (`--with-deps` parses the whole project). The same goes for [duplicate code](#duplicate-code) and `--with-duplicates`.
 - Diff runs are never saved or compared: `--save-report` and `--compare` can't be combined with a diff flag.
 - `--staged` analyzes the staged content, not the files on disk, so unstaged edits and untracked files have no effect. The exception is `--with-coverage`, which runs the tests on disk.
 - `--diff-file` reads a unified diff (`git diff` or `diff -u`) with paths relative to the repository root or to the analyzed path. The files on disk must already have the patch applied; CRA exits with 3 if they don't match it, or if the paths fit both places.
@@ -407,12 +408,13 @@ Add `--changed-lines` to any diff flag to leave out issues the change didn't tou
 |-------------|---------------|
 | A line (`magic_number`, `non_null_assertion`, `run_blocking`) | A changed line is at most `--diff-context` lines away (default: 3) |
 | A function (`long_function`, `high_complexity`, `deep_nesting`, `too_many_parameters`, `too_many_returns`, `duplicate_error_handling`, `low_maintainability`) | A changed line is inside the function, even if the function was already over the limit |
+| Duplicate code (`duplicate_code`) | A changed line is inside one of the copies |
 | A file (`large_file`) | The file has a changed line |
 | The project (comment ratio, coverage, dependencies) | Always, but not included in the two counts |
 
 - Changed lines are the added and modified ones. Deleting lines, or only renaming a file, reports nothing.
 - A file that git treats as binary (for example `-diff` in `.gitattributes`) counts as changed throughout.
-- JSON output adds `scope.lines`: `context`, `changed` (line ranges by file), `issues` and `total_issues`. Issues about a function have an `end_line`, with or without a diff flag.
+- JSON output adds `scope.lines`: `context`, `changed` (line ranges by file), `issues` and `total_issues`. Issues about a function or duplicate code have an `end_line`, with or without a diff flag.
 
 ### Watch Mode: Analyze While You Edit
 
@@ -682,6 +684,62 @@ In JSON, each file has its score and `result.hotspots` has the list. Both are ab
 }
 ```
 
+### Duplicate Code
+
+A full run finds code that is in more than one place, also when the copies use other names. It works in every supported language.
+
+```bash
+code-review-assistant analyze .                                                  # 5 lines and 50 tokens or more
+code-review-assistant analyze . --duplicate-min-lines 10 --duplicate-min-tokens 100   # only larger ones
+code-review-assistant analyze . --branch=main --with-duplicates                  # what this branch copied
+code-review-assistant analyze . --enable-duplicates=false                        # leave it out
+```
+
+```
+DUPLICATE CODE
+------------------------------------------------------------
+6.3% of the code lines are duplicated (1,512 of 24,060), in 58 groups
+
+1. similar, 108 lines, 2 places
+   internal/language/javascript/detectors.go:82-189
+   internal/language/python/detectors.go:71-178
+```
+
+- **What counts**: statements in a row with the same structure, at least `analysis.duplicate_min_lines` lines (default: 5) and `analysis.duplicate_min_tokens` tokens (default: 50) in each place. A token is a name, an operator, a bracket and so on. Comments, blank lines, formatting and imports don't count.
+- **Kind**: `exact` copies differ only in comments and formatting. `similar` ones have other strings, numbers or names. Names have to differ in the same way in the whole copy: with `a` in place of `x` once, it has to be `a` everywhere.
+- **What it doesn't find**: a copy with a statement added in the middle shows up as two shorter duplicates, if each is long enough. Statements in another order are not found.
+- **Percentage**: the code lines in any copy, the first one included, as a part of all code lines. Test files are left out by the default exclude patterns.
+- Console, Markdown and HTML reports show the percentage and the 10 largest groups. JSON has all of them. A smaller group inside a larger one is listed only if it has a place that the larger one doesn't have.
+- Each group is one `duplicate_code` issue at its first place, which names the others. Its severity is `info`, so it never makes `--fail-on` fail a build. SARIF has the other places as related locations.
+- **Diff runs** don't look for duplicates, unless you add `--with-duplicates`. That compares the changed files with the whole project, and reports the groups with a place in the changed code, at that place. The percentage is then over the changed files. `--quick` and `trends --commits` never look for them, and `--watch` reads only changed files again.
+- With `--language all`, each language is compared with itself. With `--project all`, the projects are compared with each other too, so the settings are the same for all of them. A file that they share counts once.
+- To [ignore](#ignored-issues) a group, name the file, the function and the first line of any of its copies. New copies of that code are then ignored too. The percentage still includes ignored code.
+
+In JSON, each file has its `duplicated_lines`, each issue has the other places in `related`, and `result.duplicates` has the groups:
+
+```json
+{
+  "duplicates": {
+    "min_lines": 5,
+    "min_tokens": 50,
+    "duplicated_lines": 1512,
+    "code_lines": 24060,
+    "percent": 6.3,
+    "groups": [{
+      "kind": "similar",
+      "lines": 108,
+      "tokens": 593,
+      "places": [
+        { "file": "internal/language/javascript/detectors.go", "line": 82, "end_line": 189 },
+        { "file": "internal/language/python/detectors.go", "line": 71, "end_line": 178 }
+      ]
+    }]
+  }
+}
+```
+
+A place inside a function has its name in `function`, and one in a run with `--project all` has its `projects`.
+
 ### Blame
 
 With `--include-blame`, each issue shows the commit that introduced it and the one that last changed the code, with author and date. They come from `git blame`.
@@ -798,6 +856,7 @@ In JSON, each file has its `owners` and `result.authors` has the authors. In SAR
 - **Complexity by directory**: a treemap with a tile for every directory that has source files. Size is lines of code, without comments and blank lines. Color is the average complexity per function: green at 0, yellow at half of `analysis.complexity_threshold`, and red from that limit on. The heatmap of files uses the same colors. Hover over a tile for details, click a directory to open it and see its files, and use the path above the map to go back. The arrow keys and Enter work too. **Download SVG** and **Download PNG** save the directory that is open, which is not part of the link.
 - **Hotspots**: a chart of the files that changed, by commits and total complexity. The ones in the list are red. Hover over a dot for its numbers.
 - **Maintainability**: the functions with the lowest [index](#maintainability-index), and the index of every package and file, in tables that you can sort.
+- **Duplicate code**: the 10 largest groups of [duplicates](#duplicate-code), with every place.
 - **Dependency graph**: checkboxes show or hide internal, external and standard library packages. It starts with internal ones only. Click a package to highlight what it imports and what imports it. Circular dependencies are red, and the layout is the same every time. These choices are not part of the link.
 - **Historical trends**: with storage on (`--save-report`) and at least one earlier run, each metric has its own chart, with this report as the latest run. See below.
 
@@ -833,7 +892,7 @@ code-review-assistant analyze . --dep-graph-format svg --dep-graph-types interna
 
 `--format sarif` writes a [SARIF 2.1.0](https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html) report that GitHub code scanning and [reviewdog](https://github.com/reviewdog/reviewdog) turn into inline pull request annotations.
 
-- One rule per check, with stable IDs: `too-many-parameters`, `high-complexity`, `long-function`, `deep-nesting`, `too-many-returns`, `magic-number`, `duplicate-error-handling`, `large-file`, `low-maintainability`, `high-churn`, `hotspot`, `non-null-assertion`, `run-blocking`.
+- One rule per check, with stable IDs: `too-many-parameters`, `high-complexity`, `long-function`, `deep-nesting`, `too-many-returns`, `magic-number`, `duplicate-error-handling`, `duplicate-code`, `large-file`, `low-maintainability`, `high-churn`, `hotspot`, `non-null-assertion`, `run-blocking`.
 - Severities map to SARIF levels: `error` → `error`, `warning` → `warning`, `info` → `note`. File-level findings (such as `large-file`, `high-churn` and `hotspot`) point at line 1.
 - Paths are relative to the git repository root, so annotations land on the right lines even when you analyze a subdirectory.
 - Project-level findings (low coverage, too many imports or external dependencies, circular dependencies, low comment ratio) have no file location, so they are **not** included in SARIF. Use another format to see them.
@@ -1178,6 +1237,11 @@ analysis:
   detect_circular_deps: true     # Detect circular dependencies
   detect_duplicate_errors: true  # Detect repetitive error handling
 
+  # Duplicate code
+  enable_duplicates: true        # Look for code that is in more than one place
+  duplicate_min_lines: 5         # Lines that a copy has at least
+  duplicate_min_tokens: 50       # Names, operators, brackets and so on that a copy has at least
+
   # Code churn, from the git history
   enable_churn: true             # Measure how much each file changed
   churn_days: 90                 # Days of history (0 = all)
@@ -1240,6 +1304,9 @@ comparison:
 | `analysis.max_imports` | `10` | a whole number, 0 or more | 1 to 100 | Imports allowed per package |
 | `analysis.max_external_dependencies` | `10` | a whole number, 0 or more | 0 to 200 | External dependencies allowed per package |
 | `analysis.detect_circular_deps` | `true` | true or false |  | Report circular dependencies |
+| `analysis.enable_duplicates` | `true` | true or false |  | Look for [duplicate code](#duplicate-code) |
+| `analysis.duplicate_min_lines` | `5` | a whole number, 1 or more | 3 to 500 | Lines that a copy has at least |
+| `analysis.duplicate_min_tokens` | `50` | a whole number, 1 or more | 20 to 5000 | Tokens that a copy has at least |
 | `analysis.enable_churn` | `true` | true or false |  | Measure [code churn](#code-churn) |
 | `analysis.churn_days` | `90` | a whole number, 0 or more | 0 to 3650 | Days of git history to measure (0 = all) |
 | `analysis.churn_max_commits` | `0` | a whole number, 0 or more | 0 to 100000 | Latest commits to measure (0 = no limit) |
@@ -1419,6 +1486,8 @@ code-review-assistant analyze . --preset=strict --branch=origin/main --format sa
 | `min_coverage_threshold` | 30 | 50 | 80 |
 | `max_imports` | 15 | 10 | 7 |
 | `max_external_dependencies` | 15 | 10 | 7 |
+| `duplicate_min_lines` | 10 | 5 | 5 |
+| `duplicate_min_tokens` | 100 | 50 | 50 |
 | `churn_threshold` | 500 | 300 | 200 |
 | `hotspot_threshold` | 70 | 50 | 40 |
 | `detect_magic_numbers` | false | true | true |
@@ -1480,9 +1549,10 @@ code-review-assistant analyze [path] [flags]
 - `--diff-file` - Analyze only files changed by a patch file (e.g. `--diff-file=patch.diff`)
 - `--changed-lines` - With a diff flag, report only issues in changed code. See [Changed Lines Only](#changed-lines-only)
 - `--diff-context` - With `--changed-lines`, lines around a change that count as changed (default: 3)
-- `--quick` - Per-file checks only: skip coverage, dependency analysis, churn and hotspots. The run isn't saved or compared
+- `--quick` - Per-file checks only: skip coverage, dependency analysis, duplicate code, churn and hotspots. The run isn't saved or compared
 - `--with-coverage` - Run coverage analysis in diff mode
 - `--with-deps` - Run dependency analysis in diff mode (parses the whole project)
+- `--with-duplicates` - Look for duplicate code in diff mode (compares the changed files with the whole project)
 - `--no-ignore` - Also report the issues that `.cra-ignore` covers. See [Ignored Issues](#ignored-issues)
 - `--fail-on` - Exit non-zero when issues at or above this severity are found: none, warning, error (default: none). See [Exit Codes](#exit-codes)
 
@@ -1497,6 +1567,11 @@ code-review-assistant analyze [path] [flags]
 - `--long-function-threshold` - Override long function threshold in lines (default: 50)
 - `--complexity-threshold` - Override cyclomatic complexity threshold (default: 10)
 - `--min-maintainability` - Lowest [maintainability index](#maintainability-index) of a function that is not reported (default: 65, 0 = off)
+
+**Duplicate Code Flags** (see [Duplicate Code](#duplicate-code)):
+- `--enable-duplicates` - Look for code that is in more than one place, in full runs (default: true)
+- `--duplicate-min-lines` - Lines that a copy has at least (default: 5)
+- `--duplicate-min-tokens` - Tokens that a copy has at least (default: 50)
 
 **Code Churn Flags** (see [Code Churn](#code-churn)):
 - `--enable-churn` - Measure how much each file changed in the git history (default: true)
@@ -1808,6 +1883,15 @@ Lowest functions:
   2.  process_complex_data  61.0 (low)     CC=15  82 lines  internal/processor/transform.py:45
   3.  validate_input        68.4 (medium)  CC=12  54 lines  pkg/validator/rules.py:18
 
+DUPLICATE CODE
+------------------------------------------------------------
+2.5% of the code lines are duplicated (98 of 3,845), in 3 groups
+
+1. similar, 21 lines, 2 places
+   internal/processor/transform.py:140-160
+   internal/processor/batch.py:33-53
+...
+
 Analysis complete.
 ```
 
@@ -1906,6 +1990,7 @@ code-review-assistant/
 │   ├── astquery/                 # Tree-sitter queries and grammars for custom rules
 │   ├── coverage/                 # Test coverage analysis (Go)
 │   ├── dependencies/             # Dependency analysis (Go)
+│   ├── duplicates/               # Finds code that is in more than one place
 │   ├── comparison/               # Historical comparison logic
 │   ├── reporter/                 # Report formatting
 │   ├── ignore/                   # The list of ignored issues, .cra-ignore

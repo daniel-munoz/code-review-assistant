@@ -132,6 +132,7 @@ func init() {
 	analyzeCmd.Flags().IntVar(&maxExternalDependencies, "max-external-dependencies", 0, "maximum external dependencies per package")
 	analyzeCmd.Flags().BoolVar(&detectCircularDeps, "detect-circular-deps", true, "detect circular dependencies between packages")
 
+	addDuplicateFlags(analyzeCmd)
 	addHistoryFlags(analyzeCmd)
 
 	// Phase 3: Storage and comparison flags
@@ -174,6 +175,7 @@ func addDiffFlags(cmd *cobra.Command) {
 	cmd.Flags().IntVar(&diffContext, "diff-context", constants.DefaultDiffContext, "with --changed-lines: lines around a change that count as changed")
 	cmd.Flags().BoolVar(&withCoverage, "with-coverage", false, "run coverage analysis in diff mode (whole project)")
 	cmd.Flags().BoolVar(&withDeps, "with-deps", false, "run dependency analysis in diff mode (parses the whole project)")
+	cmd.Flags().BoolVar(&withDuplicates, "with-duplicates", false, "look for duplicate code in diff mode (compares the changed files with the whole project)")
 	cmd.MarkFlagsMutuallyExclusive("staged", "since", "branch", "diff-file")
 }
 
@@ -185,9 +187,10 @@ func addIssueFlags(cmd *cobra.Command) {
 
 // addQuickFlag registers --quick. It goes after the diff flags, which it excludes.
 func addQuickFlag(cmd *cobra.Command) {
-	cmd.Flags().BoolVar(&quickMode, "quick", false, "per-file checks only: skip coverage, dependency analysis and churn")
+	cmd.Flags().BoolVar(&quickMode, "quick", false, "per-file checks only: skip coverage, dependency analysis, duplicates and churn")
 	cmd.MarkFlagsMutuallyExclusive("quick", "with-coverage")
 	cmd.MarkFlagsMutuallyExclusive("quick", "with-deps")
+	cmd.MarkFlagsMutuallyExclusive("quick", "with-duplicates")
 }
 
 func runAnalyze(cmd *cobra.Command, args []string) error {
@@ -196,7 +199,7 @@ func runAnalyze(cmd *cobra.Command, args []string) error {
 	if err := validatePath(targetPath); err != nil {
 		return err
 	}
-	if err := errors.Join(validateDiffFlags(cmd), validateDepGraphFlags(cmd), validateMaintainabilityFlags(), validateChurnFlags(), validateHotspotFlags(), validateWatchFlags(cmd)); err != nil {
+	if err := errors.Join(validateDiffFlags(cmd), validateDepGraphFlags(cmd), validateMaintainabilityFlags(), validateDuplicateFlags(), validateChurnFlags(), validateHotspotFlags(), validateWatchFlags(cmd)); err != nil {
 		return err
 	}
 	if err := validateFailOn(failOn); err != nil {
@@ -258,6 +261,7 @@ func buildOverridesMap(cmd *cobra.Command) map[string]interface{} {
 	addMaintainabilityOverrides(overrides, cmd)
 	addCoverageOverrides(overrides, cmd)
 	addDependencyOverrides(overrides, cmd)
+	addDuplicateOverrides(overrides, cmd)
 	addChurnOverrides(overrides, cmd)
 	addHotspotOverrides(overrides, cmd)
 	addBlameOverrides(overrides, cmd)
@@ -454,6 +458,7 @@ func addDiffOverrides(overrides map[string]interface{}) {
 	overrides["diff_context"] = diffContext
 	overrides["diff_with_coverage"] = withCoverage
 	overrides["diff_with_deps"] = withDeps
+	overrides["diff_with_duplicates"] = withDuplicates
 }
 
 // executeAnalysis creates the orchestrator and runs the analysis

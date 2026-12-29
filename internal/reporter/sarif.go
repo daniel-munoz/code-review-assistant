@@ -13,6 +13,7 @@ import (
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer"
 	"github.com/daniel-munoz/code-review-assistant/internal/comparison"
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
+	"github.com/daniel-munoz/code-review-assistant/internal/constants"
 	"github.com/daniel-munoz/code-review-assistant/internal/git"
 )
 
@@ -42,6 +43,7 @@ var sarifRuleCatalog = map[string]struct {
 	"deep_nesting":             {"Code is nested deeper than the configured maximum", "warning"},
 	"too_many_returns":         {"Function has more return statements than the configured maximum", "note"},
 	"magic_number":             {"Numeric literal that should probably be a named constant", "note"},
+	"duplicate_code":           {"Code that is in more than one place, maybe with other names, strings or numbers", "note"},
 	"duplicate_error_handling": {"Repeated identical error-handling blocks", "note"},
 	"non_null_assertion":       {"Kotlin non-null assertion (!!) that can throw at runtime", "warning"},
 	"run_blocking":             {"Kotlin runBlocking used outside a top-level main function", "warning"},
@@ -97,6 +99,8 @@ type sarifResult struct {
 	Message   sarifMessage    `json:"message"`
 	Locations []sarifLocation `json:"locations"`
 
+	RelatedLocations []sarifLocation `json:"relatedLocations,omitempty"`
+
 	Properties *sarifProperties `json:"properties,omitempty"`
 }
 
@@ -106,7 +110,9 @@ type sarifProperties struct {
 }
 
 type sarifLocation struct {
+	ID               int                   `json:"id,omitempty"` // Set for related locations
 	PhysicalLocation sarifPhysicalLocation `json:"physicalLocation"`
+	Message          *sarifMessage         `json:"message,omitempty"`
 }
 
 type sarifPhysicalLocation struct {
@@ -120,6 +126,33 @@ type sarifArtifactLocation struct {
 
 type sarifRegion struct {
 	StartLine int `json:"startLine"`
+	EndLine   int `json:"endLine,omitempty"` // Set for duplicates
+}
+
+func newSARIFLocation(file, base string, startLine, endLine int) sarifLocation {
+	return sarifLocation{PhysicalLocation: sarifPhysicalLocation{
+		ArtifactLocation: sarifArtifactLocation{URI: relativeURI(file, base)},
+		Region:           sarifRegion{StartLine: max(startLine, 1), EndLine: endLine},
+	}}
+}
+
+func newSARIFResult(issue *analyzer.Issue, base string) sarifResult {
+	result := sarifResult{
+		RuleID:     sarifRuleID(issue.Type),
+		Level:      sarifLevel(issue.Severity),
+		Message:    sarifMessage{Text: sarifMessageText(issue)},
+		Locations:  []sarifLocation{newSARIFLocation(issue.File, base, issue.Line, 0)},
+		Properties: newSARIFProperties(issue),
+	}
+	if len(issue.Related) > 0 {
+		result.Locations[0].PhysicalLocation.Region.EndLine = issue.EndLine
+	}
+	for i, place := range issue.Related {
+		related := newSARIFLocation(place.File, base, place.Line, place.EndLine)
+		related.ID, related.Message = i+1, &sarifMessage{Text: "Also here"}
+		result.RelatedLocations = append(result.RelatedLocations, related)
+	}
+	return result
 }
 
 func newSARIFProperties(issue *analyzer.Issue) *sarifProperties {
@@ -179,20 +212,7 @@ func (sr *SARIFReporter) buildLog(result *analyzer.AnalysisResult) sarifLog {
 		if _, ok := sarifRuleCatalog[issue.Type]; !ok {
 			extra[issue.Type] = true
 		}
-		line := issue.Line
-		if line < 1 {
-			line = 1
-		}
-		results = append(results, sarifResult{
-			RuleID:  sarifRuleID(issue.Type),
-			Level:   sarifLevel(issue.Severity),
-			Message: sarifMessage{Text: sarifMessageText(issue)},
-			Locations: []sarifLocation{{PhysicalLocation: sarifPhysicalLocation{
-				ArtifactLocation: sarifArtifactLocation{URI: relativeURI(issue.File, base)},
-				Region:           sarifRegion{StartLine: line},
-			}}},
-			Properties: newSARIFProperties(issue),
-		})
+		results = append(results, newSARIFResult(issue, base))
 	}
 
 	run := sarifRun{
@@ -262,6 +282,8 @@ func sarifMessageText(issue *analyzer.Issue) string {
 		text += ": " + issue.Function
 	}
 	switch {
+	case issue.Type == constants.DuplicateCode:
+		text = fmt.Sprintf("%s (%d lines)", issue.Message, issue.Value)
 	case issue.Type == lowMaintainability:
 		text += fmt.Sprintf(" (%d < %d)", issue.Value, issue.Threshold)
 	case issue.Type == highChurn:

@@ -278,6 +278,7 @@ func OpenStorage(cfg *config.StorageConfig) (storage.Storage, error) {
 //     - Executes test coverage analysis (if enabled)
 //     - Performs dependency analysis
 //     - Measures code churn from the git history, and finds hotspots (if enabled)
+//     - Finds duplicate code (if enabled)
 //
 //  4. Compare Stage (Phase 3):
 //     - Compare current results with previous report (if enabled)

@@ -2,10 +2,12 @@ package orchestrator
 
 import (
 	"crypto/sha256"
+	"maps"
 	"sync"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer/detectors"
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
+	"github.com/daniel-munoz/code-review-assistant/internal/duplicates"
 	"github.com/daniel-munoz/code-review-assistant/internal/language"
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
 	"github.com/daniel-munoz/code-review-assistant/internal/source"
@@ -20,6 +22,7 @@ type reuse struct {
 	run    int // Counts the runs
 	files  map[fileKey]*parsedFile
 	issues map[issuesKey]*foundIssues
+	code   map[fileKey]*readCode
 	parsed map[string]bool // The files parsed in this run
 }
 
@@ -30,6 +33,13 @@ type parsedFile struct {
 	hash    [sha256.Size]byte
 	metrics *parser.FileMetrics
 	usedIn  int
+}
+
+// readCode is what the search for duplicates compares.
+type readCode struct {
+	hash   [sha256.Size]byte
+	code   *duplicates.Code
+	usedIn int
 }
 
 // issuesKey is a file in one of the runs over projects, which can have different
@@ -45,7 +55,7 @@ type foundIssues struct {
 }
 
 func newReuse() *reuse {
-	return &reuse{files: map[fileKey]*parsedFile{}, issues: map[issuesKey]*foundIssues{}}
+	return &reuse{files: map[fileKey]*parsedFile{}, issues: map[issuesKey]*foundIssues{}, code: map[fileKey]*readCode{}}
 }
 
 func (r *reuse) begin() {
@@ -60,16 +70,9 @@ func (r *reuse) begin() {
 func (r *reuse) end() int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for key, file := range r.files {
-		if file.usedIn != r.run {
-			delete(r.files, key)
-		}
-	}
-	for key, found := range r.issues {
-		if found.usedIn != r.run {
-			delete(r.issues, key)
-		}
-	}
+	maps.DeleteFunc(r.files, func(_ fileKey, file *parsedFile) bool { return file.usedIn != r.run })
+	maps.DeleteFunc(r.issues, func(_ issuesKey, found *foundIssues) bool { return found.usedIn != r.run })
+	maps.DeleteFunc(r.code, func(_ fileKey, read *readCode) bool { return read.usedIn != r.run })
 	return len(r.parsed)
 }
 
@@ -170,4 +173,21 @@ func (r *reuse) keepIssues(key issuesKey, issues []*detectors.Issue) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.issues[key] = &foundIssues{issues: issues, usedIn: r.run}
+}
+
+func (r *reuse) codeOf(key fileKey, hash [sha256.Size]byte) *duplicates.Code {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	read, ok := r.code[key]
+	if !ok || read.hash != hash {
+		return nil
+	}
+	read.usedIn = r.run
+	return read.code
+}
+
+func (r *reuse) keepCode(key fileKey, hash [sha256.Size]byte, code *duplicates.Code) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.code[key] = &readCode{hash: hash, code: code, usedIn: r.run}
 }

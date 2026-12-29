@@ -1,5 +1,12 @@
 package config
 
+// mergeDuplicateSettings merges the settings of duplicate code.
+func (c *Config) mergeDuplicateSettings(overrides map[string]interface{}) {
+	mergeBool(&c.Analysis.EnableDuplicates, overrides, "enable_duplicates")
+	mergeIntIfPositive(&c.Analysis.DuplicateMinLines, overrides, "duplicate_min_lines")
+	mergeIntIfPositive(&c.Analysis.DuplicateMinTokens, overrides, "duplicate_min_tokens")
+}
+
 // mergeChurnSettings merges the settings of code churn and of the hotspots that
 // are found with it. 0 is a valid choice for each number but the count.
 func (c *Config) mergeChurnSettings(overrides map[string]interface{}) {

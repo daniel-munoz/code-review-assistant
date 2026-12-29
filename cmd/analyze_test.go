@@ -659,7 +659,7 @@ func TestAddStorageOverrides(t *testing.T) {
 }
 
 func TestDiffFlagsRegistered(t *testing.T) {
-	for _, name := range []string{"staged", "since", "branch", "diff-file", "changed-lines", "diff-context", "with-coverage", "with-deps"} {
+	for _, name := range []string{"staged", "since", "branch", "diff-file", "changed-lines", "diff-context", "with-coverage", "with-deps", "with-duplicates"} {
 		assert.NotNil(t, analyzeCmd.Flags().Lookup(name), "should have --%s flag", name)
 	}
 }

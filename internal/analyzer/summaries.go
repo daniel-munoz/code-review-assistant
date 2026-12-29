@@ -135,6 +135,7 @@ func (r *AnalysisResult) partOf(summary Summary, has func(tags) bool) *AnalysisR
 	part.Maintainability = maintainabilityOf(part.Files)
 	part.Churn = r.Churn.over(part.Files)
 	part.Hotspots = r.Hotspots.over(part.Files)
+	part.Duplicates = r.Duplicates.over(part.Files)
 	part.Blame = r.Blame.over(part.Issues)
 	if c := summary.Coverage; c != nil && r.Coverage != nil {
 		part.Coverage = &CoverageReport{
