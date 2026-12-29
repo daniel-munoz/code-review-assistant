@@ -89,9 +89,7 @@ func (c *ruleChecker) checkFormula(key string, metric CustomMetric) {
 	message := err.Error()
 	var unknown *formula.UnknownNameError
 	if errors.As(err, &unknown) {
-		if suggestion := closestOf(unknown.Name, unknown.Known); suggestion != "" {
-			message += fmt.Sprintf(" (did you mean %s?)", suggestion)
-		}
+		message += suggestName(unknown.Name, unknown.Known)
 	}
 	c.fail(key, message)
 }

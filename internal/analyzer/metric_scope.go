@@ -9,8 +9,11 @@ import (
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
 )
 
-// coverageName is the name of the coverage in formulas.
-const coverageName = "coverage"
+// Names in formulas whose values don't add up over files.
+const (
+	coverageName        = "coverage"
+	maintainabilityName = "maintainability"
+)
 
 // metricScope has the numbers of a file, a package or a project for formulas.
 type metricScope struct {
@@ -85,7 +88,7 @@ func (s *metricScope) Value(name string) (float64, bool) {
 	switch name {
 	case coverageName:
 		return valueOf(s.average)
-	case "maintainability":
+	case maintainabilityName:
 		return s.maintainability()
 	}
 	// The rest adds up, except for what only files have.
@@ -140,69 +143,60 @@ func (s *metricScope) Items(kind formula.Kind) []formula.Values {
 	return items
 }
 
+// functionValues are the numbers that functions have, by name. All of them have
+// all but the maintainability index.
+var functionValues = map[string]func(*parser.FunctionMetrics) float64{
+	"complexity":      func(fn *parser.FunctionMetrics) float64 { return float64(fn.Complexity) },
+	"parameters":      func(fn *parser.FunctionMetrics) float64 { return float64(fn.Parameters) },
+	"return_values":   func(fn *parser.FunctionMetrics) float64 { return float64(fn.ReturnValues) },
+	"function_lines":  func(fn *parser.FunctionMetrics) float64 { return float64(fn.Lines) },
+	"halstead_volume": func(fn *parser.FunctionMetrics) float64 { return fn.HalsteadVolume },
+}
+
 func functionValue(fn *parser.FunctionMetrics, name string) (float64, bool) {
-	switch name {
-	case "complexity":
-		return float64(fn.Complexity), true
-	case "parameters":
-		return float64(fn.Parameters), true
-	case "return_values":
-		return float64(fn.ReturnValues), true
-	case "function_lines":
-		return float64(fn.Lines), true
-	case "halstead_volume":
-		return fn.HalsteadVolume, true
-	case "maintainability":
+	if name == maintainabilityName {
 		return valueOf(fn.Maintainability)
 	}
+	if read := functionValues[name]; read != nil {
+		return read(fn), true
+	}
 	return 0, false
+}
+
+// fileValues are the numbers that all files have, by name.
+var fileValues = map[string]func(*FileAnalysis) int{
+	"lines":         func(f *FileAnalysis) int { return f.Metrics.TotalLines },
+	"loc":           func(f *FileAnalysis) int { return f.Metrics.CodeLines },
+	"comment_lines": func(f *FileAnalysis) int { return f.Metrics.CommentLines },
+	"blank_lines":   func(f *FileAnalysis) int { return f.Metrics.BlankLines },
+	"functions":     func(f *FileAnalysis) int { return len(f.Metrics.Functions) },
+	"imports":       func(f *FileAnalysis) int { return len(f.Metrics.Imports) },
+}
+
+// churnValues are the numbers of files whose churn was measured, by name.
+var churnValues = map[string]func(*FileChurn) float64{
+	"changed_lines": func(c *FileChurn) float64 { return float64(c.LinesAdded + c.LinesRemoved) },
+	"commits":       func(c *FileChurn) float64 { return float64(c.Commits) },
+	"churn":         func(c *FileChurn) float64 { return c.Percent },
 }
 
 // fileValue returns a number that a file has, or false if it was not measured.
-func (s *metricScope) fileValue(file *FileAnalysis, name string) (float64, bool) {
-	metrics := file.Metrics
-	switch name {
-	case "lines":
-		return float64(metrics.TotalLines), true
-	case "loc":
-		return float64(metrics.CodeLines), true
-	case "comment_lines":
-		return float64(metrics.CommentLines), true
-	case "blank_lines":
-		return float64(metrics.BlankLines), true
-	case "functions":
-		return float64(len(metrics.Functions)), true
-	case "imports":
-		return float64(len(metrics.Imports)), true
-	case "duplicated_lines":
-		return float64(file.DuplicatedLines), s.duplicates
-	case coverageName:
-		if isMeasured(file.Coverage) {
-			return file.Coverage.Coverage, true
-		}
-	case "hotspot":
-		if file.Hotspot != nil {
-			return file.Hotspot.Score, true
-		}
-	default:
-		return churnValue(file.Churn, name)
+func (s *metricScope) fileValue(file *FileAnalysis, name string) (value float64, measured bool) {
+	if read := fileValues[name]; read != nil {
+		return float64(read(file)), true
 	}
-	return 0, false
-}
-
-func churnValue(churn *FileChurn, name string) (float64, bool) {
-	if churn == nil {
-		return 0, false
+	if read := churnValues[name]; read != nil && file.Churn != nil {
+		return read(file.Churn), true
 	}
-	switch name {
-	case "changed_lines":
-		return float64(churn.LinesAdded + churn.LinesRemoved), true
-	case "commits":
-		return float64(churn.Commits), true
-	case "churn":
-		return churn.Percent, true
+	switch {
+	case name == "duplicated_lines":
+		value, measured = float64(file.DuplicatedLines), s.duplicates
+	case name == "hotspot" && file.Hotspot != nil:
+		value, measured = file.Hotspot.Score, true
+	case name == coverageName && isMeasured(file.Coverage):
+		value, measured = file.Coverage.Coverage, true
 	}
-	return 0, false
+	return value, measured
 }
 
 func valueOf(number *float64) (float64, bool) {

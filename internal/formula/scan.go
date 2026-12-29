@@ -34,6 +34,10 @@ var (
 
 // scan splits a formula into tokens. The last one marks the end.
 func scan(source string) ([]token, error) {
+	const (
+		numberGroup, wordGroup = 1, 2 // In tokenPattern
+		bits                   = 64
+	)
 	var tokens []token
 	position := 1
 	for source != "" {
@@ -49,13 +53,13 @@ func scan(source string) ([]token, error) {
 		}
 		t := token{kind: symbolToken, text: match[0], position: position}
 		switch {
-		case match[1] != "":
-			number, err := strconv.ParseFloat(t.text, 64)
+		case match[numberGroup] != "":
+			number, err := strconv.ParseFloat(t.text, bits)
 			if err != nil {
 				return nil, fmt.Errorf("%q is not a number", t.text)
 			}
 			t.kind, t.number = numberToken, number
-		case match[2] != "":
+		case match[wordGroup] != "":
 			t.kind = wordToken
 		}
 		tokens = append(tokens, t)

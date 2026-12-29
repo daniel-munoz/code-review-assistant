@@ -216,12 +216,19 @@ func (c *ruleChecker) checkQuery(key, language, source string) *astquery.Query {
 	message := err.Error()
 	var unknown *astquery.UnknownNameError
 	if errors.As(err, &unknown) {
-		if suggestion := closestOf(unknown.Name, unknown.Known); suggestion != "" {
-			message += fmt.Sprintf(" (did you mean %s?)", suggestion)
-		}
+		message += suggestName(unknown.Name, unknown.Known)
 	}
 	c.fail(key, message)
 	return nil
+}
+
+// suggestName returns the end of a message about an unknown name. It is empty if
+// no known name is close.
+func suggestName(name string, known []string) string {
+	if suggestion := closestOf(name, known); suggestion != "" {
+		return fmt.Sprintf(" (did you mean %s?)", suggestion)
+	}
+	return ""
 }
 
 // namedKind is something with a name that becomes an issue type.

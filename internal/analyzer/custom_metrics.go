@@ -207,31 +207,40 @@ func metricsOver(metrics []*CustomMetric, has func(tags) bool) []*CustomMetric {
 func scopesOf(result *AnalysisResult, level formula.Level) []*metricScope {
 	switch level {
 	case formula.Package:
-		packages := map[string][]*FileAnalysis{}
-		for _, file := range result.Files {
-			dir := filepath.Dir(file.Path)
-			packages[dir] = append(packages[dir], file)
-		}
-		scopes := make([]*metricScope, 0, len(packages))
-		for _, dir := range slices.Sorted(maps.Keys(packages)) {
-			scopes = append(scopes, newMetricScope(dir, packages[dir]))
-		}
-		return scopes
+		return packageScopes(result.Files)
 	case formula.Project:
-		if result.Projects == nil {
-			return []*metricScope{projectScope(result)}
-		}
-		scopes := make([]*metricScope, 0, len(result.Projects))
-		for _, project := range result.Projects {
-			scope := projectScope(result.ForProject(project.Name))
-			scope.about.Projects = []string{project.Name}
-			scopes = append(scopes, scope)
-		}
-		return scopes
+		return projectScopes(result)
 	}
 	scopes := make([]*metricScope, 0, len(result.Files))
 	for _, file := range result.Files {
 		scopes = append(scopes, newMetricScope(file.Path, []*FileAnalysis{file}))
+	}
+	return scopes
+}
+
+func packageScopes(files []*FileAnalysis) []*metricScope {
+	packages := map[string][]*FileAnalysis{}
+	for _, file := range files {
+		dir := filepath.Dir(file.Path)
+		packages[dir] = append(packages[dir], file)
+	}
+	scopes := make([]*metricScope, 0, len(packages))
+	for _, dir := range slices.Sorted(maps.Keys(packages)) {
+		scopes = append(scopes, newMetricScope(dir, packages[dir]))
+	}
+	return scopes
+}
+
+// projectScopes returns one scope, or one for each project if there are several.
+func projectScopes(result *AnalysisResult) []*metricScope {
+	if result.Projects == nil {
+		return []*metricScope{projectScope(result)}
+	}
+	scopes := make([]*metricScope, 0, len(result.Projects))
+	for _, project := range result.Projects {
+		scope := projectScope(result.ForProject(project.Name))
+		scope.about.Projects = []string{project.Name}
+		scopes = append(scopes, scope)
 	}
 	return scopes
 }

@@ -59,7 +59,6 @@ type Orchestrator struct {
 	result      *analyzer.AnalysisResult // Result of the last successful analysis, for exit-code decisions
 
 	metrics []analyzer.Metric // From the configuration, those that are on
-
 	layout  *monorepo.Layout  // With --project: the projects of the repository
 	project *monorepo.Project // The one that this run is over; nil for all of them, or without --project
 	dirs    []sourceDir       // The directories of the project and what it shares; nil without a project

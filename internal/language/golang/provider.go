@@ -70,24 +70,27 @@ func (g *GoLanguage) DependencyAnalyzer(projectPath string) (language.Dependency
 }
 
 // CoverageName implements language.CoverageLocator. It returns the import path
-// of the file's directory, which it finds from the go.mod there or above.
+// of the file's directory.
 func (g *GoLanguage) CoverageName(file *parser.FileMetrics) string {
 	dir, err := filepath.Abs(filepath.Dir(file.FilePath))
 	if err != nil {
 		return ""
 	}
-	for root := dir; ; root = filepath.Dir(root) {
-		if module, err := dependencies.ModuleName(root); err != nil {
-			return ""
-		} else if module != "" {
-			rel, err := filepath.Rel(root, dir)
-			if err != nil {
-				return ""
-			}
-			return path.Join(module, filepath.ToSlash(rel))
-		}
-		if root == filepath.Dir(root) {
-			return ""
+	root, module := findModule(dir)
+	rel, err := filepath.Rel(root, dir)
+	if module == "" || err != nil {
+		return ""
+	}
+	return path.Join(module, filepath.ToSlash(rel))
+}
+
+// findModule returns the closest directory with a go.mod, dir or one above it,
+// and the name of its module. The name is empty if there is none.
+func findModule(dir string) (root, module string) {
+	for root = dir; ; root = filepath.Dir(root) {
+		module, err := dependencies.ModuleName(root)
+		if module != "" || err != nil || root == filepath.Dir(root) {
+			return root, module
 		}
 	}
 }

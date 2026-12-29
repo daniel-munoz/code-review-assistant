@@ -54,33 +54,33 @@ type calculateNode operation
 
 func (calculateNode) isCondition() bool { return false }
 
+// eval has no result for a division by zero.
 func (n calculateNode) eval(scope Scope) (float64, bool) {
 	left, right, ok := operation(n).operands(scope)
 	if !ok {
 		return 0, false
 	}
-	switch n.operator {
-	case "+":
-		return left + right, true
-	case "-":
-		return left - right, true
-	case "*":
-		return left * right, true
-	}
-	if right == 0 {
-		return 0, false
-	}
-	if n.operator == "/" {
-		return left / right, true
-	}
-	return math.Mod(left, right), true
+	value := calculations[n.operator](left, right)
+	return value, !math.IsInf(value, 0) && !math.IsNaN(value)
+}
+
+var calculations = map[string]func(a, b float64) float64{
+	"+": func(a, b float64) float64 { return a + b },
+	"-": func(a, b float64) float64 { return a - b },
+	"*": func(a, b float64) float64 { return a * b },
+	"/": func(a, b float64) float64 { return a / b },
+	"%": math.Mod,
 }
 
 func calculate(operator string, left, right node) (node, error) {
+	return calculateNode{operator, left, right}, checkNumbers(operator, left, right)
+}
+
+func checkNumbers(operator string, left, right node) error {
 	if left.isCondition() || right.isCondition() {
-		return nil, fmt.Errorf("%q needs numbers", operator)
+		return fmt.Errorf("%q needs numbers", operator)
 	}
-	return calculateNode{operator, left, right}, nil
+	return nil
 }
 
 type compareNode operation
@@ -102,10 +102,7 @@ var comparisons = map[string]func(a, b float64) bool{
 }
 
 func compare(operator string, left, right node) (node, error) {
-	if left.isCondition() || right.isCondition() {
-		return nil, fmt.Errorf("%q needs numbers", operator)
-	}
-	return compareNode{operator, left, right}, nil
+	return compareNode{operator, left, right}, checkNumbers(operator, left, right)
 }
 
 type logicNode operation
