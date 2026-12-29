@@ -109,17 +109,32 @@ func (f *findings) checkFile(file *viper.Viper) {
 		}
 		reported[key] = true
 		p := Problem{File: path, Line: lines[key], Name: key}
-		f.checkKey(p, key, value, lines)
+		if !f.checkEntries(p, value, lines) {
+			f.checkKey(p, key, value)
+		}
 	}
 }
 
-func (f *findings) checkKey(p Problem, key string, value any, lines map[string]int) {
+// checkEntries checks a list of rules or projects, and reports whether p is one.
+func (f *findings) checkEntries(p Problem, value any, lines map[string]int) bool {
+	s := findSetting(p.Name)
+	if s == nil || value == nil {
+		return false
+	}
+	switch s.kind {
+	case kindRules:
+		f.checkRules(p, value, lines)
+	case kindProjects:
+		f.checkProjects(p, value, lines)
+	default:
+		return false
+	}
+	return true
+}
+
+func (f *findings) checkKey(p Problem, key string, value any) {
 	s := findSetting(key)
 	switch {
-	case s != nil && s.kind == kindRules && value != nil:
-		f.checkRules(p, value, lines)
-	case s != nil && s.kind == kindProjects && value != nil:
-		f.checkProjects(p, value, lines)
 	case s != nil && value != nil:
 		f.add(p, s, value)
 	case s != nil:
