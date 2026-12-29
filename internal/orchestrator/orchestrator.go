@@ -310,9 +310,6 @@ func (o *Orchestrator) Run(targetPath string) error {
 	if result == nil {
 		return o.noFilesError(targetPath)
 	}
-	if o.runs == nil { // Otherwise done before their results were combined
-		o.addHotspots(result)
-	}
 	o.describe(result, targetPath)
 
 	// Stage 4: Run comparison if enabled

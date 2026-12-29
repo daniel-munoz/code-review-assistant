@@ -127,8 +127,7 @@ func init() {
 	analyzeCmd.Flags().IntVar(&maxExternalDependencies, "max-external-dependencies", 0, "maximum external dependencies per package")
 	analyzeCmd.Flags().BoolVar(&detectCircularDeps, "detect-circular-deps", true, "detect circular dependencies between packages")
 
-	addChurnFlags(analyzeCmd)
-	addHotspotFlags(analyzeCmd)
+	addHistoryFlags(analyzeCmd)
 
 	// Phase 3: Storage and comparison flags
 	analyzeCmd.Flags().BoolVar(&saveReport, "save-report", false, "save report to storage for historical tracking")

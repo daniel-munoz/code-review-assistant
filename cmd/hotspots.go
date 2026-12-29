@@ -15,6 +15,12 @@ var (
 
 const maxHotspotScore = 100
 
+// addHistoryFlags adds the flags for what comes from the git history.
+func addHistoryFlags(cmd *cobra.Command) {
+	addChurnFlags(cmd)
+	addHotspotFlags(cmd)
+}
+
 func addHotspotFlags(cmd *cobra.Command) {
 	cmd.Flags().IntVar(&hotspotThreshold, "hotspot-threshold", constants.DefaultHotspotThreshold, "score of churn and complexity together before a file is reported, up to 100 (0 = off)")
 	cmd.Flags().IntVar(&hotspotCount, "hotspot-count", constants.DefaultHotspotCount, "how many hotspots to list")

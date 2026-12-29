@@ -62,10 +62,15 @@ func (o *Orchestrator) checkShallow(history *git.History) error {
 	return nil
 }
 
-// addChurn adds the churn of the analyzed files, if there is a history.
+// addChurn adds the churn of the analyzed files, if there is a history, and the
+// hotspots. One of several runs leaves those to the Orchestrator that holds it,
+// which scores the files of them all together.
 func (o *Orchestrator) addChurn(result *analyzer.AnalysisResult, targetPath string) {
 	if o.history != nil {
 		analyzer.AddChurn(result, targetPath, &o.config.Analysis, o.history)
+		if o.label == "" {
+			o.addHotspots(result)
+		}
 	}
 }
 

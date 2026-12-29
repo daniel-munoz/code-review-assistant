@@ -186,14 +186,16 @@ func hotspotIssue(file *FileAnalysis, cfg *config.AnalysisConfig) *Issue {
 func recommend(file *FileAnalysis, limit int) string {
 	advice := ""
 	switch count, worst := functionsOver(file, limit); {
-	case count == 1:
-		advice = fmt.Sprintf("Split up %s (complexity %d, limit %d).", worst.FullName(), worst.Complexity, limit)
-	case count > 1:
-		noun := "functions"
-		if count == 2 {
-			noun = "function"
+	case count > 0:
+		advice = fmt.Sprintf("Split up %s (complexity %d, limit %d)", worst.FullName(), worst.Complexity, limit)
+		switch others := count - 1; others {
+		case 0:
+			advice += "."
+		case 1:
+			advice += " and 1 other function over the limit."
+		default:
+			advice += fmt.Sprintf(" and %d other functions over the limit.", others)
 		}
-		advice = fmt.Sprintf("Split up %s (complexity %d, limit %d) and %d other %s over the limit.", worst.FullName(), worst.Complexity, limit, count-1, noun)
 	case !file.LargeFile:
 		return fmt.Sprintf("Every function is within the limit of %d. Separate the ones that change often from the rest.", limit)
 	}
