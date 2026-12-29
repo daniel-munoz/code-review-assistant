@@ -53,7 +53,9 @@ func (mr *MarkdownReporter) Report(result *analyzer.AnalysisResult, comp *compar
 	}
 
 	mr.writeSummary(result)
-	mr.writeLanguages(languageRows(result))
+	for _, table := range breakdowns(result) {
+		mr.writeBreakdown(table)
+	}
 	mr.writeAggregateMetrics(result.Metrics)
 	mr.writeLargestFiles(result.Metrics.LargestFiles)
 	mr.writeMostComplexFunctions(result.Metrics.MostComplexFunctions)
@@ -117,16 +119,14 @@ func (mr *MarkdownReporter) writeSummary(result *analyzer.AnalysisResult) {
 		formatNumber(result.TotalFunctions))
 }
 
-// writeLanguages writes the numbers of each language, with the total last.
-func (mr *MarkdownReporter) writeLanguages(rows [][]string) {
-	if len(rows) == 0 {
-		return
-	}
-	fmt.Fprintf(mr.output, "## Languages\n\n")
-	fmt.Fprintf(mr.output, "| %s |\n", strings.Join(languageColumns, " | "))
-	fmt.Fprintf(mr.output, "|%s\n", strings.Repeat("---|", len(languageColumns)))
-	for i, row := range rows {
-		if i == len(rows)-1 {
+// writeBreakdown writes the numbers of each language or project, with the total
+// last.
+func (mr *MarkdownReporter) writeBreakdown(b breakdown) {
+	fmt.Fprintf(mr.output, "## %s\n\n", b.Title)
+	fmt.Fprintf(mr.output, "| %s |\n", strings.Join(b.Columns, " | "))
+	fmt.Fprintf(mr.output, "|%s\n", strings.Repeat("---|", len(b.Columns)))
+	for i, row := range b.Rows {
+		if i == len(b.Rows)-1 {
 			row[0] = "**" + row[0] + "**"
 		}
 		fmt.Fprintf(mr.output, "| %s |\n", strings.Join(row, " | "))

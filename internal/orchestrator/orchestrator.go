@@ -19,6 +19,7 @@ import (
 	_ "github.com/daniel-munoz/code-review-assistant/internal/language/javascript" // Register JavaScript/TypeScript language
 	_ "github.com/daniel-munoz/code-review-assistant/internal/language/kotlin"     // Register Kotlin language
 	_ "github.com/daniel-munoz/code-review-assistant/internal/language/python"     // Register Python language
+	"github.com/daniel-munoz/code-review-assistant/internal/monorepo"
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
 	"github.com/daniel-munoz/code-review-assistant/internal/reporter"
 	"github.com/daniel-munoz/code-review-assistant/internal/rules"
@@ -53,8 +54,13 @@ type Orchestrator struct {
 	fullMetrics []*parser.FileMetrics    // Diff mode with --with-deps: whole-project metrics for dependency analysis
 	result      *analyzer.AnalysisResult // Result of the last successful analysis, for exit-code decisions
 
-	languageRuns []*Orchestrator // With --language all: one for each language, in place of lang, parser and analyzer
-	coverageTurn *sync.Mutex     // In a languageRun: held while its test suite runs
+	layout  *monorepo.Layout  // With --project: the projects of the repository
+	project *monorepo.Project // The one that this run is over; nil for all of them, or without --project
+	dirs    []sourceDir       // The directories of the project and what it shares; nil without a project
+
+	runs         []*Orchestrator // Over several languages or projects: one for each, in place of lang, parser and analyzer
+	label        string          // In one of runs: its name in messages
+	coverageTurn *sync.Mutex     // In one of runs: held while its test suite runs
 }
 
 // New creates a new Orchestrator with the given configuration.
@@ -102,13 +108,20 @@ func New(cfg *config.Config, targetPath string) (*Orchestrator, error) {
 	return o, nil
 }
 
-// setUpLanguages prepares the configured or detected language, or all of them.
+// setUpLanguages prepares the configured or detected language, or all of them, for
+// the target or for the projects in it.
 func (o *Orchestrator) setUpLanguages(targetPath string) error {
+	if o.config.Project != "" {
+		return o.setUpProjects(targetPath)
+	}
 	if o.config.Language == AllLanguages {
 		return o.newLanguageRuns(targetPath)
 	}
 	lang, err := getLanguage(o.config, targetPath)
 	if err != nil {
+		if below := projectsBelow(o.config, targetPath); below != "" {
+			return fmt.Errorf("failed to detect language: %w; it has %s", err, below)
+		}
 		return fmt.Errorf("failed to detect language: %w", err)
 	}
 	return o.setUpLanguage(lang, targetPath)
@@ -128,7 +141,7 @@ func (o *Orchestrator) setUpLanguage(lang language.Language, targetPath string) 
 	}
 	coverageRunner := lang.CoverageRunner(&cfg.Analysis, o.status)
 	if o.coverageTurn != nil {
-		coverageRunner = oneAtATime(coverageRunner, o.coverageTurn, lang.DisplayName())
+		coverageRunner = oneAtATime(coverageRunner, o.coverageTurn, o.label)
 	}
 	o.analyzer = analyzer.NewAnalyzer(&cfg.Analysis, o.status, detectorRunner, coverageRunner, o.depFactory())
 	return nil
@@ -271,7 +284,7 @@ func (o *Orchestrator) Run(targetPath string) error {
 		return o.runDiff(targetPath)
 	}
 	o.noteHistorySkipped()
-	o.noteOtherLanguages(targetPath)
+	o.noteScope(targetPath)
 
 	ctx := context.Background()
 
@@ -283,7 +296,7 @@ func (o *Orchestrator) Run(targetPath string) error {
 	if o.storage != nil && o.comparator != nil {
 		o.status.Update("[LOAD] Loading previous report...")
 	}
-	previousReport, previousTimestamp := o.loadPreviousReport(ctx, targetPath)
+	previousReport, previousTimestamp := o.loadPreviousReport(ctx, o.projectDir(targetPath))
 
 	// Stages 2 and 3: Parse the files and analyze their metrics
 	result, err := o.analyzeProject(targetPath)
@@ -293,7 +306,7 @@ func (o *Orchestrator) Run(targetPath string) error {
 	if result == nil {
 		return o.noFilesError(targetPath)
 	}
-	result.Preset = o.config.Preset
+	o.describe(result, targetPath)
 
 	// Stage 4: Run comparison if enabled
 	if previousReport != nil {
@@ -310,7 +323,7 @@ func (o *Orchestrator) Run(targetPath string) error {
 	}
 
 	// Stage 6: Save report to storage (non-fatal)
-	o.saveReportIfEnabled(ctx, targetPath, result)
+	o.saveReportIfEnabled(ctx, o.projectDir(targetPath), result)
 
 	return nil
 }
@@ -320,7 +333,7 @@ func (o *Orchestrator) warnOfMismatch(result *comparison.ComparisonResult) {
 	if result == nil {
 		return
 	}
-	for _, note := range []string{result.PresetMismatchNote(), result.LanguageMismatchNote()} {
+	for _, note := range []string{result.PresetMismatchNote(), result.LanguageMismatchNote(), result.ProjectMismatchNote()} {
 		if note != "" {
 			fmt.Fprintf(o.errOut(), "Warning: %s\n", note)
 		}
@@ -330,8 +343,8 @@ func (o *Orchestrator) warnOfMismatch(result *comparison.ComparisonResult) {
 // analyzeProject parses and analyzes the whole project. It returns nil if there
 // are no files to analyze.
 func (o *Orchestrator) analyzeProject(targetPath string) (*analyzer.AnalysisResult, error) {
-	if o.languageRuns != nil {
-		return o.analyzeLanguages(targetPath, func(run *Orchestrator) (*analyzer.AnalysisResult, error) {
+	if o.runs != nil {
+		return o.analyzeRuns(targetPath, func(run *Orchestrator) (*analyzer.AnalysisResult, error) {
 			return run.analyzeProject(targetPath)
 		})
 	}
@@ -342,14 +355,14 @@ func (o *Orchestrator) analyzeProject(targetPath string) (*analyzer.AnalysisResu
 	if len(fileMetrics) == 0 {
 		return nil, nil
 	}
-	return o.analyzer.Analyze(targetPath, fileMetrics) // Reports its own status
+	return o.analyzer.Analyze(o.projectDir(targetPath), fileMetrics) // Reports its own status
 }
 
 func (o *Orchestrator) noFilesError(targetPath string) error {
-	if o.languageRuns != nil {
+	if o.runs != nil {
 		return fmt.Errorf("no source files of any supported language found to analyze in %s", targetPath)
 	}
-	return fmt.Errorf("no %s files found to analyze in %s", o.lang.DisplayName(), targetPath)
+	return fmt.Errorf("no %s files found to analyze in %s", o.lang.DisplayName(), o.projectDir(targetPath))
 }
 
 // loadPreviousReport loads the most recent report for comparison
@@ -368,8 +381,7 @@ func (o *Orchestrator) loadPreviousReport(ctx context.Context, targetPath string
 
 // parseAndValidate parses all source files for the detected language in the target path
 func (o *Orchestrator) parseAndValidate(targetPath string) ([]*parser.FileMetrics, []error) {
-	extensions := o.lang.Extensions()
-	return o.parser.ParseDirectory(targetPath, o.config.Analysis.ExcludePatterns, extensions, o.status)
+	return o.parseDirs(targetPath)
 }
 
 // reportParseErrors reports parsing errors to the user (max 5 errors shown)

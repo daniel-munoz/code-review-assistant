@@ -9,8 +9,11 @@ import (
 	"github.com/daniel-munoz/code-review-assistant/internal/constants"
 )
 
-// oneLanguage stands for a run without --language all in notes.
-const oneLanguage = "one language"
+// How notes name a run without --language all, and one without --project all.
+const (
+	oneLanguage = "one language"
+	oneProject  = "one project"
+)
 
 // Comparator compares analysis results to identify trends and changes.
 //
@@ -243,11 +246,11 @@ func (c *Comparator) categorizeIssues(current, previous []*analyzer.Issue) ([]*a
 }
 
 // issueKey generates a unique key for an issue based on type, file, line, and function.
-// The language counts only for an issue without a file, which could otherwise be
-// about any of them.
+// The language and the projects count only for an issue without a file, which
+// could otherwise be about any of them.
 func (c *Comparator) issueKey(issue *analyzer.Issue) string {
 	if issue.File == "" && issue.Language != "" {
-		return issue.Type + "|" + issue.Language
+		return strings.Join(append([]string{issue.Type, issue.Language}, issue.Projects...), "|")
 	}
 	return issue.Type + "|" + issue.File + "|" + string(rune(issue.Line)) + "|" + issue.Function
 }
@@ -293,12 +296,39 @@ func (r *ComparisonResult) PresetMismatchNote() string {
 
 // LanguageMismatchNote warns that the runs analyzed different languages, or
 // returns "" when they didn't. A run over one language doesn't record which.
+// Different projects have a note of their own instead.
 func (r *ComparisonResult) LanguageMismatchNote() string {
 	previous, current := languagesOf(r.Previous), languagesOf(r.Current)
-	if previous == current {
+	if previous == current || r.ProjectMismatchNote() != "" {
 		return ""
 	}
 	return fmt.Sprintf("comparing runs over different languages (%s → %s); deltas include the added or removed files", previous, current)
+}
+
+// ProjectMismatchNote warns that the runs analyzed different projects of a
+// repository, or returns "" when they didn't.
+func (r *ComparisonResult) ProjectMismatchNote() string {
+	previous, current := projectsOf(r.Previous), projectsOf(r.Current)
+	if previous == current {
+		return ""
+	}
+	return fmt.Sprintf("comparing runs over different projects (%s → %s); deltas include the added or removed files", previous, current)
+}
+
+// projectsOf names the projects of a run, or oneProject.
+func projectsOf(result *analyzer.AnalysisResult) string {
+	if result == nil || result.Projects == nil {
+		return oneProject
+	}
+	return strings.Join(projectNames(result), ", ")
+}
+
+func projectNames(result *analyzer.AnalysisResult) []string {
+	var names []string
+	for _, summary := range result.Projects {
+		names = append(names, summary.Name)
+	}
+	return names
 }
 
 // languagesOf names the languages of a run, or oneLanguage.

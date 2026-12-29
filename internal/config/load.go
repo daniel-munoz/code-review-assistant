@@ -45,6 +45,9 @@ func Load(configPath, explicitPreset string) (*Loaded, error) {
 	if err != nil {
 		return loaded, err
 	}
+	if err := resolveProjects(cfg, file, explicit); err != nil {
+		return loaded, err
+	}
 	loaded.Config = cfg
 	if preset != nil {
 		loaded.Warnings = append(loaded.Warnings, preset.warnings...)

@@ -9,7 +9,6 @@ import (
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
 	"github.com/daniel-munoz/code-review-assistant/internal/dependencies"
 	"github.com/daniel-munoz/code-review-assistant/internal/git"
-	"github.com/daniel-munoz/code-review-assistant/internal/language"
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
 	"github.com/daniel-munoz/code-review-assistant/internal/source"
 )
@@ -23,6 +22,7 @@ func (o *Orchestrator) runDiff(targetPath string) error {
 	}
 	defer source.Overlay(stagedContent(targetPath, changes.Unstaged))()
 	o.noteHistorySkipped()
+	o.noteProjects(changes.Files)
 
 	o.status.Start()
 	defer o.status.Stop()
@@ -31,6 +31,7 @@ func (o *Orchestrator) runDiff(targetPath string) error {
 	if err != nil {
 		return fmt.Errorf("analysis failed: %w", err)
 	}
+	o.describe(result, targetPath)
 	if err = o.report(result); err != nil {
 		err = fmt.Errorf("failed to generate report: %w", err)
 	}
@@ -54,8 +55,8 @@ func (o *Orchestrator) analyzeChanges(targetPath string, changes *git.ChangeSet)
 		scope.Lines = newLineScope(diff.Context)
 	}
 
-	if o.languageRuns != nil {
-		return o.analyzeChangesByLanguage(targetPath, changes, scope)
+	if o.runs != nil {
+		return o.analyzeChangesByRun(targetPath, changes, scope)
 	}
 
 	changed := o.parseCandidates(targetPath, o.filterChanged(targetPath, changes.Files))
@@ -67,22 +68,21 @@ func (o *Orchestrator) analyzeChanges(targetPath string, changes *git.ChangeSet)
 	}
 	sort.Strings(scope.Files)
 
-	result, err := o.analyzer.Analyze(targetPath, changed)
+	result, err := o.analyzer.Analyze(o.projectDir(targetPath), changed)
 	if err != nil {
 		return nil, err
 	}
 	result.Scope = scope
-	result.Preset = o.config.Preset
 	if diff.ChangedLines {
 		filterToChangedLines(result, targetPath, changes)
 	}
 	return result, nil
 }
 
-// analyzeChangesByLanguage analyzes the changed files of each language. The
+// analyzeChangesByRun analyzes the changed files of each language or project. The
 // scope is for a run without any.
-func (o *Orchestrator) analyzeChangesByLanguage(targetPath string, changes *git.ChangeSet, scope *analyzer.Scope) (*analyzer.AnalysisResult, error) {
-	result, err := o.analyzeLanguages(targetPath, func(run *Orchestrator) (*analyzer.AnalysisResult, error) {
+func (o *Orchestrator) analyzeChangesByRun(targetPath string, changes *git.ChangeSet, scope *analyzer.Scope) (*analyzer.AnalysisResult, error) {
+	result, err := o.analyzeRuns(targetPath, func(run *Orchestrator) (*analyzer.AnalysisResult, error) {
 		result, err := run.analyzeChanges(targetPath, changes)
 		if err != nil || len(result.Scope.Files) == 0 {
 			return nil, err
@@ -95,8 +95,10 @@ func (o *Orchestrator) analyzeChangesByLanguage(targetPath string, changes *git.
 	if result == nil {
 		result = o.emptyResult(targetPath, scope)
 		result.Languages = []*analyzer.LanguageSummary{}
+		if o.allProjects() {
+			result.Projects = []*analyzer.ProjectSummary{}
+		}
 	}
-	result.Preset = o.config.Preset
 	return result, nil
 }
 
@@ -141,7 +143,7 @@ func (o *Orchestrator) filterChanged(targetPath string, rel []string) []string {
 	out := make([]string, 0, len(rel))
 	for _, r := range rel {
 		p := filepath.Join(targetPath, r)
-		if !parser.HasMatchingExtension(p, exts) || parser.ShouldExclude(p, targetPath, o.config.Analysis.ExcludePatterns) {
+		if !parser.HasMatchingExtension(p, exts) || !o.covers(targetPath, p) {
 			continue
 		}
 		if !source.IsFile(p) {
@@ -202,7 +204,7 @@ func stagedContent(targetPath string, unstaged []string) map[string]source.Loade
 // emptyResult is the report for a diff run with nothing to analyze.
 func (o *Orchestrator) emptyResult(targetPath string, scope *analyzer.Scope) *analyzer.AnalysisResult {
 	return &analyzer.AnalysisResult{
-		ProjectPath: targetPath,
+		ProjectPath: o.projectDir(targetPath),
 		Metrics: &analyzer.AggregateMetrics{
 			LargestFiles:         []*analyzer.FileSize{},
 			MostComplexFunctions: []*analyzer.FunctionInfo{},
@@ -210,7 +212,6 @@ func (o *Orchestrator) emptyResult(targetPath string, scope *analyzer.Scope) *an
 		Files:  []*analyzer.FileAnalysis{},
 		Issues: []*analyzer.Issue{},
 		Scope:  scope,
-		Preset: o.config.Preset,
 	}
 }
 
@@ -223,13 +224,20 @@ func (o *Orchestrator) depFactory() analyzer.DependencyAnalyzerFactory {
 	}
 	return func(projectPath string) (analyzer.DependencyAnalyzer, error) {
 		da, err := o.lang.DependencyAnalyzer(projectPath)
-		if err != nil || da == nil {
+		switch {
+		case err != nil && o.label != "":
+			return nil, fmt.Errorf("%s: %w", o.label, err)
+		case err != nil || da == nil:
 			return nil, err
 		}
-		if diff.Enabled() {
-			return &fullProjectDeps{inner: da, files: o.fullMetrics}, nil
+		var deps analyzer.DependencyAnalyzer = da
+		if o.project != nil {
+			deps = &ownDeps{inner: deps, dir: projectPath, label: o.project.Name}
 		}
-		return da, nil
+		if diff.Enabled() {
+			deps = &fullProjectDeps{inner: deps, files: o.fullMetrics}
+		}
+		return deps, nil
 	}
 }
 
@@ -237,7 +245,7 @@ func (o *Orchestrator) depFactory() analyzer.DependencyAnalyzerFactory {
 // the analyzer only sees the changed files (diff mode with --with-deps), so
 // the import graph and cycle detection are complete.
 type fullProjectDeps struct {
-	inner language.DependencyAnalyzer
+	inner analyzer.DependencyAnalyzer
 	files []*parser.FileMetrics
 }
 
@@ -253,10 +261,12 @@ func (d *fullProjectDeps) DependencyGraph(_ []*parser.FileMetrics) (*dependencie
 	return d.inner.DependencyGraph(d.files)
 }
 
-// DeclaredDependencies implements analyzer.DeclaredDependencyLister. It returns
-// nil for a language that doesn't read them.
-func (d *fullProjectDeps) DeclaredDependencies() []string {
-	if lister, ok := d.inner.(analyzer.DeclaredDependencyLister); ok {
+// DeclaredDependencies implements analyzer.DeclaredDependencyLister.
+func (d *fullProjectDeps) DeclaredDependencies() []string { return declaredDependencies(d.inner) }
+
+// declaredDependencies returns nil for a language that doesn't read them.
+func declaredDependencies(deps analyzer.DependencyAnalyzer) []string {
+	if lister, ok := deps.(analyzer.DeclaredDependencyLister); ok {
 		return lister.DeclaredDependencies()
 	}
 	return nil

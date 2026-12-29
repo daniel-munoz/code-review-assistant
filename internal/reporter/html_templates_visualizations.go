@@ -54,7 +54,7 @@ const htmlTemplateVisualizations = `        <details class="section" id="visuali
                 </p>
                 <div class="heatmap-grid" data-group>
                     {{range .ChartData.Heatmap}}
-                    <div class="heatmap-cell size-{{.Size}}" data-item{{with .Language}} data-language="{{.}}"{{end}} data-text="{{.FilePath}}"
+                    <div class="heatmap-cell size-{{.Size}}" data-item{{with .Language}} data-language="{{.}}"{{end}}{{with .Projects}} data-projects="{{jsonList .}}"{{end}} data-text="{{.FilePath}}"
                          style="background-color: {{.Color}};"
                          title="{{.FileName}}&#10;Complexity: {{printf "%.1f" .Complexity}}&#10;Lines: {{.LOC}}&#10;Functions: {{.Functions}}">
                         <span class="heatmap-filename">{{.FileName}}</span>
@@ -92,7 +92,7 @@ const htmlTemplateVisualizations = `        <details class="section" id="visuali
                 {{else}}
                 {{$all := index .Periods 0}}
                 <p style="color: var(--text-secondary); font-size: 0.9rem; margin-bottom: 1rem;">
-                    The stored runs of this project, and this report as the latest one. A trend compares the first and the latest run of the period that measured the metric. A gap in a line is a run that didn't.{{if $.LanguageNames}} The trends cover all languages together.{{end}}
+                    The stored runs of this project, and this report as the latest one. A trend compares the first and the latest run of the period that measured the metric. A gap in a line is a run that didn't.{{if $.HasProjects}} The trends cover all projects together.{{else if $.LanguageNames}} The trends cover all languages together.{{end}}
                 </p>
                 <div class="filters" id="trend-controls" hidden>
                     <label class="filter-field trend-period">Period

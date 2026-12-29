@@ -100,6 +100,14 @@ const defaultConfigYAML = `# Code Review Assistant Configuration
 # "all" analyzes every language in the project and combines the results
 # language: auto
 
+# Project to analyze, in a repository with several (see "Several Projects in One
+# Repository" in the README): a name, or "all" for one report over every project
+# project: ""
+
+# The projects, when they can't be found by their manifest files or need
+# settings of their own: name, path, language, shared, exclude_patterns, analysis
+# projects: []
+
 # Analysis settings
 analysis:
   # Patterns to exclude from analysis (glob patterns)

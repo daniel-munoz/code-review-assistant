@@ -1,6 +1,7 @@
 package reporter
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -144,7 +145,7 @@ func (sr *SARIFReporter) Report(result *analyzer.AnalysisResult, _ *comparison.C
 
 // buildLog converts the analysis result into a SARIF log.
 func (sr *SARIFReporter) buildLog(result *analyzer.AnalysisResult) sarifLog {
-	base := uriBase(result.ProjectPath)
+	base := uriBase(cmp.Or(result.RootPath, result.ProjectPath))
 	results := make([]sarifResult, 0, len(result.Issues))
 	extra := map[string]bool{} // issue types missing from the catalog
 

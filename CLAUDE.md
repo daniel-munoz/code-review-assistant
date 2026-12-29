@@ -24,11 +24,12 @@ A run goes `cmd` → `orchestrator` → language provider (parse) → `analyzer`
 | Path | What it holds |
 |------|---------------|
 | `main.go`, `cmd/` | Entry point, Cobra commands, flags, exit codes |
-| `internal/orchestrator/` | Runs the pipeline, including diff mode and `--language all` (`languages.go`) |
+| `internal/orchestrator/` | Runs the pipeline, including diff mode, `--language all` (`languages.go`) and `--project` (`projects.go`) |
 | `internal/language/` | `Language` interface, registry, auto-detection |
 | `internal/language/{golang,python,javascript,kotlin,java}/` | One provider per language |
 | `internal/language/jvm/` | What Java and Kotlin share: coverage with Gradle and Maven, JaCoCo reports, package dependencies |
 | `internal/parser/` | Shared file metrics and exclude patterns, plus the Go parser |
+| `internal/monorepo/` | Finds the projects of a repository for `--project`, and rebases exclude patterns to them |
 | `internal/analyzer/` | Applies thresholds, aggregates metrics, collects issues |
 | `internal/analyzer/detectors/` | Shared `Issue` type and the Go detectors |
 | `internal/rules/` | Runs the custom rules from the config file next to the detectors |
@@ -43,7 +44,7 @@ A run goes `cmd` → `orchestrator` → language provider (parse) → `analyzer`
 | `internal/git/`, `internal/parallel/`, `internal/status/` | Git diff and metadata, worker pool, live progress |
 | `testdata/` | Fixtures per language (Go is in `sample/`, several languages together in `polyglot/`) |
 
-With `--language all`, each language gets its own pipeline and `internal/analyzer/combine.go` merges the results. A new field in `AnalysisResult`, or in one of its reports, has to be merged there too.
+With `--language all` or `--project all`, each language of each project gets its own pipeline and `internal/analyzer/combine.go` merges the results. A new field in `AnalysisResult`, or in one of its reports, has to be merged there too.
 
 Tests sit next to the code. The CLI and end-to-end tests are the `*_test.go` files in the root.
 
@@ -71,7 +72,7 @@ Detectors are written per language because each works on its own AST.
 1. Create `internal/language/<lang>/` and implement `language.Language` from `internal/language/language.go`. `CoverageRunner` and `DependencyAnalyzer` may return nil if unsupported. Read source files with `source.ReadFile`, not `os.ReadFile`, or `--staged` will analyze the wrong content.
 2. Call `language.Register` in the package's `init()`.
 3. Add a blank import in `internal/orchestrator/orchestrator.go`. Without it the language is never registered.
-4. Add its manifest files to `DetectLanguage` in `internal/language/registry.go`. Order is priority: the first match wins. Java and Kotlin share their manifest files, so `detectJVMLanguages` counts source files.
+4. Add its manifest files to `DetectLanguage` in `internal/language/registry.go`, and to `manifests` in `internal/monorepo/finder.go` if one makes a directory a project. Order is priority: the first match wins. Java and Kotlin share their manifest files, so `detectJVMLanguages` counts source files.
 5. Add the name to the lists in `internal/config/settings.go`, `cmd/analyze.go`, `cmd/init.go`, `config/config.yaml`, `action.yml` and `README.md`.
 6. Add its tree-sitter grammar to `grammars` and `Languages` in `internal/astquery/grammar.go`, for the custom AST rules, and its extensions to `docs/ast-rules.md`.
 7. Add fixtures under `testdata/<lang>/` and tests for the parser, detectors and detection.

@@ -42,6 +42,8 @@ func filterToChangedLines(result *analyzer.AnalysisResult, targetPath string, ch
 		if isInChangedLines(issue, scope.Changed, scope.Context) {
 			scope.Issues++
 			kept = append(kept, issue)
+		} else {
+			scope.Dropped = append(scope.Dropped, issue)
 		}
 	}
 	result.Issues = kept

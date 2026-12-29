@@ -1,11 +1,13 @@
 package reporter
 
 import (
+	"encoding/json"
 	"fmt"
 	"html/template"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer"
@@ -140,19 +142,15 @@ type TemplateData struct {
 	Verbose bool
 
 	// Views are what the sections show: this data, followed by the data of each
-	// language if there are several. Only the first has Views.
+	// language and of each project if there are several. Only the first has Views.
 	Views         []*TemplateData
-	Language      string            // Of a view, empty for the first
-	LanguageName  string            // Of a view, for people
+	View          string            // Identifies a view, empty for the first
+	ViewName      string            // Of a view, for people
+	Language      string            // The language of a view for one
+	Project       string            // The project of a view for one
 	LanguageNames map[string]string // By language, nil unless there are several
-	LanguageTable *languageTable
-}
-
-// languageTable compares the languages, with the total last.
-type languageTable struct {
-	Columns []string
-	Rows    [][]string
-	Total   []string
+	HasProjects   bool              // The run was over several projects
+	Breakdowns    []breakdown
 }
 
 // buildTemplateData constructs the data structure for the HTML template
@@ -166,30 +164,44 @@ func (hr *HTMLReporter) buildTemplateData(result *analyzer.AnalysisResult, comp 
 	data.Detectors = buildDetectorOptions(result.Issues)
 
 	data.Views = []*TemplateData{data}
-	if len(result.Languages) > 0 {
-		hr.addLanguageViews(data, result)
+	hr.addViews(data, result)
+	if len(data.Views) > 1 {
+		data.Breakdowns = breakdowns(result)
 	}
 	hr.addChartJSON(data, result)
 	return data
 }
 
-// addLanguageViews adds a view and the charts of each language.
-func (hr *HTMLReporter) addLanguageViews(data *TemplateData, result *analyzer.AnalysisResult) {
-	data.LanguageNames = make(map[string]string, len(result.Languages))
-	data.ChartData.Languages = make(map[string]*ChartData, len(result.Languages))
-	for _, l := range result.Languages {
-		view := hr.buildView(result.ForLanguage(l.Language))
-		view.Language, view.LanguageName = l.Language, l.DisplayName
+// addViews adds a view and the charts of each language and project, where the
+// run has several.
+func (hr *HTMLReporter) addViews(data *TemplateData, result *analyzer.AnalysisResult) {
+	data.HasProjects = result.Projects != nil
+	data.ChartData.Views = map[string]*ChartData{}
+	add := func(view *TemplateData, id, name string) {
+		view.View, view.ViewName = id, name
 		data.Views = append(data.Views, view)
-		data.LanguageNames[l.Language] = l.DisplayName
-		data.ChartData.Languages[l.Language] = view.ChartData
+		data.ChartData.Views[id] = view.ChartData
 	}
-	rows := languageRows(result)
-	last := len(rows) - 1
-	data.LanguageTable = &languageTable{Columns: languageColumns, Rows: rows[:last], Total: rows[last]}
+	if len(result.Languages) > 1 || len(result.Languages) == 1 && !data.HasProjects {
+		data.LanguageNames = make(map[string]string, len(result.Languages))
+		for _, l := range result.Languages {
+			view := hr.buildView(result.ForLanguage(l.Language))
+			view.Language = l.Language
+			add(view, l.Language, l.DisplayName)
+			data.LanguageNames[l.Language] = l.DisplayName
+		}
+	}
+	for _, p := range result.Projects {
+		view := hr.buildView(result.ForProject(p.Name))
+		view.Project = p.Name
+		add(view, projectView+p.Name, p.Name)
+	}
 }
 
-// buildView prepares the numbers of a result, for all languages or for one.
+// projectView starts the View of a project. The page's script adds it too.
+const projectView = "project:"
+
+// buildView prepares the numbers of a result, for the whole run or for a part of it.
 func (hr *HTMLReporter) buildView(result *analyzer.AnalysisResult) *TemplateData {
 	data := &TemplateData{
 		ProjectPath:    result.ProjectPath,
@@ -254,27 +266,40 @@ func (data *TemplateData) countIssues() {
 // templateFuncs returns the template functions for HTML rendering
 func (hr *HTMLReporter) templateFuncs() template.FuncMap {
 	return template.FuncMap{
-		"formatNumber":         formatNumber,
-		"formatFloat":          formatFloat,
-		"severityIcon":         severityIcon,
-		"severityClass":        severityClass,
-		"issueTypeLabel":       formatIssueType,
-		"hasValue":             hasValue,
-		"detectorLabel":        formatIssueTypeForChart,
-		"dashboardScript":      dashboardScript,
-		"dashboardStyles":      dashboardStyles,
-		"graphScript":          graphScript,
-		"languageChartsScript": languageChartsScript,
-		"treemapScript":        treemapScript,
-		"trendsScript":         trendsScript,
-		"trendIcon":            trendIcon,
-		"trendClass":           trendClass,
-		"formatDelta":          formatDelta,
-		"add":                  add,
-		"slice":                slice,
-		"sortValue":            sortValue,
+		"formatNumber":     formatNumber,
+		"formatFloat":      formatFloat,
+		"severityIcon":     severityIcon,
+		"severityClass":    severityClass,
+		"issueTypeLabel":   formatIssueType,
+		"hasValue":         hasValue,
+		"detectorLabel":    formatIssueTypeForChart,
+		"dashboardScript":  dashboardScript,
+		"dashboardStyles":  dashboardStyles,
+		"graphScript":      graphScript,
+		"viewChartsScript": viewChartsScript,
+		"jsonList":         jsonList,
+		"joinNames":        joinNames,
+		"treemapScript":    treemapScript,
+		"trendsScript":     trendsScript,
+		"trendIcon":        trendIcon,
+		"trendClass":       trendClass,
+		"formatDelta":      formatDelta,
+		"add":              add,
+		"slice":            slice,
+		"sortValue":        sortValue,
 	}
 }
+
+// jsonList returns one name or several as a JSON array, for the page's script.
+func jsonList(names any) (string, error) {
+	if name, ok := names.(string); ok {
+		names = []string{name}
+	}
+	data, err := json.Marshal(names)
+	return string(data), err
+}
+
+func joinNames(names []string) string { return strings.Join(names, ", ") }
 
 // severityIcon returns an icon for the given severity
 func severityIcon(severity string) string {

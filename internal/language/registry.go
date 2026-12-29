@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"sync"
 
@@ -16,6 +17,19 @@ var (
 	// registryMu protects concurrent access to the registry
 	registryMu sync.RWMutex
 )
+
+// InstalledPackages holds directories of third-party code. The default excludes
+// of a language apply only to its own files, but these directories can contain
+// files in any language: node-gyp installs Python files in node_modules.
+var InstalledPackages = []string{
+	"**/node_modules/**",
+	"vendor/**",
+	"**/venv/**",
+	"**/.venv/**",
+	"**/site-packages/**",
+	"**/.tox/**",
+	"**/.gradle/**",
+}
 
 // Register adds a language provider to the registry.
 // This is typically called from init() functions in language packages.
@@ -72,8 +86,9 @@ func DetectLanguage(projectPath string) (Language, error) {
 }
 
 // DetectLanguages returns every language with a manifest file in the project
-// directory, in the priority order of DetectLanguage.
-func DetectLanguages(projectPath string) []Language {
+// directory, in the priority order of DetectLanguage. Files that match exclude
+// don't count when telling Java from Kotlin.
+func DetectLanguages(projectPath string, exclude ...string) []Language {
 	// Check for language-specific manifest files in priority order
 	// Only includes languages that are currently implemented
 	manifestChecks := []struct {
@@ -102,14 +117,14 @@ func DetectLanguages(projectPath string) []Language {
 			found = append(found, lang)
 		}
 	}
-	return append(found, detectJVMLanguages(projectPath)...)
+	return append(found, detectJVMLanguages(projectPath, exclude)...)
 }
 
 // detectJVMLanguages tells Java from Kotlin in a Gradle or Maven project, since
 // both use the same manifest files. The language with the most source files
 // comes first, or Kotlin if they have as many. Tests and build output don't
 // count. Without any source files, Gradle means Kotlin and Maven means Java.
-func detectJVMLanguages(projectPath string) []Language {
+func detectJVMLanguages(projectPath string, exclude []string) []Language {
 	fallback := ""
 	if fileExists(filepath.Join(projectPath, "pom.xml")) {
 		fallback = "java"
@@ -130,7 +145,7 @@ func detectJVMLanguages(projectPath string) []Language {
 		if !ok {
 			continue
 		}
-		paths, _ := parser.FindFiles(projectPath, parser.FileFilter{Exclude: lang.DefaultExcludePatterns(), Extensions: lang.Extensions()})
+		paths, _ := parser.FindFiles(projectPath, parser.FileFilter{Exclude: slices.Concat(lang.DefaultExcludePatterns(), exclude), Extensions: lang.Extensions()})
 		if files[name] = len(paths); len(paths) > 0 {
 			found = append(found, lang)
 		}

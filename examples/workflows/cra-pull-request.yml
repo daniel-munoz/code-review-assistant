@@ -32,6 +32,10 @@ jobs:
         path: .
         language: auto
 
+        # In a repository with several projects: the name of one, or all for one
+        # report over every project. Empty analyzes the path as one project.
+        project: ''
+
         # Thresholds: a built-in preset (strict, standard, relaxed), a path to
         # your own preset YAML, and/or a config file. Config values override
         # the preset. Leave both empty to use ./config.yaml or CRA defaults.

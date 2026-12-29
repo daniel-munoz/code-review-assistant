@@ -382,7 +382,7 @@ func TestRunPackageCoverage_ErrorScenarios(t *testing.T) {
 	t.Run("handles package with no test files", func(t *testing.T) {
 		// This will actually execute go test, so we need a real package
 		// We can test the logic by checking the function signature and structure
-		result := runner.runPackageCoverage("github.com/daniel-munoz/code-review-assistant/internal/constants")
+		result := runner.runPackageCoverage(".", "github.com/daniel-munoz/code-review-assistant/internal/constants")
 
 		require.NotNil(t, result)
 		assert.Equal(t, "github.com/daniel-munoz/code-review-assistant/internal/constants", result.PackagePath)
@@ -395,7 +395,7 @@ func TestRunPackageCoverage_ErrorScenarios(t *testing.T) {
 	})
 
 	t.Run("result structure for nonexistent package", func(t *testing.T) {
-		result := runner.runPackageCoverage("github.com/nonexistent/package/12345")
+		result := runner.runPackageCoverage(".", "github.com/nonexistent/package/12345")
 
 		require.NotNil(t, result)
 		assert.Equal(t, "github.com/nonexistent/package/12345", result.PackagePath)

@@ -22,6 +22,9 @@ inputs:
   language:
     description: Language to analyze (auto, all, go, python, javascript, kotlin, java). auto picks one language, all analyzes every language in the project.
     default: auto
+  project:
+    description: Project to analyze in a repository with several, by name (such as services/api), or all for one report over every project. Empty analyzes the path as one project, unless the config file sets a project.
+    default: ''
   preset:
     description: Analysis preset (strict, standard, relaxed) or a path to a preset YAML file. Empty uses the config file or CRA defaults.
     default: ''
@@ -47,13 +50,13 @@ inputs:
     description: Upload findings to GitHub code scanning. Needs the security-events write permission.
     default: 'true'
   sarif-category:
-    description: Code scanning category. Must be unique per analysis in a workflow. Empty means "cra", or "cra-<language>" when language is set.
+    description: Code scanning category. Must be unique per analysis in a workflow. Empty means "cra", with "-<language>" and "-<project>" added when they are set.
     default: ''
   upload-report:
     description: Upload the JSON report as a workflow artifact.
     default: 'true'
   report-artifact:
-    description: Name of the JSON report artifact. Must be unique per run. Empty means "cra-report", or "cra-report-<language>" when language is set.
+    description: Name of the JSON report artifact. Must be unique per run. Empty means "cra-report", with "-<language>" and "-<project>" added when they are set.
     default: ''
   setup-go:
     description: Install Go to build CRA. Set to false if the job already set up Go 1.24 or newer.
@@ -107,6 +110,7 @@ runs:
         INPUT_DIFF_BASE: ${{ inputs.diff-base }}
         INPUT_FULL_SCAN: ${{ inputs.full-scan }}
         INPUT_LANGUAGE: ${{ inputs.language }}
+        INPUT_PROJECT: ${{ inputs.project }}
         INPUT_SARIF_CATEGORY: ${{ inputs.sarif-category }}
         INPUT_REPORT_ARTIFACT: ${{ inputs.report-artifact }}
       run: |
@@ -138,6 +142,8 @@ runs:
 
         suffix=""
         if [ "$INPUT_LANGUAGE" != "auto" ]; then suffix="-$INPUT_LANGUAGE"; fi
+        # Artifact names can't have the slashes of a project such as services/api.
+        if [ -n "$INPUT_PROJECT" ]; then suffix="$suffix-${INPUT_PROJECT//[^A-Za-z0-9._-]/-}"; fi
         echo "sarif-category=${INPUT_SARIF_CATEGORY:-cra$suffix}" >> "$GITHUB_OUTPUT"
         echo "report-artifact=${INPUT_REPORT_ARTIFACT:-cra-report$suffix}" >> "$GITHUB_OUTPUT"
 
@@ -148,6 +154,7 @@ runs:
         BASE: ${{ steps.scope.outputs.base }}
         INPUT_PATH: ${{ inputs.path }}
         INPUT_LANGUAGE: ${{ inputs.language }}
+        INPUT_PROJECT: ${{ inputs.project }}
         INPUT_PRESET: ${{ inputs.preset }}
         INPUT_CONFIG: ${{ inputs.config }}
         INPUT_CHANGED_LINES: ${{ inputs.changed-lines }}
@@ -161,6 +168,7 @@ runs:
         sarif="$CRA_ACTION_DIR/cra.sarif"
 
         common=(analyze "$INPUT_PATH" --quiet --language "$INPUT_LANGUAGE")
+        [ -n "$INPUT_PROJECT" ] && common+=(--project "$INPUT_PROJECT")
         [ -n "$INPUT_CONFIG" ] && common+=(--config "$INPUT_CONFIG")
         [ -n "$INPUT_PRESET" ] && common+=(--preset "$INPUT_PRESET")
         [ -n "$BASE" ] && common+=(--branch "$BASE")

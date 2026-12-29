@@ -51,9 +51,19 @@ const htmlTemplateBody = `{{define "stat-cards"}}<div class="stats-grid">
             </div>
             {{if .LanguageNames}}
             <div class="toolbar-row language-tabs" role="group" aria-label="Language">
-                {{range .Views}}
-                <button type="button" class="language-tab" data-language-tab="{{.Language}}" aria-pressed="{{if .Language}}false{{else}}true{{end}}">{{if .Language}}{{.LanguageName}}{{else}}All{{end}}</button>
-                {{end}}
+                {{range .Views}}{{if not .Project}}
+                <button type="button" class="language-tab" data-language-tab="{{.Language}}" aria-pressed="{{if .Language}}false{{else}}true{{end}}">{{if .Language}}{{.ViewName}}{{else}}All{{end}}</button>
+                {{end}}{{end}}
+            </div>
+            {{end}}
+            {{if .HasProjects}}
+            <div class="toolbar-row">
+                <label class="filter-field">Project
+                    <select id="project-menu" autocomplete="off">
+                        <option value="">All projects</option>
+                        {{range .Views}}{{with .Project}}<option value="{{.}}">{{.}}</option>{{end}}{{end}}
+                    </select>
+                </label>
             </div>
             {{end}}
             <div class="toolbar-row">
@@ -67,6 +77,9 @@ const htmlTemplateBody = `{{define "stat-cards"}}<div class="stats-grid">
         <details class="section comparison-section" id="comparison" open>
             <summary><h2 class="section-title">📊 Comparison with Previous Report</h2></summary>
             <p><strong>Previous Report:</strong> {{.Comparison.PreviousTimestamp.Format "2006-01-02 15:04:05"}}</p>
+            {{with .Comparison.ProjectMismatchNote}}
+            <p><strong>Note:</strong> {{.}}</p>
+            {{end}}
             {{with .Comparison.LanguageMismatchNote}}
             <p><strong>Note:</strong> {{.}}</p>
             {{end}}
@@ -143,19 +156,19 @@ const htmlTemplateBody = `{{define "stat-cards"}}<div class="stats-grid">
         <details class="section" id="summary" open>
             <summary><h2 class="section-title">📈 Summary Metrics</h2></summary>
             {{range .Views}}
-            <div class="view" data-view="{{.Language}}"{{if .Language}} hidden{{end}}>{{template "stat-cards" .Cards.Summary}}</div>
+            <div class="view" data-view="{{.View}}"{{if .View}} hidden{{end}}>{{template "stat-cards" .Cards.Summary}}</div>
             {{end}}
         </details>
 
-        {{with .LanguageTable}}
-        <details class="section" id="languages" open>
-            <summary><h2 class="section-title">🌐 Languages</h2></summary>
+        {{range .Breakdowns}}
+        <details class="section" id="{{.ID}}" open>
+            <summary><h2 class="section-title">{{.Icon}} {{.Title}}</h2></summary>
             <table data-sortable>
                 <thead>
                     <tr>{{range .Columns}}<th>{{.}}</th>{{end}}</tr>
                 </thead>
                 <tbody>
-                    {{range .Rows}}
+                    {{range .Parts}}
                     <tr>{{range .}}<td data-sort="{{sortValue .}}">{{.}}</td>{{end}}</tr>
                     {{end}}
                 </tbody>
@@ -170,7 +183,7 @@ const htmlTemplateBody = `{{define "stat-cards"}}<div class="stats-grid">
         <details class="section" id="aggregate-metrics" open>
             <summary><h2 class="section-title">📊 Aggregate Metrics</h2></summary>
             {{range .Views}}
-            <div class="view" data-view="{{.Language}}"{{if .Language}} hidden{{end}}>{{template "stat-cards" .Cards.Metrics}}</div>
+            <div class="view" data-view="{{.View}}"{{if .View}} hidden{{end}}>{{template "stat-cards" .Cards.Metrics}}</div>
             {{end}}
         </details>
         {{end}}
@@ -179,7 +192,7 @@ const htmlTemplateBody = `{{define "stat-cards"}}<div class="stats-grid">
         <details class="section" id="coverage" data-says-empty open>
             <summary><h2 class="section-title">🧪 Test Coverage</h2></summary>
             {{range .Views}}
-            <div class="view" data-view="{{.Language}}"{{if .Language}} hidden{{end}}>
+            <div class="view" data-view="{{.View}}"{{if .View}} hidden{{end}}>
             {{if .Coverage}}
             {{template "stat-cards" .Cards.Coverage}}
             {{with .Coverage.Incomplete}}{{if .MissingModules}}
@@ -191,7 +204,7 @@ const htmlTemplateBody = `{{define "stat-cards"}}<div class="stats-grid">
             </ul>
             {{end}}{{end}}
             {{else}}
-            <p class="notice">No coverage results for {{.LanguageName}}.</p>
+            <p class="notice">No coverage results for {{.ViewName}}.</p>
             {{end}}
             </div>
             {{end}}
@@ -206,8 +219,8 @@ const htmlTemplateBody = `{{define "stat-cards"}}<div class="stats-grid">
                 </thead>
                 <tbody>
                     {{range .Coverage.Packages}}
-                    <tr data-item{{with .Language}} data-language="{{.}}"{{end}}>
-                        <td><code>{{.PackagePath}}</code></td>
+                    <tr data-item{{with .Language}} data-language="{{.}}"{{end}}{{with .Project}} data-projects="{{jsonList .}}"{{end}}>
+                        <td>{{with .Project}}{{.}} · {{end}}<code>{{.PackagePath}}</code></td>
                         <td data-sort="{{if not (or .Error .Skipped)}}{{.Coverage}}{{end}}">
                             {{if .Error}}
                                 <span style="color: var(--danger);">Error: {{.Error}}</span>
@@ -229,15 +242,15 @@ const htmlTemplateBody = `{{define "stat-cards"}}<div class="stats-grid">
         <details class="section" id="dependencies" data-says-empty open>
             <summary><h2 class="section-title">📦 Dependencies</h2></summary>
             {{range .Views}}
-            <div class="view" data-view="{{.Language}}"{{if .Language}} hidden{{end}}>
-            {{if .Dependencies}}{{template "stat-cards" .Cards.Dependencies}}{{else}}<p class="notice">No dependency results for {{.LanguageName}}.</p>{{end}}
+            <div class="view" data-view="{{.View}}"{{if .View}} hidden{{end}}>
+            {{if .Dependencies}}{{template "stat-cards" .Cards.Dependencies}}{{else}}<p class="notice">No dependency results for {{.ViewName}}.</p>{{end}}
             </div>
             {{end}}
 
             {{if .Dependencies.DeclaredDependencies}}
             <div id="declared-dependencies">
                 {{range .Views}}
-                <div class="view" data-view="{{.Language}}"{{if .Language}} hidden{{end}}>
+                <div class="view" data-view="{{.View}}"{{if .View}} hidden{{end}}>
                 {{if .Dependencies}}{{if .Dependencies.DeclaredDependencies}}
                 <p style="margin-top: 1rem; color: var(--text-secondary);">Declared: {{range $i, $name := .Dependencies.DeclaredDependencies}}{{if $i}}, {{end}}{{$name}}{{end}}</p>
                 {{end}}{{end}}
@@ -249,7 +262,7 @@ const htmlTemplateBody = `{{define "stat-cards"}}<div class="stats-grid">
             {{if gt (len .Dependencies.CircularDependencies) 0}}
             <div id="circular-dependencies">
                 {{range .Views}}
-                <div class="view" data-view="{{.Language}}"{{if .Language}} hidden{{end}}>
+                <div class="view" data-view="{{.View}}"{{if .View}} hidden{{end}}>
                 {{if .Dependencies}}{{if .Dependencies.CircularDependencies}}
                 <div style="margin-top: 1.5rem; padding: 1rem; background: #fee2e2; border-left: 4px solid var(--danger); border-radius: 0.25rem;">
                     <h3 style="color: var(--danger); margin-bottom: 0.5rem;">⚠️ Circular Dependencies Detected</h3>
@@ -275,8 +288,8 @@ const htmlTemplateBody = `{{define "stat-cards"}}<div class="stats-grid">
                 <summary style="cursor: pointer; font-weight: 600;">Package Dependency Details</summary>
                 <div style="margin-top: 1rem;" data-group>
                     {{range .Dependencies.Packages}}
-                    <div data-item{{with .Language}} data-language="{{.}}"{{end}} style="margin-bottom: 1rem;">
-                        <strong>{{.PackageName}}:</strong>
+                    <div data-item{{with .Language}} data-language="{{.}}"{{end}}{{with .Project}} data-projects="{{jsonList .}}"{{end}} style="margin-bottom: 1rem;">
+                        {{with .Project}}{{.}} · {{end}}<strong>{{.PackageName}}:</strong>
                         <div style="margin-left: 1rem; color: var(--text-secondary); font-size: 0.9rem;">
                             Total Imports: {{.TotalImports}} (Stdlib: {{len .StdlibImports}}, Internal: {{len .InternalImports}}, External: {{len .ExternalImports}})
                         </div>
@@ -290,9 +303,9 @@ const htmlTemplateBody = `{{define "stat-cards"}}<div class="stats-grid">
 
         {{if gt .IssueCount 0}}
         <details class="section" id="issues" open>
-            <summary><h2 class="section-title">🔍 Issues Found {{range .Views}}<span data-view="{{.Language}}"{{if .Language}} hidden{{end}}>({{.IssueCount}})</span>{{end}}</h2></summary>
+            <summary><h2 class="section-title">🔍 Issues Found {{range .Views}}<span data-view="{{.View}}"{{if .View}} hidden{{end}}>({{.IssueCount}})</span>{{end}}</h2></summary>
             {{range .Views}}
-            <div class="view" data-view="{{.Language}}"{{if .Language}} hidden{{end}}>{{template "stat-cards" .Cards.Issues}}</div>
+            <div class="view" data-view="{{.View}}"{{if .View}} hidden{{end}}>{{template "stat-cards" .Cards.Issues}}</div>
             {{end}}
 
             <div class="filters" id="issue-filters" data-needs-js hidden>
@@ -319,12 +332,12 @@ const htmlTemplateBody = `{{define "stat-cards"}}<div class="stats-grid">
                 <summary>View All Issues</summary>
                 <div id="issue-list" data-group>
                     {{range .Issues}}
-                    <div class="issue-item {{severityClass .Severity}}" data-item data-severity="{{.Severity}}" data-detector="{{.Type}}" data-file="{{.File}}"{{with .Language}} data-language="{{.}}"{{end}}>
+                    <div class="issue-item {{severityClass .Severity}}" data-item data-severity="{{.Severity}}" data-detector="{{.Type}}" data-file="{{.File}}"{{with .Language}} data-language="{{.}}"{{end}}{{with .Projects}} data-projects="{{jsonList .}}"{{end}}>
                         <div class="issue-header">
                             <span>{{severityIcon .Severity}}</span>
                             <span class="badge badge-{{.Severity}}">{{.Severity}}</span>
                             <span class="issue-message">{{.Message}}</span>
-                            <span class="issue-detector">{{with .Language}}{{index $.LanguageNames .}} · {{end}}{{detectorLabel .Type}}</span>
+                            <span class="issue-detector">{{with .Projects}}{{joinNames .}} · {{end}}{{if $.LanguageNames}}{{index $.LanguageNames .Language}} · {{end}}{{detectorLabel .Type}}</span>
                         </div>
                         <div class="issue-details">
                             {{if .File}}
@@ -375,7 +388,7 @@ const htmlTemplateBody = `{{define "stat-cards"}}<div class="stats-grid">
         <details class="section" id="largest-files" open>
             <summary><h2 class="section-title">📄 Largest Files</h2></summary>
             {{range .Views}}
-            <div class="view" data-view="{{.Language}}"{{if .Language}} hidden{{end}}>
+            <div class="view" data-view="{{.View}}"{{if .View}} hidden{{end}}>
             {{if and .Metrics .Metrics.LargestFiles}}
             <table data-sortable data-group>
                 <thead>
@@ -396,7 +409,7 @@ const htmlTemplateBody = `{{define "stat-cards"}}<div class="stats-grid">
                 </tbody>
             </table>
             {{else}}
-            <p class="notice">Nothing to list for {{.LanguageName}}.</p>
+            <p class="notice">Nothing to list for {{.ViewName}}.</p>
             {{end}}
             </div>
             {{end}}
@@ -407,7 +420,7 @@ const htmlTemplateBody = `{{define "stat-cards"}}<div class="stats-grid">
         <details class="section" id="complex-functions" open>
             <summary><h2 class="section-title">🎯 Most Complex Functions</h2></summary>
             {{range .Views}}
-            <div class="view" data-view="{{.Language}}"{{if .Language}} hidden{{end}}>
+            <div class="view" data-view="{{.View}}"{{if .View}} hidden{{end}}>
             {{if and .Metrics .Metrics.MostComplexFunctions}}
             <table data-sortable data-group>
                 <thead>
@@ -432,7 +445,7 @@ const htmlTemplateBody = `{{define "stat-cards"}}<div class="stats-grid">
                 </tbody>
             </table>
             {{else}}
-            <p class="notice">Nothing to list for {{.LanguageName}}.</p>
+            <p class="notice">Nothing to list for {{.ViewName}}.</p>
             {{end}}
             </div>
             {{end}}

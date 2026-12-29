@@ -44,6 +44,15 @@ type AnalysisResult struct {
 	// from JSON, unless the run was over several languages (--language all). The
 	// fields above are then over all of them.
 	Languages []*LanguageSummary `json:"languages,omitzero"`
+
+	// Projects has the numbers of each project. It is nil, and absent from JSON,
+	// unless the run was over several projects (--project all). Then Languages
+	// is set too, and everything above is over all of them.
+	Projects []*ProjectSummary `json:"projects,omitzero"`
+
+	// RootPath is the analyzed directory when ProjectPath is one project in it
+	// (--project <name>), whose files can also be in shared directories.
+	RootPath string `json:"-"`
 }
 
 // Scope describes the subset of the project a diff-based run analyzed.
@@ -64,6 +73,8 @@ type LineScope struct {
 	Changed     map[string][]git.LineRange `json:"changed"`      // Added or modified lines by file, same path form as Scope.Files
 	Issues      int                        `json:"issues"`       // Issues in changed code (the reported ones)
 	TotalIssues int                        `json:"total_issues"` // All issues in the changed files
+
+	Dropped []*Issue `json:"-"` // The ones outside the changed code, to count those in shared files once
 }
 
 // AggregateMetrics contains statistical aggregations across all analyzed files.
@@ -118,7 +129,8 @@ type FileAnalysis struct {
 	Path      string              `json:"path"`
 	Metrics   *parser.FileMetrics `json:"metrics"`
 	LargeFile bool                `json:"large_file"`         // Exceeds threshold
-	Language  string              `json:"language,omitempty"` // Set only with --language all
+	Language  string              `json:"language,omitempty"` // Set only with --language all or --project all
+	Projects  []string            `json:"projects,omitempty"` // Set only with --project all; a shared file has several
 }
 
 // CoverageReport contains test coverage analysis results.
@@ -151,7 +163,8 @@ type PackageCoverage struct {
 	Coverage    float64 `json:"coverage"`
 	Error       string  `json:"error,omitempty"`
 	Skipped     bool    `json:"skipped"`
-	Language    string  `json:"language,omitempty"` // Set only with --language all
+	Language    string  `json:"language,omitempty"` // Set only with --language all or --project all
+	Project     string  `json:"project,omitempty"`  // Set only with --project all
 }
 
 // DependencyReport contains comprehensive dependency analysis results.
@@ -196,7 +209,8 @@ type PackageDependencies struct {
 	ExternalImports     []string `json:"external_imports"`
 	TotalImports        int      `json:"total_imports"`
 	ExternalImportCount int      `json:"external_import_count"`
-	Language            string   `json:"language,omitempty"` // Set only with --language all
+	Language            string   `json:"language,omitempty"` // Set only with --language all or --project all
+	Project             string   `json:"project,omitempty"`  // Set only with --project all
 }
 
 // CircularDependency represents a circular import dependency between packages.
@@ -210,5 +224,6 @@ type PackageDependencies struct {
 // problems that should be resolved by restructuring package boundaries.
 type CircularDependency struct {
 	Cycle    []string `json:"cycle"`              // The circular dependency chain
-	Language string   `json:"language,omitempty"` // Set only with --language all
+	Language string   `json:"language,omitempty"` // Set only with --language all or --project all
+	Project  string   `json:"project,omitempty"`  // Set only with --project all
 }

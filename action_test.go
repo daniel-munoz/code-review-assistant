@@ -37,6 +37,22 @@ type actionRun struct {
 	outputs, summary, sarif string
 }
 
+// actionStepByID reads a step of action.yml.
+func actionStepByID(t *testing.T, id string) (actionFile, actionStep) {
+	t.Helper()
+	data, err := os.ReadFile("action.yml")
+	require.NoError(t, err)
+	var action actionFile
+	require.NoError(t, yaml.Unmarshal(data, &action))
+	for _, s := range action.Runs.Steps {
+		if s.ID == id {
+			return action, s
+		}
+	}
+	require.Fail(t, "action.yml has no step "+id)
+	return action, actionStep{}
+}
+
 // runActionAnalyze runs the Analyze step of action.yml in dir the way GitHub
 // does, with the declared input defaults plus the given inputs. base is the
 // ref to diff against; empty means a full scan.
@@ -47,17 +63,7 @@ func runActionAnalyze(t *testing.T, dir, base string, inputs map[string]string) 
 			t.Skipf("%s not available", tool)
 		}
 	}
-	data, err := os.ReadFile("action.yml")
-	require.NoError(t, err)
-	var action actionFile
-	require.NoError(t, yaml.Unmarshal(data, &action))
-	var step actionStep
-	for _, s := range action.Runs.Steps {
-		if s.ID == "analyze" {
-			step = s
-		}
-	}
-	require.NotEmpty(t, step.Run, "action.yml has no analyze step")
+	action, step := actionStepByID(t, "analyze")
 
 	out := t.TempDir()
 	require.NoError(t, os.Symlink(craBinary(t), filepath.Join(out, "cra")))
@@ -109,4 +115,33 @@ func TestAction_ChangedLinesIsIgnoredInFullScans(t *testing.T) {
 	run := runActionAnalyze(t, linesRepo(t), "", map[string]string{"changed-lines": "true"})
 	assert.Contains(t, run.outputs, "exit-code=0\n")
 	assert.Contains(t, run.summary, "Files analyzed:")
+}
+
+func TestAction_Project(t *testing.T) {
+	run := runActionAnalyze(t, writeMonorepo(t), "", map[string]string{"project": "all", "args": "--enable-coverage=false"})
+	assert.Contains(t, run.summary, "Files analyzed: 3\n")
+	assert.Contains(t, run.sarif, "services/broken/b.go")
+}
+
+func TestAction_NamesPerLanguageAndProject(t *testing.T) {
+	if _, err := exec.LookPath("bash"); err != nil {
+		t.Skip("bash not available")
+	}
+	_, step := actionStepByID(t, "scope")
+	names := func(language, project string) string {
+		outputs := filepath.Join(t.TempDir(), "outputs")
+		cmd := exec.Command("bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", step.Run)
+		cmd.Env = append(os.Environ(), "GITHUB_OUTPUT="+outputs, "GITHUB_BASE_REF=", "INPUT_FULL_SCAN=true",
+			"INPUT_LANGUAGE="+language, "INPUT_PROJECT="+project)
+		log, err := cmd.CombinedOutput()
+		require.NoError(t, err, "%s", log)
+		data, err := os.ReadFile(outputs)
+		require.NoError(t, err)
+		return string(data)
+	}
+
+	assert.Contains(t, names("auto", ""), "sarif-category=cra\nreport-artifact=cra-report\n")
+	assert.Contains(t, names("go", ""), "sarif-category=cra-go\n")
+	assert.Contains(t, names("auto", "services/api"), "report-artifact=cra-report-services-api\n")
+	assert.Contains(t, names("go", "services/api"), "sarif-category=cra-go-services-api\n")
 }

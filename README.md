@@ -25,6 +25,7 @@ A comprehensive CLI tool that analyzes codebases to provide actionable insights 
 - **Automatic Detection**: Detects project language from manifest files (`go.mod`, `pyproject.toml`, `requirements.txt`, `setup.py`, `package.json`, `tsconfig.json`, `build.gradle`, `build.gradle.kts`, `settings.gradle`, `settings.gradle.kts`, `pom.xml`)
 - **Explicit Selection**: Use `--language` flag to specify language manually
 - **Several Languages at Once**: `--language all` analyzes every language in a project and combines the results ([details](#several-languages-in-one-project))
+- **Monorepos**: `--project all` finds the projects of a repository, analyzes each from its own directory and writes one report ([details](#several-projects-in-one-repository))
 - **Extensible Architecture**: Language provider system makes adding new languages straightforward
 
 ### Code Metrics & Analysis
@@ -212,7 +213,7 @@ Auto-detection picks one language. If the project root also has the manifest fil
 - The default excludes of a language apply only to its own files. Your own `exclude_patterns` apply to all of them, and so do directories with installed packages: `node_modules`, a top-level `vendor`, `venv`, `.venv`, `site-packages`, `.tox` and `.gradle`.
 - Averages are over all functions, and average coverage is over all packages with coverage results. Thresholds are the same for every language, and `--fail-on` looks at the issues of all of them.
 - Languages are analyzed in parallel (one at a time with `--workers=1`), but their test suites run one after another. If coverage or dependency analysis fails for one language, a warning says so and the others still report.
-- Test suites and dependency analysis start at the analyzed directory, so a Go module in `backend/` with its own `go.mod` needs a separate run.
+- Test suites and dependency analysis start at the analyzed directory, so for a Go module in `backend/` with its own `go.mod`, use [`--project all`](#several-projects-in-one-repository).
 - Console and Markdown reports add a table of the languages and group the issues by language. The HTML dashboard has a tab for each language. SARIF needs no change, since each result has a file.
 - `--compare` and `trends` use the combined numbers, and say so when the runs cover different languages. `--dep-graph-format` needs a single language.
 
@@ -239,7 +240,88 @@ In JSON, the usual fields hold the combined results. Each file, issue, package a
 }
 ```
 
-The example leaves out some fields: `metrics` has the same ones as the combined `metrics`. `coverage` and `dependencies` are absent for a language without results. None of these fields appear without `--language all`.
+The example leaves out some fields: `metrics` has the same ones as the combined `metrics`. `coverage` and `dependencies` are absent for a language without results. None of these fields appear without `--language all` or `--project all`.
+
+### Several Projects in One Repository
+
+```bash
+# Every project in the repository, in one report
+code-review-assistant analyze . --project all
+
+# A normal report on one project, in any format
+code-review-assistant analyze . --project services/api
+```
+
+Each project is analyzed from its own directory, so its tests, coverage and dependencies are the same as in a run inside it. `project: all` in the config file does the same as the flag.
+
+**Finding projects.** A project is a directory with a `go.mod`, `package.json`, `pyproject.toml`, `setup.py`, `requirements.txt`, `pom.xml` or Gradle build file, and at least one source file. Its name is its path, such as `services/api`, or `.` for the root.
+
+- A file belongs to the closest project above it. The modules of one Gradle or Maven build are one project. A `tsconfig.json` alone doesn't make a project.
+- Hidden and excluded directories are skipped, and so are `node_modules` and the like.
+- Source files outside every project are left out, and a note says how many there are.
+- Each project is analyzed in the language of its first manifest file. `--language all` runs every language in every project.
+
+**Listing projects.** With a `projects` list in the config file, those are the projects and nothing is detected:
+
+```yaml
+project: all
+projects:
+  - name: billing
+    path: services/billing
+    shared: [libs/common]
+  - path: services/worker
+    language: python
+    exclude_patterns: ["migrations/**"]
+    analysis:
+      complexity_threshold: 15
+```
+
+| Key | Required | Meaning |
+|---|---|---|
+| `path` | yes | Directory of the project, relative to the analyzed one |
+| `name` | no | Name for `--project` and reports. Default: the path |
+| `language` | no | As in the `language` setting. Default: detected |
+| `shared` | no | Directories whose files belong to this project too |
+| `exclude_patterns` | no | More patterns to skip, relative to the project |
+| `analysis` | no | Settings of the main `analysis` section for this project only, except `exclude_patterns` and `workers` |
+
+- Files in a `shared` directory are checked with the limits of each project that lists it. Totals count them once, and so does the list of issues. An issue that only one project's limits flag belongs to that project only.
+- Command-line flags win over the settings of a project. `analysis.exclude_patterns` applies to every project, relative to the analyzed directory.
+
+**Running.**
+
+- Projects are analyzed in parallel, but their test suites run one after another. If coverage or dependency analysis fails for one project, a warning says so and the others still report.
+- The [diff modes](#diff-mode-analyze-only-what-changed) send each changed file to the projects it belongs to. `--fail-on` looks at the issues of all of them.
+- `--save-report` and `--compare` keep the combined runs under the analyzed directory, and the runs of one project under the project's directory. A warning says when two compared runs cover different projects.
+- Console and Markdown reports add a table of the projects and group the issues by project. The HTML dashboard has a project menu. SARIF needs no change.
+
+**Limits.** Dependencies between projects are not analyzed. Shared directories have no coverage or dependencies of their own. JavaScript coverage needs Jest or Vitest in the `package.json` of the project itself. `--dep-graph-format` needs a single project. Presets and custom rules are the same for every project.
+
+In JSON, the usual fields hold the combined results. Each file and issue has a list of `projects`, each package and circular dependency has one `project`, and `result.projects` has the numbers of each one. The [`language` fields](#several-languages-in-one-project) are there too:
+
+```json
+{
+  "total_files": 40,
+  "issues": [{ "type": "long_function", "file": "libs/common/util.go", "language": "go", "projects": ["billing", "ledger"] }],
+  "projects": [
+    {
+      "name": "billing",
+      "path": "services/billing",
+      "languages": ["go"],
+      "total_files": 22,
+      "total_lines": 3100,
+      "total_code_lines": 2500,
+      "total_functions": 140,
+      "issue_count": 5,
+      "metrics": { "average_complexity": 2.8 },
+      "coverage": { "average_coverage": 74.2, "low_coverage_count": 1 },
+      "dependencies": { "total_packages": 6, "circular_dependency_count": 0 }
+    }
+  ]
+}
+```
+
+A shared file counts in each of its projects, so their numbers can add up to more than the totals. None of these fields appear without `--project all`.
 
 ### Output Formats
 
@@ -363,8 +445,9 @@ repos:
 
 - **Search** covers issues, table rows, heatmap files and package details. Every word must match, in any order.
 - **Languages**: with `--language all`, a tab for each language switches the numbers, tables, charts, treemap, heatmap and dependency graph to that language. The historical trends always cover all of them.
+- **Projects**: with `--project all`, a menu does the same for each project. The page shows one language or one project, not a combination.
 - **Issue filters** narrow the list by severity, detector and file path. A path without wildcards matches anywhere (`reporter`). A glob matches from a directory or file name to the end of the path (`*_test.go`, `internal/**/*.go`), and only `**` crosses directories.
-- **Shareable links**: the search, the filters and the open language tab are kept in the URL, for example `dashboard.html#severity=error&file=internal/**`.
+- **Shareable links**: the search, the filters and the chosen language or project are kept in the URL, for example `dashboard.html#severity=error&file=internal/**`.
 - **Sorting**: click a column header, and click it again to reverse the order.
 - **Navigation**: sections fold, and most numbers at the top link to their details. The error, warning and info counts also filter the issues.
 - **Complexity by directory**: a treemap with a tile for every directory that has source files. Size is lines of code, without comments and blank lines. Color is the average complexity per function: green at 0, yellow at half of `analysis.complexity_threshold`, and red from that limit on. The heatmap of files uses the same colors. Hover over a tile for details, click a directory to open it and see its files, and use the path above the map to go back. The arrow keys and Enter work too. **Download SVG** and **Download PNG** save the directory that is open, which is not part of the link.
@@ -461,6 +544,7 @@ Copy-ready workflows with every option explained are in [`examples/workflows/`](
 |-------|---------|-------------|
 | `path` | `.` | Directory to analyze |
 | `language` | `auto` | `go`, `python`, `javascript`, `kotlin`, `java`, `auto` for the detected one, or `all` for [every language](#several-languages-in-one-project) |
+| `project` | | Name of [one project](#several-projects-in-one-repository) of the repository, or `all` for every one in a single report |
 | `preset` | | `strict`, `standard`, `relaxed`, or a path to a preset YAML file |
 | `config` | | Path to a CRA config file (default: `./config.yaml` if present) |
 | `diff-base` | | Ref to diff against. Empty: `origin/<base branch>` on pull requests, whole project otherwise |
@@ -469,9 +553,9 @@ Copy-ready workflows with every option explained are in [`examples/workflows/`](
 | `with-deps` | `false` | Dependency analysis in diff mode (parses the whole project) |
 | `fail-on` | `error` | `none`, `warning`, or `error` |
 | `upload-sarif` | `true` | Upload to code scanning (needs `security-events: write`) |
-| `sarif-category` | `cra` / `cra-<language>` | Code scanning category; must be unique per analysis |
+| `sarif-category` | `cra`, plus `-<language>` and `-<project>` if set | Code scanning category; must be unique per analysis |
 | `upload-report` | `true` | Upload the JSON report as an artifact |
-| `report-artifact` | `cra-report` / `cra-report-<language>` | Artifact name; must be unique per run |
+| `report-artifact` | `cra-report`, plus `-<language>` and `-<project>` if set | Artifact name; must be unique per run |
 | `setup-go` | `true` | Install Go to build CRA; set `false` if the job already has Go 1.24+ |
 | `args` | | Extra `analyze` flags, split on whitespace |
 
@@ -773,6 +857,8 @@ comparison:
 |---|---|---|---|---|
 | `language` | `auto` | `auto`, `all`, `go`, `python`, `javascript`, `kotlin`, `java` |  | Language to analyze |
 | `preset` | none | text |  | Built-in preset name or path to a preset file |
+| `project` | none | text |  | [Project](#several-projects-in-one-repository) to analyze: a name, or `all` |
+| `projects` | `[]` | a list of projects |  | [The projects of the repository](#several-projects-in-one-repository). An empty list detects them |
 | `analysis.exclude_patterns` | `vendor/**`, `**/*_test.go`, `**/testdata/**`, `**/*.pb.go` | a list of text |  | Glob patterns to skip |
 | `analysis.large_file_threshold` | `500` | a whole number, 0 or more | 50 to 5000 | Lines before a file is reported |
 | `analysis.long_function_threshold` | `50` | a whole number, 0 or more | 5 to 500 | Lines before a function is reported |
@@ -1000,6 +1086,7 @@ code-review-assistant analyze [path] [flags]
 
 **Language Flags:**
 - `--language, -l` - Language to analyze: auto, go, python, javascript, kotlin, java, or all for [every language in the project](#several-languages-in-one-project) (default: auto)
+- `--project` - Project to analyze in a repository with several: its name, or `all` for [one report over every project](#several-projects-in-one-repository) (default: the path as one project)
 
 **Preset Flag:**
 - `--preset` - Analysis preset: strict, standard, relaxed, or a path to a preset YAML file (see [Presets](#presets))
@@ -1107,7 +1194,7 @@ New fields may be added, but these keep their names and meaning:
 ```
 
 - `runs` is ordered oldest first. A metric that a run didn't measure is `null`. `coverage_incomplete` is true when the coverage covers only part of the project.
-- A run made with `--language all` also has `languages`, a list such as `["go", "python"]`.
+- A run made with `--language all` also has `languages`, a list such as `["go", "python"]`. One made with `--project all` has `languages` and `projects`.
 - `trends` has the same five keys as `metrics`. `direction` is `improving`, `stable`, `worsening`, `increasing`, `decreasing` or `unknown`, and `runs` counts the runs that measured the metric.
 - `first` and `latest` are `null` when no run measured the metric, `change` when the direction is unknown, and `percent_change` also when the first value is 0.
 - `notes` holds messages for people, such as too few runs or runs made with different presets.

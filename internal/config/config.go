@@ -1,6 +1,8 @@
 package config
 
 import (
+	"slices"
+
 	"github.com/daniel-munoz/code-review-assistant/internal/constants"
 	"github.com/spf13/viper"
 )
@@ -19,6 +21,8 @@ import (
 type Config struct {
 	Language    string            `mapstructure:"language"` // Language to analyze: "auto", "go", "python", etc.
 	Preset      string            `mapstructure:"preset"`   // Effective preset label ("" when none), set by LoadConfigWithPreset
+	Project     string            `mapstructure:"project"`  // Project to analyze: AllProjects, a name, or "" for the directory as one project
+	Projects    []ProjectConfig   `mapstructure:"projects"` // Projects of the repository; none means that they are detected
 	Analysis    AnalysisConfig    `mapstructure:"analysis"`
 	Output      OutputConfig      `mapstructure:"output"`
 	Storage     StorageConfig     `mapstructure:"storage"`      // Phase 3: Persistent storage
@@ -159,6 +163,7 @@ type ComparisonConfig struct {
 func Default() *Config {
 	return &Config{
 		Language: "auto", // Auto-detect language by default
+		Projects: []ProjectConfig{},
 		Analysis: AnalysisConfig{
 			ExcludePatterns:       constants.DefaultExcludePatterns,
 			LargeFileThreshold:    constants.DefaultLargeFileThreshold,
@@ -266,6 +271,8 @@ func LoadConfigWithPreset(configPath, explicitPreset string) (*Config, error) {
 func registerDefaults(v *viper.Viper) {
 	defaults := Default()
 	v.SetDefault("language", defaults.Language)
+	v.SetDefault("project", defaults.Project)
+	v.SetDefault("projects", defaults.Projects)
 	v.SetDefault("analysis.exclude_patterns", defaults.Analysis.ExcludePatterns)
 	v.SetDefault("analysis.large_file_threshold", defaults.Analysis.LargeFileThreshold)
 	v.SetDefault("analysis.long_function_threshold", defaults.Analysis.LongFunctionThreshold)
@@ -322,15 +329,21 @@ func registerDefaults(v *viper.Viper) {
 //	config.Merge(overrides)
 func (c *Config) Merge(overrides map[string]interface{}) {
 	c.mergeLanguageSettings(overrides)
+	c.mergeAnalysisSettings(overrides)
+	c.mergeProjectSettings(overrides)
+	c.mergeOutputSettings(overrides)
+	c.mergeStorageSettings(overrides)
+	c.mergeComparisonSettings(overrides)
+}
+
+// mergeAnalysisSettings merges every override of the analysis section
+func (c *Config) mergeAnalysisSettings(overrides map[string]interface{}) {
 	c.mergeAnalysisThresholds(overrides)
 	c.mergeAntiPatternSettings(overrides)
 	c.mergeCoverageSettings(overrides)
 	c.mergeDependencySettings(overrides)
 	c.mergeWorkerSettings(overrides)
 	c.mergeDiffSettings(overrides)
-	c.mergeOutputSettings(overrides)
-	c.mergeStorageSettings(overrides)
-	c.mergeComparisonSettings(overrides)
 	c.mergeExcludePatterns(overrides)
 }
 
@@ -423,7 +436,7 @@ func (c *Config) mergeComparisonSettings(overrides map[string]interface{}) {
 // mergeExcludePatterns appends additional exclude patterns if provided
 func (c *Config) mergeExcludePatterns(overrides map[string]interface{}) {
 	if val, ok := overrides["exclude"].([]string); ok && len(val) > 0 {
-		c.Analysis.ExcludePatterns = append(c.Analysis.ExcludePatterns, val...)
+		c.Analysis.ExcludePatterns = append(slices.Clone(c.Analysis.ExcludePatterns), val...)
 	}
 }
 

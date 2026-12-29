@@ -234,7 +234,7 @@ func TestFilterLogic(t *testing.T) {
 		{"issue without a file", file("*.go", ""), `false`},
 
 		{"hash round trip", `parseFilterHash('#' + formatFilterHash({q: 'a&b c', severity: ['error', 'info'], detector: 'magic_number', file: 'a/**/*.go', language: 'go'}))`,
-			`{"q":"a&b c","severity":["error","info"],"detector":"magic_number","file":"a/**/*.go","language":"go"}`},
+			`{"q":"a&b c","severity":["error","info"],"detector":"magic_number","file":"a/**/*.go","language":"go","project":""}`},
 		{"no filters give an empty hash", `formatFilterHash(emptyFilters())`, `""`},
 		{"hash keeps slashes readable", `formatFilterHash({q: '', severity: [], detector: '', file: 'a/*.go', language: ''})`, `"file=a/*.go"`},
 		{"unknown severities are dropped", `parseFilterHash('#severity=fatal&severity=error&severity=error').severity`, `["error"]`},
@@ -252,11 +252,18 @@ func TestFilterLogic(t *testing.T) {
 
 		{"other language", `matchesIssue(Object.assign(` + issue + `, {language: 'go'}), parseFilterHash('language=python'))`, `false`},
 		{"same language", `matchesIssue(Object.assign(` + issue + `, {language: 'go'}), parseFilterHash('language=go'))`, `true`},
-		{"the tab for all languages", `inLanguage({language: 'go'}, '')`, `true`},
-		{"a view shows only in its own tab", `['', 'go', 'python'].map(tab => inLanguage({view: 'go'}, tab))`, `[false,true,false]`},
-		{"the view of all languages", `['', 'go'].map(tab => inLanguage({view: ''}, tab))`, `[true,false]`},
+		{"the tab for all languages", `inView({language: 'go'}, emptyFilters())`, `true`},
+		{"a view shows only in its own tab", `['', 'go', 'python'].map(tab => inView({view: 'go'}, {language: tab}))`, `[false,true,false]`},
+		{"the view of all languages", `['', 'go'].map(tab => inView({view: ''}, {language: tab}))`, `[true,false]`},
 		{"a language alone doesn't narrow", `isNarrowed(parseFilterHash('language=go'))`, `false`},
 		{"a filter narrows", `isNarrowed(parseFilterHash('language=go&q=x'))`, `true`},
+
+		{"project in the hash", `parseFilterHash('#' + formatFilterHash(Object.assign(emptyFilters(), {project: 'services/a b'}))).project`, `"services/a b"`},
+		{"a project replaces the language", `parseFilterHash('language=go&project=api').language`, `""`},
+		{"other project", `matchesIssue(Object.assign(` + issue + `, {projects: ['api', 'web']}), parseFilterHash('project=worker'))`, `false`},
+		{"one of its projects", `matchesIssue(Object.assign(` + issue + `, {projects: ['api', 'web']}), parseFilterHash('project=web'))`, `true`},
+		{"the view of a project", `['go', 'project:go'].map(view => inView({view}, parseFilterHash('project=go')))`, `[false,true]`},
+		{"a project alone doesn't narrow", `isNarrowed(parseFilterHash('project=api'))`, `false`},
 
 		{"numbers sort as numbers", `sortedOrder(['10', '9', '100'], 1)`, `[1,0,2]`},
 		{"descending", `sortedOrder(['10', '9', '100'], -1)`, `[2,0,1]`},

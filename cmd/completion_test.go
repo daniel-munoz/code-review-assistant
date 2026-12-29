@@ -1,6 +1,8 @@
 package cmd
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -113,4 +115,16 @@ func TestCompletion_NumericFlagsOfferNoFiles(t *testing.T) {
 		assert.Equal(t, noFile, directive, f.Name)
 	})
 	assert.Positive(t, checked)
+}
+
+func TestCompletion_Projects(t *testing.T) {
+	dir := t.TempDir()
+	for _, file := range []string{"services/api/go.mod", "services/api/main.go", "web/package.json", "web/index.js"} {
+		path := filepath.Join(dir, filepath.FromSlash(file))
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+		require.NoError(t, os.WriteFile(path, nil, 0o644))
+	}
+	values, directive := complete(t, "analyze", dir, "--project", "")
+	assert.Equal(t, []string{"all", "services/api", "web"}, values)
+	assert.Equal(t, noFile, directive)
 }

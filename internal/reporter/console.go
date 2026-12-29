@@ -75,9 +75,9 @@ func (cr *ConsoleReporter) Report(result *analyzer.AnalysisResult, comp *compari
 	cr.printSummary(result)
 	fmt.Println()
 
-	// Languages (if the run was over several)
-	if rows := languageRows(result); rows != nil {
-		cr.printLanguages(rows)
+	// Projects and languages (if the run was over several)
+	for _, table := range breakdowns(result) {
+		cr.printBreakdown(table)
 		fmt.Println()
 	}
 

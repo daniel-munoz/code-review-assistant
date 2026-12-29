@@ -2,10 +2,10 @@
 // so that TestFilterLogic can run this file in Node.
 
 const SEVERITIES = ['error', 'warning', 'info'];
-const FILTER_KEYS = ['q', 'severity', 'detector', 'file', 'language'];
+const FILTER_KEYS = ['q', 'severity', 'detector', 'file', 'language', 'project'];
 
 function emptyFilters() {
-    return { q: '', severity: [], detector: '', file: '', language: '' };
+    return { q: '', severity: [], detector: '', file: '', language: '', project: '' };
 }
 
 // hasFilterParams tells a filter hash (#severity=error) from an anchor (#issues).
@@ -22,7 +22,9 @@ function parseFilterHash(hash) {
         severity: SEVERITIES.filter(severity => chosen.includes(severity)),
         detector: params.get('detector') || '',
         file: params.get('file') || '',
-        language: params.get('language') || ''
+        // They don't combine: the page shows one language or one project.
+        language: params.get('project') ? '' : params.get('language') || '',
+        project: params.get('project') || ''
     };
 }
 
@@ -33,21 +35,29 @@ function formatFilterHash(filters) {
     if (filters.detector) params.append('detector', filters.detector);
     if (filters.file) params.append('file', filters.file);
     if (filters.language) params.append('language', filters.language);
+    if (filters.project) params.append('project', filters.project);
     return params.toString().replace(/%2F/g, '/');
 }
 
-// isNarrowed reports whether any filter is set. The language doesn't count: it
-// is a tab that stays when the filters are cleared.
+// isNarrowed reports whether any filter is set. The language and
+// the project don't count: they stay when the filters are cleared.
 function isNarrowed(filters) {
-    return formatFilterHash(Object.assign({}, filters, { language: '' })) !== '';
+    return formatFilterHash(Object.assign({}, filters, { language: '', project: '' })) !== '';
 }
 
-// inLanguage reports whether an item is part of a language tab, where '' is the
-// tab for all languages. An item has the language it belongs to, or the view it
-// is in, or neither.
-function inLanguage(item, language) {
-    if (item.view !== undefined) return item.view === language;
-    return !language || item.language === undefined || item.language === language;
+// viewOf names the view that the filters choose, as in the data-view attributes.
+// '' is the view of everything.
+function viewOf(filters) {
+    return filters.project ? 'project:' + filters.project : filters.language;
+}
+
+// inView reports whether an item is part of what the filters' language or
+// project covers. An item has the language and the projects that it belongs to,
+// or the view that it is in, or neither.
+function inView(item, filters) {
+    if (item.view !== undefined) return item.view === viewOf(filters);
+    if (filters.project) return item.projects === undefined || item.projects.includes(filters.project);
+    return !filters.language || item.language === undefined || item.language === filters.language;
 }
 
 // filePatternToRegExp turns a file filter into a regular expression. Text
@@ -89,7 +99,7 @@ function issueMatcher(filters) {
     const pattern = filePatternToRegExp(filters.file);
     const words = searchWords(filters.q);
     return issue =>
-        inLanguage(issue, filters.language) &&
+        inView(issue, filters) &&
         (filters.severity.length === 0 || filters.severity.includes(issue.severity)) &&
         (!filters.detector || filters.detector === issue.detector) &&
         matchesFile(issue.file, pattern) &&

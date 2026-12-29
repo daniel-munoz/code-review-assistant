@@ -6,6 +6,7 @@ import (
 
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
 	"github.com/daniel-munoz/code-review-assistant/internal/dependencies"
+	"github.com/daniel-munoz/code-review-assistant/internal/monorepo"
 	"github.com/daniel-munoz/code-review-assistant/internal/reporter"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -31,6 +32,7 @@ func addAnalyzeCompletions(cmd *cobra.Command) {
 	formats := slices.DeleteFunc(config.Options("output.format"), func(f string) bool { return f == "md" })
 
 	completeFlag(cmd, "language", completeValues(config.Options("language")...))
+	completeFlag(cmd, "project", completeProject)
 	completeFlag(cmd, "format", completeValues(formats...))
 	completeFlag(cmd, "storage-backend", completeValues(config.Options("storage.backend")...))
 	completeFlag(cmd, "dep-graph-format", completeValues(reporter.DepGraphFormats...))
@@ -52,6 +54,21 @@ func addAnalyzeCompletions(cmd *cobra.Command) {
 // completeValues suggests a fixed set of values.
 func completeValues(values ...string) completionFunc {
 	return cobra.FixedCompletions(values, cobra.ShellCompDirectiveNoFileComp)
+}
+
+// completeProject suggests the projects in the directory to analyze.
+func completeProject(_ *cobra.Command, args []string, _ string) ([]string, cobra.ShellCompDirective) {
+	names := []string{config.AllProjects}
+	cfg, err := config.LoadConfig(GetConfigFile())
+	if err != nil {
+		return names, cobra.ShellCompDirectiveNoFileComp
+	}
+	if layout, err := monorepo.Find(cfg, getTargetPath(args)); err == nil {
+		for _, p := range layout.Projects {
+			names = append(names, p.Name)
+		}
+	}
+	return names, cobra.ShellCompDirectiveNoFileComp
 }
 
 // completePreset suggests the built-in presets. The shell falls back to file

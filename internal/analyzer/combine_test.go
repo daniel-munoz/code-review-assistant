@@ -13,7 +13,7 @@ import (
 )
 
 func languageFile(path string, lines, comments int, complexities ...int) *FileAnalysis {
-	m := &parser.FileMetrics{FilePath: path, TotalLines: lines, CommentLines: comments}
+	m := &parser.FileMetrics{FilePath: path, TotalLines: lines, CodeLines: lines - 2*comments, CommentLines: comments}
 	for _, c := range complexities {
 		m.Functions = append(m.Functions, &parser.FunctionMetrics{Name: "f", Complexity: c, Lines: c * 10})
 	}
@@ -35,7 +35,7 @@ func twoLanguages() []LanguageResult {
 				Graph:                &dependencies.Graph{Nodes: []dependencies.GraphNode{{ID: "src", Name: "src"}}}},
 		}},
 		{Language: "python", DisplayName: "Python", Result: &AnalysisResult{
-			TotalFiles: 1, TotalLines: 300, TotalCodeLines: 200, TotalFunctions: 1,
+			TotalFiles: 1, TotalLines: 300, TotalCodeLines: 240, TotalFunctions: 1,
 			Files:   []*FileAnalysis{languageFile("a.py", 300, 30, 9)},
 			Issues:  []*Issue{{Type: "large_file", File: "a.py", Severity: "warning"}},
 			Metrics: &AggregateMetrics{AverageComplexity: 9},
@@ -54,7 +54,7 @@ func TestCombineLanguages_Totals(t *testing.T) {
 	r := CombineLanguages("/p", twoLanguages())
 
 	assert.Equal(t, "/p", r.ProjectPath)
-	assert.Equal(t, []int{2, 400, 280, 4}, []int{r.TotalFiles, r.TotalLines, r.TotalCodeLines, r.TotalFunctions})
+	assert.Equal(t, []int{2, 400, 320, 4}, []int{r.TotalFiles, r.TotalLines, r.TotalCodeLines, r.TotalFunctions})
 	assert.InDelta(t, 3.0, r.Metrics.AverageComplexity, 0.001, "an average over functions, not over languages")
 	assert.InDelta(t, 0.1, r.Metrics.CommentRatio, 0.001)
 	assert.Equal(t, "a.py", r.Metrics.LargestFiles[0].Path)
@@ -124,8 +124,9 @@ func TestCombineLanguages_LanguageBlocks(t *testing.T) {
 func TestCombineLanguages_Scope(t *testing.T) {
 	parts := twoLanguages()
 	for i, file := range []string{"z.go", "a.py"} {
+		parts[i].Result.Issues = []*Issue{{Type: "large_file", File: file}, {Type: "low_comment_ratio"}}
 		parts[i].Result.Scope = &Scope{Mode: "staged", Files: []string{file},
-			Lines: &LineScope{Context: 3, Issues: 1, TotalIssues: 2, Changed: map[string][]git.LineRange{file: {{Start: 1, End: 1}}}}}
+			Lines: &LineScope{Context: 3, Issues: 1, TotalIssues: 2, Dropped: []*Issue{{Type: "long_function", File: file}}, Changed: map[string][]git.LineRange{file: {{Start: 1, End: 1}}}}}
 	}
 
 	scope := CombineLanguages("/p", parts).Scope

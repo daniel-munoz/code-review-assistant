@@ -10,66 +10,89 @@ import (
 	"sync"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer"
+	"github.com/daniel-munoz/code-review-assistant/internal/config"
 	"github.com/daniel-munoz/code-review-assistant/internal/coverage"
 	"github.com/daniel-munoz/code-review-assistant/internal/language"
+	"github.com/daniel-munoz/code-review-assistant/internal/monorepo"
 	"github.com/daniel-munoz/code-review-assistant/internal/status"
 )
 
 // AllLanguages is the --language value for a run over every language.
 const AllLanguages = "all"
 
-// installedPackages holds directories of third-party code. The default excludes
-// of a language apply only to its own files, but these directories can contain
-// files in any language: node-gyp installs Python files in node_modules.
-var installedPackages = []string{
-	"**/node_modules/**",
-	"vendor/**",
-	"**/venv/**",
-	"**/.venv/**",
-	"**/site-packages/**",
-	"**/.tox/**",
-	"**/.gradle/**",
+// unit is what one of the runs behind a combined report analyzes: a language,
+// in a project if --project is used.
+type unit struct {
+	project *monorepo.Project
+	lang    language.Language
 }
 
-// newLanguageRuns creates one Orchestrator for each language. They only parse
-// and analyze: the one that holds them reports and keeps the history.
+// newLanguageRuns creates one Orchestrator for each language.
 func (o *Orchestrator) newLanguageRuns(targetPath string) error {
+	languages := language.All()
+	sort.Slice(languages, func(i, j int) bool { return languages[i].Name() < languages[j].Name() })
+	units := make([]unit, 0, len(languages))
+	for _, lang := range languages {
+		units = append(units, unit{lang: lang})
+	}
+	return o.newRuns(o.config, targetPath, units)
+}
+
+// newRuns creates one Orchestrator for each unit. They only parse and analyze:
+// the one that holds them reports and keeps the history. root is the
+// configuration for the whole run.
+func (o *Orchestrator) newRuns(root *config.Config, targetPath string, units []unit) error {
 	if o.config.Output.DepGraphFormat != "" {
 		return errors.New("--dep-graph-format needs a single language: choose one with --language")
 	}
 
-	languages := language.All()
-	sort.Slice(languages, func(i, j int) bool { return languages[i].Name() < languages[j].Name() })
-
 	var statusLock, coverageTurn sync.Mutex
 	o.stderr = &lockedWriter{w: o.stderr}
-	for _, lang := range languages {
-		cfg := *o.config // Each language has excludes of its own
-		cfg.Analysis.ExcludePatterns = mergeExcludePatterns(cfg.Analysis.ExcludePatterns, installedPackages)
+	for _, u := range units {
+		cfg := *root // Each run has excludes of its own
+		if u.project != nil {
+			cfg = projectConfig(root, u.project)
+		} else {
+			cfg.Analysis.ExcludePatterns = mergeExcludePatterns(cfg.Analysis.ExcludePatterns, language.InstalledPackages)
+		}
+		label := o.labelOf(u)
 		run := &Orchestrator{
 			config:       &cfg,
-			status:       &languageStatus{Reporter: o.status, lock: &statusLock, name: lang.DisplayName()},
+			status:       &labeledStatus{Reporter: o.status, lock: &statusLock, name: label},
 			stderr:       o.stderr,
+			project:      u.project,
+			label:        label,
 			coverageTurn: &coverageTurn,
 		}
-		if err := run.setUpLanguage(lang, targetPath); err != nil {
+		if err := run.setUpUnit(root, u, targetPath); err != nil {
 			return err
 		}
-		o.languageRuns = append(o.languageRuns, run)
+		o.runs = append(o.runs, run)
 	}
 	return nil
 }
 
-// analyzeLanguages runs analyze for each language and combines the results. A
-// language without files gives a nil result and is left out. It returns nil if
-// they all are.
-func (o *Orchestrator) analyzeLanguages(targetPath string, analyze func(*Orchestrator) (*analyzer.AnalysisResult, error)) (*analyzer.AnalysisResult, error) {
-	results := make([]*analyzer.AnalysisResult, len(o.languageRuns))
-	errs := make([]error, len(o.languageRuns))
+// labelOf names a run in messages: "Go", "services/api" or "services/api (Go)".
+func (o *Orchestrator) labelOf(u unit) string {
+	switch {
+	case !o.allProjects():
+		return u.lang.DisplayName()
+	case len(u.project.Languages) == 1:
+		return u.project.Name
+	}
+	return fmt.Sprintf("%s (%s)", u.project.Name, u.lang.DisplayName())
+}
 
-	slots := make(chan struct{}, o.parallelLanguages())
+// analyzeRuns calls analyze for each run and combines the results. A run
+// without files gives a nil result and is left out. It returns nil if they all
+// are.
+func (o *Orchestrator) analyzeRuns(targetPath string, analyze func(*Orchestrator) (*analyzer.AnalysisResult, error)) (*analyzer.AnalysisResult, error) {
+	results := make([]*analyzer.AnalysisResult, len(o.runs))
+	errs := make([]error, len(o.runs))
+
+	slots := make(chan struct{}, o.parallelRuns())
 	var wg sync.WaitGroup
-	for i, run := range o.languageRuns {
+	for i, run := range o.runs {
 		wg.Add(1)
 		slots <- struct{}{}
 		go func() {
@@ -82,22 +105,29 @@ func (o *Orchestrator) analyzeLanguages(targetPath string, analyze func(*Orchest
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
+	if o.allProjects() {
+		return o.combineProjects(targetPath, results), nil
+	}
 
 	var parts []analyzer.LanguageResult
-	for i, run := range o.languageRuns {
+	for i, run := range o.runs {
 		if results[i] != nil {
-			parts = append(parts, analyzer.LanguageResult{Language: run.lang.Name(), DisplayName: run.lang.DisplayName(), Result: results[i]})
+			parts = append(parts, languageResult(run, results[i]))
 		}
 	}
 	if len(parts) == 0 {
 		return nil, nil
 	}
-	return analyzer.CombineLanguages(targetPath, parts), nil
+	return analyzer.CombineLanguages(o.projectDir(targetPath), parts), nil
 }
 
-// parallelLanguages is how many languages to analyze at a time: one if the user
+func languageResult(run *Orchestrator, result *analyzer.AnalysisResult) analyzer.LanguageResult {
+	return analyzer.LanguageResult{Language: run.lang.Name(), DisplayName: run.lang.DisplayName(), Result: result}
+}
+
+// parallelRuns is how many runs to do at a time: one if the user
 // asked for a sequential run with --workers=1.
-func (o *Orchestrator) parallelLanguages() int {
+func (o *Orchestrator) parallelRuns() int {
 	if o.config.Analysis.Workers == 1 {
 		return 1
 	}
@@ -106,7 +136,7 @@ func (o *Orchestrator) parallelLanguages() int {
 
 // noteOtherLanguages says when auto-detection chose one of several languages.
 func (o *Orchestrator) noteOtherLanguages(targetPath string) {
-	if partialRun(o.config) != "" || !isAuto(o.config.Language) {
+	if partialRun(o.config) != "" || o.config.Project != "" || !isAuto(o.config.Language) {
 		return
 	}
 	var others []string
@@ -123,7 +153,7 @@ func (o *Orchestrator) noteOtherLanguages(targetPath string) {
 
 func isAuto(name string) bool { return name == "" || name == "auto" }
 
-// lockedWriter lets the languages write warnings at the same time.
+// lockedWriter lets the runs write warnings at the same time.
 type lockedWriter struct {
 	mu sync.Mutex
 	w  io.Writer
@@ -135,41 +165,41 @@ func (l *lockedWriter) Write(p []byte) (int, error) {
 	return l.w.Write(p)
 }
 
-// languageStatus adds the language to the status messages of one language, and
-// takes turns with the others, since they share a line on the terminal.
-type languageStatus struct {
+// labeledStatus adds the name of a run to its status messages, and takes turns
+// with the others, since they share a line on the terminal.
+type labeledStatus struct {
 	status.Reporter
 	lock *sync.Mutex
 	name string
 }
 
-func (s *languageStatus) Update(message string) {
+func (s *labeledStatus) Update(message string) {
 	s.lock.Lock()
 	defer s.lock.Unlock()
 	s.Reporter.Update(s.label(message))
 }
 
-func (s *languageStatus) UpdateProgress(prefix string, current, total int, detail string) {
+func (s *labeledStatus) UpdateProgress(prefix string, current, total int, detail string) {
 	s.lock.Lock()
 	defer s.lock.Unlock()
 	s.Reporter.UpdateProgress(s.label(prefix), current, total, detail)
 }
 
-func (s *languageStatus) Clear() {
+func (s *labeledStatus) Clear() {
 	s.lock.Lock()
 	defer s.lock.Unlock()
 	s.Reporter.Clear()
 }
 
 // label turns "[PARSE] Files" into "[PARSE] Go: Files".
-func (s *languageStatus) label(message string) string {
+func (s *labeledStatus) label(message string) string {
 	if stage, rest, ok := strings.Cut(message, "] "); ok {
 		return stage + "] " + s.name + ": " + rest
 	}
 	return s.name + ": " + message
 }
 
-// turnTakingCoverage runs the test suites of the languages one after another.
+// turnTakingCoverage runs the test suites of the runs one after another.
 // Together they could slow each other down past the coverage timeout.
 type turnTakingCoverage struct {
 	inner language.CoverageRunner
@@ -184,7 +214,7 @@ func oneAtATime(runner language.CoverageRunner, turn *sync.Mutex, name string) l
 	return &turnTakingCoverage{inner: runner, turn: turn, name: name}
 }
 
-// RunCoverage implements language.CoverageRunner. Its errors name the language.
+// RunCoverage implements language.CoverageRunner. Its errors name the run.
 func (c *turnTakingCoverage) RunCoverage(projectPath string, excludePatterns []string) ([]*coverage.PackageCoverage, error) {
 	c.turn.Lock()
 	defer c.turn.Unlock()

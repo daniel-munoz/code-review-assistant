@@ -9,6 +9,22 @@
 # auto picks one language, all analyzes every language in the project
 language: auto
 
+# Project to analyze, in a repository with several: a name, or all for one report
+# over every project. Empty analyzes the directory as one project.
+project: ""
+
+# The projects of the repository. Without a list, every directory with a manifest
+# file (go.mod, package.json, pyproject.toml, pom.xml, ...) is one.
+# projects:
+#   - name: billing               # Used by --project and in reports (default: the path)
+#     path: services/billing      # Relative to the analyzed directory
+#     shared: [libs/common]       # Directories analyzed along with the project
+#   - path: services/worker
+#     language: python            # Default: detected from the manifest file
+#     exclude_patterns: ["migrations/**"]   # Relative to the project
+#     analysis:                   # Settings from the section below, for this project only
+#       complexity_threshold: 15
+
 analysis:
   # Patterns to exclude from analysis (glob patterns)
   exclude_patterns:
