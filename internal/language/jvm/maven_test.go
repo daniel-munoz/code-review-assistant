@@ -212,3 +212,17 @@ func TestMavenModules_SurvivesLoopsAndBrokenPoms(t *testing.T) {
 	}
 	assert.Equal(t, []string{"", "a", "b"}, dirs)
 }
+
+// "cra analyze ." gives a project path that filepath.Join leaves out.
+func TestMaven_RootReportOfTheCurrentDirectory(t *testing.T) {
+	dir := writeMavenProject(t, []string{"api"}, []string{".", "api"}, "", 1)
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "src", "test", "java"), 0o755))
+	t.Chdir(dir)
+
+	_, err := runJava(".")
+
+	var incomplete *coverage.IncompleteError
+	require.ErrorAs(t, err, &incomplete)
+	assert.Equal(t, 2, incomplete.Details.ModulesExpected)
+	assert.Empty(t, incomplete.Details.MissingModules)
+}

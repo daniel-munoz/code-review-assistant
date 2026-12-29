@@ -69,12 +69,11 @@ func (b *mavenBuild) findReports() []string {
 }
 
 func (b *mavenBuild) moduleOf(report string) string {
-	dir := strings.TrimSuffix(report, string(filepath.Separator)+mavenReportPath)
-	name, err := filepath.Rel(b.projectPath, dir)
-	if err != nil || name == "." {
+	rel, err := filepath.Rel(b.projectPath, report)
+	if err != nil || rel == mavenReportPath {
 		return rootModule
 	}
-	return name
+	return strings.TrimSuffix(rel, string(filepath.Separator)+mavenReportPath)
 }
 
 // keepsReports is false: the goal writes each report again, and leaves an old
