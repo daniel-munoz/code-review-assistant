@@ -93,6 +93,9 @@ func (mr *MarkdownReporter) writeHeader(result *analyzer.AnalysisResult) {
 	if result.Preset != "" {
 		fmt.Fprintf(mr.output, "**Preset:** %s  \n", result.Preset)
 	}
+	if ignored := formatIgnored(result); ignored != "" {
+		fmt.Fprintf(mr.output, "**Ignored:** %s  \n", ignored)
+	}
 	fmt.Fprintf(mr.output, "**Analyzed:** %s  \n\n", time.Now().Format("2006-01-02 15:04:05"))
 	fmt.Fprintf(mr.output, "---\n\n")
 }

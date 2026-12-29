@@ -5,13 +5,14 @@ import (
 	"slices"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
+	"github.com/daniel-munoz/code-review-assistant/internal/ignore"
 	"github.com/daniel-munoz/code-review-assistant/internal/language"
 	"github.com/daniel-munoz/code-review-assistant/internal/monorepo"
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
 )
 
 // NewForWatch is New for an Orchestrator that analyzes the same target again
-// and again with Rerun. The language, the projects and the settings are those
+// and again with Rerun or Analyze. The language, the projects and the settings are those
 // at the start.
 func NewForWatch(cfg *config.Config, targetPath string) (*Orchestrator, error) {
 	return newOrchestrator(cfg, targetPath, newReuse())
@@ -28,7 +29,10 @@ type RunStats struct {
 func (o *Orchestrator) Rerun(targetPath string) (RunStats, error) {
 	o.result = nil
 	o.reuse.begin()
-	err := o.Run(targetPath)
+	err := o.startAgain(targetPath)
+	if err == nil {
+		err = o.Run(targetPath)
+	}
 	stats := RunStats{Analyzed: o.reuse.end()}
 	if o.result != nil {
 		stats.Files = o.result.TotalFiles
@@ -81,11 +85,11 @@ func (s *WatchScope) HasDir(path string) bool {
 }
 
 // HasFile implements watch.Scope. Manifest files count too: they name the
-// module and the dependencies.
+// module and the dependencies. So does the list of ignored issues.
 func (s *WatchScope) HasFile(path string) bool {
-	manifest := monorepo.IsManifest(filepath.Base(path))
+	always := monorepo.IsManifest(filepath.Base(path)) || filepath.Base(path) == ignore.FileName
 	return slices.ContainsFunc(s.dirs, func(dir watchedDir) bool {
-		return (manifest || parser.HasMatchingExtension(path, dir.extensions)) && dir.contains(path)
+		return (always || parser.HasMatchingExtension(path, dir.extensions)) && dir.contains(path)
 	})
 }
 

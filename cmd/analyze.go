@@ -54,6 +54,7 @@ var (
 	withCoverage bool
 	withDeps     bool
 	quickMode    bool
+	noIgnore     bool
 
 	// Exit status
 	failOn string
@@ -147,8 +148,7 @@ func init() {
 	addQuickFlag(analyzeCmd)
 	addWatchFlags(analyzeCmd)
 
-	// Exit status
-	analyzeCmd.Flags().StringVar(&failOn, "fail-on", "none", "exit non-zero when issues at or above this severity are found: none, warning, error")
+	addIssueFlags(analyzeCmd)
 
 	addDepGraphFlags(analyzeCmd)
 
@@ -172,6 +172,12 @@ func addDiffFlags(cmd *cobra.Command) {
 	cmd.Flags().BoolVar(&withCoverage, "with-coverage", false, "run coverage analysis in diff mode (whole project)")
 	cmd.Flags().BoolVar(&withDeps, "with-deps", false, "run dependency analysis in diff mode (parses the whole project)")
 	cmd.MarkFlagsMutuallyExclusive("staged", "since", "branch", "diff-file")
+}
+
+// addIssueFlags registers which issues to report, and which ones fail the run.
+func addIssueFlags(cmd *cobra.Command) {
+	cmd.Flags().BoolVar(&noIgnore, "no-ignore", false, "also report the issues that .cra-ignore covers")
+	cmd.Flags().StringVar(&failOn, "fail-on", "none", "exit non-zero when issues at or above this severity are found: none, warning, error")
 }
 
 // addQuickFlag registers --quick. It goes after the diff flags, which it excludes.
@@ -257,6 +263,7 @@ func buildOverridesMap(cmd *cobra.Command) map[string]interface{} {
 	if quickMode {
 		overrides["quick"] = true
 	}
+	overrides["no_ignore"] = noIgnore
 
 	return overrides
 }

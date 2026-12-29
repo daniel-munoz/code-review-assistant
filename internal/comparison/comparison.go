@@ -2,6 +2,7 @@ package comparison
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -90,6 +91,7 @@ func (c *Comparator) Compare(current, previous *analyzer.AnalysisResult, previou
 
 	// Categorize issues
 	result.NewIssues, result.FixedIssues = c.categorizeIssues(current.Issues, previous.Issues)
+	result.FixedIssues = c.withoutIgnored(result.FixedIssues, current.Ignored)
 
 	return result
 }
@@ -243,6 +245,16 @@ func (c *Comparator) categorizeIssues(current, previous []*analyzer.Issue) ([]*a
 	}
 
 	return newIssues, fixedIssues
+}
+
+// withoutIgnored leaves out of the fixed issues those that are still there, but
+// ignored since the previous run.
+func (c *Comparator) withoutIgnored(fixed, ignored []*analyzer.Issue) []*analyzer.Issue {
+	keys := map[string]bool{}
+	for _, issue := range ignored {
+		keys[c.issueKey(issue)] = true
+	}
+	return slices.DeleteFunc(fixed, func(issue *analyzer.Issue) bool { return keys[c.issueKey(issue)] })
 }
 
 // issueKey generates a unique key for an issue based on type, file, line, and function.

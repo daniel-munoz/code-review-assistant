@@ -30,6 +30,12 @@ const htmlTemplateBody = `{{define "stat-cards"}}<div class="stats-grid">
                     <strong>{{.Preset}}</strong>
                 </div>
                 {{end}}
+                {{if .Ignored}}
+                <div class="meta-item">
+                    <span>🙈 Ignored:</span>
+                    <strong>{{.Ignored}}</strong>
+                </div>
+                {{end}}
                 <div class="meta-item">
                     <span>🕐 Analyzed:</span>
                     <strong>{{.Timestamp}}</strong>

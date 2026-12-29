@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"path/filepath"
+	"slices"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer"
 	"github.com/daniel-munoz/code-review-assistant/internal/git"
@@ -47,6 +48,10 @@ func filterToChangedLines(result *analyzer.AnalysisResult, targetPath string, ch
 		}
 	}
 	result.Issues = kept
+	result.Ignored = slices.DeleteFunc(result.Ignored, func(issue *analyzer.Issue) bool {
+		return issue.File != "" && !isInChangedLines(issue, scope.Changed, scope.Context)
+	})
+	result.IgnoredIssues = len(result.Ignored)
 }
 
 // isInChangedLines reports whether the change touched what the issue is about:

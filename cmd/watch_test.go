@@ -19,7 +19,7 @@ func TestCompareIssues(t *testing.T) {
 	before := []*analyzer.Issue{issue("warning", "a.go", "f", 10), issue("warning", "a.go", "g", 40), issue("warning", "a.go", "g", 60)}
 	now := []*analyzer.Issue{issue("warning", "a.go", "f", 25), issue("warning", "a.go", "g", 75), issue("error", "b.go", "h", 1)}
 
-	added, fixed := compareIssues(before, now)
+	added, fixed := compareIssues(before, now, nil)
 	assert.Equal(t, []*analyzer.Issue{now[2]}, added, "an issue that only moved to another line is not new")
 	assert.Equal(t, 1, fixed)
 }
@@ -108,7 +108,7 @@ func TestCompareIssues_MessagesWithNumbers(t *testing.T) {
 	hotspot := func(message string) *analyzer.Issue {
 		return &analyzer.Issue{Type: "hotspot", Severity: "info", File: "a.go", Message: message}
 	}
-	added, fixed := compareIssues([]*analyzer.Issue{hotspot("total complexity of 40")}, []*analyzer.Issue{hotspot("total complexity of 41")})
+	added, fixed := compareIssues([]*analyzer.Issue{hotspot("total complexity of 40")}, []*analyzer.Issue{hotspot("total complexity of 41")}, nil)
 	assert.Empty(t, added, "the same issue with another number is not new")
 	assert.Zero(t, fixed)
 
@@ -116,7 +116,7 @@ func TestCompareIssues_MessagesWithNumbers(t *testing.T) {
 	low := func(pkg string) *analyzer.Issue {
 		return &analyzer.Issue{Type: "low_coverage", Severity: "warning", Message: "Package " + pkg + " has low test coverage"}
 	}
-	added, fixed = compareIssues([]*analyzer.Issue{low("a")}, []*analyzer.Issue{low("b")})
+	added, fixed = compareIssues([]*analyzer.Issue{low("a")}, []*analyzer.Issue{low("b")}, nil)
 	assert.Len(t, added, 1)
 	assert.Equal(t, 1, fixed)
 }
