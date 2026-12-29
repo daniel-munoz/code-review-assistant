@@ -123,16 +123,8 @@ func printIssueList(issues []*analyzer.Issue) {
 			fmt.Printf("  Function: %s\n", issue.Function)
 		}
 
-		// Handle display based on issue type
-		issueTypeStr := formatIssueType(issue.Type)
-		if issue.Type == "magic_number" {
-			// Already in message
-		} else if issue.Type == "duplicate_error_handling" {
-			fmt.Printf("  Error checks: %d (threshold: %d)\n", issue.Value, issue.Threshold)
-		} else if issue.Type == "low_comment_ratio" {
-			fmt.Printf("  Current: %d%% (recommended: >%d%%)\n", issue.Value, issue.Threshold)
-		} else if issueTypeStr != "" && hasValue(issue) {
-			fmt.Printf("  %s: %d (threshold: %d)\n", issueTypeStr, issue.Value, issue.Threshold)
+		if label, value := issueDetail(issue); label != "" {
+			fmt.Printf("  %s: %s\n", label, value)
 		}
 
 		fmt.Println()
@@ -374,14 +366,10 @@ func (cr *ConsoleReporter) printComparisonSummary(comp *comparison.ComparisonRes
 	fmt.Println("COMPARISON WITH PREVIOUS REPORT")
 	fmt.Println(strings.Repeat("-", 60))
 	fmt.Printf("Previous: %s\n", comp.PreviousTimestamp.Format("2006-01-02 15:04:05"))
-	if note := comp.PresetMismatchNote(); note != "" {
-		fmt.Printf("Note: %s\n", note)
-	}
-	if note := comp.LanguageMismatchNote(); note != "" {
-		fmt.Printf("Note: %s\n", note)
-	}
-	if note := comp.CoverageIncompleteNote(); note != "" {
-		fmt.Printf("Note: %s\n", note)
+	for _, note := range []string{comp.PresetMismatchNote(), comp.LanguageMismatchNote(), comp.CoverageIncompleteNote()} {
+		if note != "" {
+			fmt.Printf("Note: %s\n", note)
+		}
 	}
 	fmt.Println()
 

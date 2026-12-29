@@ -60,19 +60,7 @@ func (cr *ConsoleReporter) Report(result *analyzer.AnalysisResult, comp *compari
 	// Sort issues by severity
 	analyzer.SortIssuesBySeverity(result.Issues)
 
-	// Header
-	fmt.Println("Code Review Assistant - Analysis Report")
-	fmt.Println(strings.Repeat("=", 60))
-	fmt.Println()
-	fmt.Printf("Project: %s\n", result.ProjectPath)
-	if scope := formatScope(result.Scope); scope != "" {
-		fmt.Printf("Scope: %s\n", scope)
-	}
-	if result.Preset != "" {
-		fmt.Printf("Preset: %s\n", result.Preset)
-	}
-	fmt.Printf("Analyzed: %s\n", time.Now().Format("2006-01-02 15:04:05"))
-	fmt.Println()
+	printHeader(result)
 
 	// Phase 3: Comparison Summary (if available)
 	if comp != nil {
@@ -140,4 +128,20 @@ func (cr *ConsoleReporter) Report(result *analyzer.AnalysisResult, comp *compari
 	fmt.Println("Analysis complete.")
 
 	return nil
+}
+
+// printHeader prints the title and what was analyzed, and when.
+func printHeader(result *analyzer.AnalysisResult) {
+	fmt.Println("Code Review Assistant - Analysis Report")
+	fmt.Println(strings.Repeat("=", 60))
+	fmt.Println()
+	fmt.Printf("Project: %s\n", result.ProjectPath)
+	if scope := formatScope(result.Scope); scope != "" {
+		fmt.Printf("Scope: %s\n", scope)
+	}
+	if result.Preset != "" {
+		fmt.Printf("Preset: %s\n", result.Preset)
+	}
+	fmt.Printf("Analyzed: %s\n", time.Now().Format("2006-01-02 15:04:05"))
+	fmt.Println()
 }

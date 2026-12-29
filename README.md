@@ -358,8 +358,9 @@ repos:
 `--format html` writes a single page that you can open, email or attach to a build:
 
 - **Search** covers issues, table rows, heatmap files and package details. Every word must match, in any order.
+- **Languages**: with `--language all`, a tab for each language switches the numbers, tables, charts, treemap, heatmap and dependency graph to that language. The historical trends always cover all of them.
 - **Issue filters** narrow the list by severity, detector and file path. A path without wildcards matches anywhere (`reporter`). A glob matches from a directory or file name to the end of the path (`*_test.go`, `internal/**/*.go`), and only `**` crosses directories.
-- **Shareable links**: the search and filters are kept in the URL, for example `dashboard.html#severity=error&file=internal/**`.
+- **Shareable links**: the search, the filters and the open language tab are kept in the URL, for example `dashboard.html#severity=error&file=internal/**`.
 - **Sorting**: click a column header, and click it again to reverse the order.
 - **Navigation**: sections fold, and most numbers at the top link to their details. The error, warning and info counts also filter the issues.
 - **Complexity by directory**: a treemap with a tile for every directory that has source files. Size is lines of code, without comments and blank lines. Color is the average complexity per function: green at 0, yellow at half of `analysis.complexity_threshold`, and red from that limit on. The heatmap of files uses the same colors. Hover over a tile for details, click a directory to open it and see its files, and use the path above the map to go back. The arrow keys and Enter work too. **Download SVG** and **Download PNG** save the directory that is open, which is not part of the link.

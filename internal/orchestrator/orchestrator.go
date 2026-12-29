@@ -299,13 +299,7 @@ func (o *Orchestrator) Run(targetPath string) error {
 		o.status.Update("[COMPARE] Comparing with previous report...")
 	}
 	comparisonResult := o.runComparison(result, previousReport, previousTimestamp)
-	if comparisonResult != nil {
-		for _, note := range []string{comparisonResult.PresetMismatchNote(), comparisonResult.LanguageMismatchNote()} {
-			if note != "" {
-				fmt.Fprintf(o.errOut(), "Warning: %s\n", note)
-			}
-		}
-	}
+	o.warnOfMismatch(comparisonResult)
 
 	// Stage 5: Generate report (clear status before output)
 	o.status.Clear()
@@ -318,6 +312,18 @@ func (o *Orchestrator) Run(targetPath string) error {
 	o.saveReportIfEnabled(ctx, targetPath, result)
 
 	return nil
+}
+
+// warnOfMismatch says so when the compared runs used different settings.
+func (o *Orchestrator) warnOfMismatch(result *comparison.ComparisonResult) {
+	if result == nil {
+		return
+	}
+	for _, note := range []string{result.PresetMismatchNote(), result.LanguageMismatchNote()} {
+		if note != "" {
+			fmt.Fprintf(o.errOut(), "Warning: %s\n", note)
+		}
+	}
 }
 
 // analyzeProject parses and analyzes the whole project. It returns nil if there

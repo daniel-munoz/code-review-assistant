@@ -1,6 +1,7 @@
 package comparison
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -242,6 +243,17 @@ func coverageMeasured(report *analyzer.CoverageReport) bool {
 	})
 }
 
+// distinct returns the different values that the runs have, in their order.
+func (h *History) distinct(value func(Run) string) []string {
+	var values []string
+	for _, run := range h.Runs {
+		if v := value(run); !slices.Contains(values, v) {
+			values = append(values, v)
+		}
+	}
+	return values
+}
+
 // notes explains what limits the trends.
 func (h *History) notes() []string {
 	notes := []string{}
@@ -252,23 +264,10 @@ func (h *History) notes() []string {
 		return append(notes, fmt.Sprintf("only 1 stored run for %s; a trend needs at least 2, so save another with analyze --save-report", h.ProjectPath))
 	}
 
-	var presets, languages []string
+	presets := h.distinct(func(run Run) string { return cmp.Or(run.Preset, "none") })
+	languages := h.distinct(func(run Run) string { return cmp.Or(strings.Join(run.Languages, ", "), oneLanguage) })
 	incomplete := 0
 	for _, run := range h.Runs {
-		preset := run.Preset
-		if preset == "" {
-			preset = "none"
-		}
-		if !slices.Contains(presets, preset) {
-			presets = append(presets, preset)
-		}
-		covered := oneLanguage
-		if len(run.Languages) > 0 {
-			covered = strings.Join(run.Languages, ", ")
-		}
-		if !slices.Contains(languages, covered) {
-			languages = append(languages, covered)
-		}
 		if run.CoverageIncomplete {
 			incomplete++
 		}

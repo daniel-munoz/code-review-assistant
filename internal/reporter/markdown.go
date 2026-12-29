@@ -146,65 +146,6 @@ func (mr *MarkdownReporter) writeAggregateMetrics(metrics *analyzer.AggregateMet
 	fmt.Fprintf(mr.output, "| Complexity (95th %%ile) | %d |\n\n", metrics.ComplexityP95)
 }
 
-// writeIssues writes the issues, grouped by language if there are several.
-func (mr *MarkdownReporter) writeIssues(result *analyzer.AnalysisResult) {
-	if len(result.Issues) == 0 {
-		return
-	}
-
-	fmt.Fprintf(mr.output, "## Issues Found (%d)\n\n", len(result.Issues))
-	for _, group := range groupIssues(result) {
-		if group.Title != "" {
-			fmt.Fprintf(mr.output, "### %s\n\n", group.Title)
-		}
-		mr.writeIssueList(group.Issues)
-	}
-}
-
-func (mr *MarkdownReporter) writeIssueList(issues []*analyzer.Issue) {
-	for _, issue := range issues {
-		// Icon based on severity
-		icon := ""
-		switch issue.Severity {
-		case "error":
-			icon = "❌"
-		case "warning":
-			icon = "⚠️"
-		case "info":
-			icon = "ℹ️"
-		}
-
-		fmt.Fprintf(mr.output, "%s **[%s]** %s\n",
-			icon, strings.ToUpper(issue.Severity), issue.Message)
-
-		if issue.File != "" {
-			location := fmt.Sprintf("`%s`", issue.File)
-			if issue.Line > 0 {
-				location = fmt.Sprintf("`%s:%d`", issue.File, issue.Line)
-			}
-			fmt.Fprintf(mr.output, "  - **File:** %s\n", location)
-		}
-
-		if issue.Function != "" {
-			fmt.Fprintf(mr.output, "  - **Function:** `%s`\n", issue.Function)
-		}
-
-		// Handle display based on issue type
-		issueTypeStr := formatIssueType(issue.Type)
-		if issue.Type == "magic_number" {
-			// Already in message
-		} else if issue.Type == "duplicate_error_handling" {
-			fmt.Fprintf(mr.output, "  - **Error checks:** %d (threshold: %d)\n", issue.Value, issue.Threshold)
-		} else if issue.Type == "low_comment_ratio" {
-			fmt.Fprintf(mr.output, "  - **Current:** %d%% (recommended: >%d%%)\n", issue.Value, issue.Threshold)
-		} else if issueTypeStr != "" && hasValue(issue) {
-			fmt.Fprintf(mr.output, "  - **%s:** %d (threshold: %d)\n", issueTypeStr, issue.Value, issue.Threshold)
-		}
-
-		fmt.Fprintf(mr.output, "\n")
-	}
-}
-
 func (mr *MarkdownReporter) writeLargestFiles(files []*analyzer.FileSize) {
 	if len(files) == 0 {
 		return

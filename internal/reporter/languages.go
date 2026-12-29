@@ -22,22 +22,26 @@ func languageRows(result *analyzer.AnalysisResult) [][]string {
 	}
 	rows := make([][]string, 0, len(result.Languages)+1)
 	for _, l := range result.Languages {
-		covered := notMeasured
-		if part := result.ForLanguage(l.Language); part.Coverage != nil {
-			covered = formatAverageCoverage(part.Coverage)
-		}
-		rows = append(rows, languageRow(l.DisplayName, l.TotalFiles, l.TotalLines, l.TotalFunctions, l.Metrics, covered, l.IssueCount))
+		rows = append(rows, languageRow(l, result.ForLanguage(l.Language).Coverage))
 	}
-	covered := notMeasured
-	if result.Coverage != nil {
-		covered = formatAverageCoverage(result.Coverage)
+	total := &analyzer.LanguageSummary{
+		DisplayName:    "Total",
+		TotalFiles:     result.TotalFiles,
+		TotalLines:     result.TotalLines,
+		TotalFunctions: result.TotalFunctions,
+		IssueCount:     len(result.Issues),
+		Metrics:        result.Metrics,
 	}
-	return append(rows, languageRow("Total", result.TotalFiles, result.TotalLines, result.TotalFunctions, result.Metrics, covered, len(result.Issues)))
+	return append(rows, languageRow(total, result.Coverage))
 }
 
-func languageRow(name string, files, lines, functions int, metrics *analyzer.AggregateMetrics, covered string, issues int) []string {
-	return []string{name, formatNumber(files), formatNumber(lines), formatNumber(functions),
-		fmt.Sprintf("%.1f", metrics.AverageComplexity), covered, formatNumber(issues)}
+func languageRow(l *analyzer.LanguageSummary, report *analyzer.CoverageReport) []string {
+	covered := notMeasured
+	if report != nil {
+		covered = formatAverageCoverage(report)
+	}
+	return []string{l.DisplayName, formatNumber(l.TotalFiles), formatNumber(l.TotalLines), formatNumber(l.TotalFunctions),
+		fmt.Sprintf("%.1f", l.Metrics.AverageComplexity), covered, formatNumber(l.IssueCount)}
 }
 
 // issueGroup holds the issues of one language, under a title such as "Go (3)".
