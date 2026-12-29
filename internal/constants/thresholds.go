@@ -34,6 +34,15 @@ const (
 	DefaultDetectCircularDeps      = true
 )
 
+// Default code churn settings
+const (
+	DefaultEnableChurn     = true
+	DefaultChurnDays       = 90  // Days of git history to measure
+	DefaultChurnMaxCommits = 0   // Latest commits to measure (0 = no limit)
+	DefaultChurnThreshold  = 300 // Changed lines as a percentage of the file's lines
+	MinHighChurnCommits    = 3   // Files changed fewer times are never flagged
+)
+
 // Reporting and calculation constants
 const (
 	TopFilesLimit            = 10   // Number of largest files to report

@@ -143,6 +143,17 @@ analysis:
   # max_external_dependencies: 10   # Max external dependencies before warning
   # detect_circular_deps: true      # Detect circular import dependencies
 
+  # Code churn settings (from the git history, full runs only)
+  # enable_churn: true              # Measure how much each file changed
+  # churn_days: 90                  # Days of history to measure (0 = all)
+  # churn_max_commits: 0            # Latest commits to measure (0 = no limit)
+  # churn_threshold: 300            # Changed lines, as a percentage of the file's lines, before flagging (0 = off)
+  # churn_exclude_patterns:
+  #   - "**/migrations/**"
+  #   - "**/generated/**"
+  #   - "**/*.generated.*"
+  #   - "**/*_pb2.py"
+
   # Parallel processing
   # workers: 0                      # Files analyzed at once (0 = one per CPU, 1 = sequential)
 

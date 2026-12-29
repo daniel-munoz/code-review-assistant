@@ -68,6 +68,13 @@ type AnalysisConfig struct {
 	MaxExternalDependencies int  `mapstructure:"max_external_dependencies"`
 	DetectCircularDeps      bool `mapstructure:"detect_circular_deps"`
 
+	// Code churn, from the git history
+	EnableChurn          bool     `mapstructure:"enable_churn"`
+	ChurnDays            int      `mapstructure:"churn_days"`        // 0 for the whole history
+	ChurnMaxCommits      int      `mapstructure:"churn_max_commits"` // 0 for no limit
+	ChurnThreshold       int      `mapstructure:"churn_threshold"`   // Percentage of the file's lines; 0 reports nothing
+	ChurnExcludePatterns []string `mapstructure:"churn_exclude_patterns"`
+
 	// Parallel processing
 	Workers int `mapstructure:"workers"` // 0=auto (runtime.NumCPU), 1=sequential, N=parallel
 
@@ -190,6 +197,13 @@ func Default() *Config {
 			MaxExternalDependencies: constants.DefaultMaxExternalDependencies,
 			DetectCircularDeps:      constants.DefaultDetectCircularDeps,
 
+			// Code churn defaults
+			EnableChurn:          constants.DefaultEnableChurn,
+			ChurnDays:            constants.DefaultChurnDays,
+			ChurnMaxCommits:      constants.DefaultChurnMaxCommits,
+			ChurnThreshold:       constants.DefaultChurnThreshold,
+			ChurnExcludePatterns: constants.DefaultChurnExcludePatterns,
+
 			// Parallel processing defaults
 			Workers: 0, // Auto-detect CPU count
 		},
@@ -291,6 +305,11 @@ func registerDefaults(v *viper.Viper) {
 	v.SetDefault("analysis.max_imports", defaults.Analysis.MaxImports)
 	v.SetDefault("analysis.max_external_dependencies", defaults.Analysis.MaxExternalDependencies)
 	v.SetDefault("analysis.detect_circular_deps", defaults.Analysis.DetectCircularDeps)
+	v.SetDefault("analysis.enable_churn", defaults.Analysis.EnableChurn)
+	v.SetDefault("analysis.churn_days", defaults.Analysis.ChurnDays)
+	v.SetDefault("analysis.churn_max_commits", defaults.Analysis.ChurnMaxCommits)
+	v.SetDefault("analysis.churn_threshold", defaults.Analysis.ChurnThreshold)
+	v.SetDefault("analysis.churn_exclude_patterns", defaults.Analysis.ChurnExcludePatterns)
 	v.SetDefault("analysis.workers", defaults.Analysis.Workers)
 	v.SetDefault("output.format", defaults.Output.Format)
 	v.SetDefault("output.verbose", defaults.Output.Verbose)
@@ -342,6 +361,7 @@ func (c *Config) mergeAnalysisSettings(overrides map[string]interface{}) {
 	c.mergeAntiPatternSettings(overrides)
 	c.mergeCoverageSettings(overrides)
 	c.mergeDependencySettings(overrides)
+	c.mergeChurnSettings(overrides)
 	c.mergeWorkerSettings(overrides)
 	c.mergeDiffSettings(overrides)
 	c.mergeExcludePatterns(overrides)
@@ -387,11 +407,17 @@ func (c *Config) mergeDependencySettings(overrides map[string]interface{}) {
 	mergeBool(&c.Analysis.DetectCircularDeps, overrides, "detect_circular_deps")
 }
 
+// mergeChurnSettings merges code churn settings. 0 is a valid choice for each number.
+func (c *Config) mergeChurnSettings(overrides map[string]interface{}) {
+	mergeBool(&c.Analysis.EnableChurn, overrides, "enable_churn")
+	mergeIntIfNotNegative(&c.Analysis.ChurnDays, overrides, "churn_days")
+	mergeIntIfNotNegative(&c.Analysis.ChurnMaxCommits, overrides, "churn_max_commits")
+	mergeIntIfNotNegative(&c.Analysis.ChurnThreshold, overrides, "churn_threshold")
+}
+
 // mergeWorkerSettings merges parallel processing settings
 func (c *Config) mergeWorkerSettings(overrides map[string]interface{}) {
-	if val, ok := overrides["workers"].(int); ok && val >= 0 {
-		c.Analysis.Workers = val
-	}
+	mergeIntIfNotNegative(&c.Analysis.Workers, overrides, "workers")
 }
 
 // mergeDiffSettings merges diff-based analysis settings (CLI-only)
@@ -443,6 +469,13 @@ func (c *Config) mergeExcludePatterns(overrides map[string]interface{}) {
 // mergeIntIfPositive updates target with override value if it exists and is positive
 func mergeIntIfPositive(target *int, overrides map[string]interface{}, key string) {
 	if val, ok := overrides[key].(int); ok && val > 0 {
+		*target = val
+	}
+}
+
+// mergeIntIfNotNegative updates target with override value if it exists and is 0 or more
+func mergeIntIfNotNegative(target *int, overrides map[string]interface{}, key string) {
+	if val, ok := overrides[key].(int); ok && val >= 0 {
 		*target = val
 	}
 }

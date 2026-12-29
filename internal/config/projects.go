@@ -95,13 +95,20 @@ func withAnalysis(file *viper.Viper, values map[string]any) *viper.Viper {
 
 func cleanPath(p string) string { return path.Clean(filepath.ToSlash(p)) }
 
+const wholeRunOnly = "applies to the whole run; set it in the main analysis section"
+
 var (
 	projectKeys = []string{"name", "path", "language", "shared", "exclude_patterns", "analysis"}
 
 	// notPerProject says what to do instead of setting these under a project.
 	notPerProject = map[string]string{
 		"exclude_patterns": "set the project's own exclude_patterns instead",
-		"workers":          "applies to the whole run; set it in the main analysis section",
+		"workers":          wholeRunOnly,
+
+		"enable_churn":           wholeRunOnly,
+		"churn_days":             wholeRunOnly,
+		"churn_max_commits":      wholeRunOnly,
+		"churn_exclude_patterns": wholeRunOnly,
 	}
 )
 

@@ -6,6 +6,7 @@ var BuiltinIssueTypes = []string{
 	"circular_dependency",
 	"deep_nesting",
 	"duplicate_error_handling",
+	"high_churn",
 	"high_complexity",
 	"large_file",
 	"long_function",
