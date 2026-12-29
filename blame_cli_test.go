@@ -187,3 +187,28 @@ func TestBlameCLI_ComparesWithReportsWithoutBlame(t *testing.T) {
 	_, res := blameJSON(t, dir, append(store, "--include-blame")...)
 	assert.Contains(t, res.stdout, `"NewIssues": []`)
 }
+
+// Ignored issues don't count for their author, whatever kind of run it is.
+func TestBlameCLI_LeavesOutIgnoredIssues(t *testing.T) {
+	dir, ana, luis := blameRepo(t)
+	write(t, dir, ".cra-ignore", "ignore:\n  - type: too_many_parameters\n    file: b.go\n    function: F\n")
+	for name, args := range map[string][]string{
+		"full":          nil,
+		"all languages": {"--language", "all"},
+		"all projects":  {"--project", "all"},
+		"diff":          {"--since=HEAD~1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			args := append([]string{"--include-blame"}, args...)
+			doc, _ := blameJSON(t, dir, args...)
+			assert.Equal(t, map[string]string{"magic_number": luis}, doc.introducers())
+			require.Len(t, doc.Result.Blame.Authors, 1)
+			assert.Equal(t, "Luis", doc.Result.Blame.Authors[0].Author)
+			assert.Zero(t, doc.Result.Blame.Unknown)
+
+			doc, _ = blameJSON(t, dir, append(args, "--no-ignore")...)
+			assert.Equal(t, map[string]string{"too_many_parameters": ana, "magic_number": luis}, doc.introducers())
+			assert.Len(t, doc.Result.Blame.Authors, 2)
+		})
+	}
+}

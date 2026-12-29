@@ -385,7 +385,7 @@ const htmlTemplateBody = `{{define "stat-cards"}}<div class="stats-grid">
                             </div>
                             {{end}}
                             {{end}}
-                            {{range blameDetails .}}
+                            {{range BlameDetails .}}
                             <div class="issue-detail-item">
                                 <strong>{{.Label}}:</strong> {{with .Commit}}<code title="{{.}}">{{end}}{{.Short}}{{if .Commit}}</code> {{end}}{{.Rest}}
                             </div>

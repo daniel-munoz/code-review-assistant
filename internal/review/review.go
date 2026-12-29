@@ -156,7 +156,11 @@ func (r *Reviewer) show() {
 	if label, value := reporter.IssueDetail(issue); label != "" {
 		message += " · " + label + ": " + value
 	}
-	r.printf("%s\n\n", printable(message))
+	r.printf("%s\n", printable(message))
+	for _, d := range reporter.BlameDetails(issue) {
+		r.printf("%s\n", printable(d.Label+": "+d.String()))
+	}
+	r.printf("\n")
 	if issue.File != "" && it.state != fixed {
 		r.printf("%s\n", codeAt(issue, r.Width(), painter(r.Color)))
 	}

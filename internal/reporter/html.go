@@ -295,7 +295,7 @@ func (hr *HTMLReporter) templateFuncs() template.FuncMap {
 		"hotspotDotRadius":     func() float64 { return hotspotDotRadius },
 		"formatChurnRank":      formatChurnRank,
 		"formatComplexityRank": formatComplexityRank,
-		"blameDetails":         blameDetails,
+		"BlameDetails":         BlameDetails,
 		"blameNote":            func() string { return blameNote },
 		"introducedBy":         introducedBy,
 		"authorColumns":        func() []string { return authorColumns },

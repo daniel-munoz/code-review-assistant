@@ -471,6 +471,7 @@ Function exceeds length threshold · Lines: 53 (threshold: 50)
 
 - CRA doesn't change your code: `f` only opens the editor. An editor that CRA doesn't know opens the file without going to the line.
 - Coverage is off, because the tests would run again after every fix. `--enable-coverage` turns it on.
+- With `analysis.include_blame: true`, each issue also shows who introduced it and who last changed the code. See [Blame](#blame).
 - `review` needs a terminal. Set `NO_COLOR` to turn off its colors.
 
 #### Ignored Issues
@@ -645,9 +646,10 @@ code-review-assistant analyze . --include-blame --branch=main --changed-lines   
 - Changes of whitespace don't count. Renamed files keep their history, and so do lines that a commit moved from one file to another.
 - One person with several names or addresses counts as one if the repository has a [`.mailmap`](https://git-scm.com/docs/gitmailmap). To skip commits that only reformat code, list them in a file and set git's `blame.ignoreRevsFile`.
 - It works with every kind of run, also with `--quick` and the diff flags. Only `--dep-graph-format` ignores it.
+- [Ignored issues](#ignored-issues) are left out here too, so they don't count for their author. `--no-ignore` brings them back.
 - Git runs once for each file with issues, several at a time. That adds little to a run that measures coverage, but it can take longer than everything else in one that doesn't.
 - In a shallow clone, issues older than the clone have an unknown author, and CRA prints a note. In CI, fetch the full history: with `actions/checkout`, set `fetch-depth: 0`.
-- Reports with blame contain people's names, also the ones that `--save-report` stores. That is why it is off by default. `analysis.include_blame: true` turns it on for every run.
+- Reports with blame contain people's names, also the ones that `--save-report` stores. That is why it is off by default. `analysis.include_blame: true` turns it on for every run, and then [`review`](#reviewing-issues) shows the commits of each issue as well.
 
 In JSON, each issue has its commits and `result.blame` has the authors. In SARIF, each result has the same `blame` in its `properties`:
 

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -211,6 +212,28 @@ func TestReview_IssueWithoutFile(t *testing.T) {
 	require.NoError(t, r.Run())
 	assert.Contains(t, out.String(), "api   go\nLow · Current: 3% (recommended: >5%)")
 	assert.Contains(t, out.String(), "there is none to open")
+}
+
+// The commits are there when the config file turns blame on.
+func TestReview_ShowsBlame(t *testing.T) {
+	f := newFixture(t, "bad 1\n")
+	assert.NotContains(t, f.review(t, "s"), "Introduced")
+
+	day := time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC)
+	var out bytes.Buffer
+	keys := script("s")
+	r := &Reviewer{Keys: &keys, Out: &out, Width: func() int { return 80 }, Analyze: func() (*Analysis, error) {
+		a, err := f.analyze()
+		a.Result.Issues[0].Blame = &analyzer.IssueBlame{
+			Introduced:  &analyzer.LineChange{Commit: "3f9c2ab0", Author: "Ana\x1b[2J", Date: day},
+			LastChanged: &analyzer.LineChange{Uncommitted: true},
+		}
+		return a, err
+	}}
+	require.NoError(t, r.Run())
+	assert.Contains(t, out.String(), "It is bad\nIntroduced: 3f9c2ab by Ana")
+	assert.Contains(t, out.String(), "on 2026-03-01\nLast changed: not committed yet\n\n")
+	assert.NotContains(t, out.String(), "\x1b", "names can't control the terminal")
 }
 
 func TestCodeAt(t *testing.T) {

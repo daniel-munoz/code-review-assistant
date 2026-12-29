@@ -21,8 +21,8 @@ const shortHashLength = 7
 // blameNote says how to read the numbers in the section with the authors.
 const blameNote = "By the author of the commit that wrote most of the lines that an issue is about. Issues without a file are not counted."
 
-// blameDetail is a line about a commit in the details of an issue.
-type blameDetail struct {
+// BlameDetail is a line about a commit in the details of an issue.
+type BlameDetail struct {
 	Label  string
 	Commit string // Full hash, empty if the change isn't committed
 	Rest   string // What follows the short hash
@@ -31,29 +31,29 @@ type blameDetail struct {
 }
 
 // Short returns the start of the hash.
-func (d blameDetail) Short() string { return d.Commit[:min(len(d.Commit), shortHashLength)] }
+func (d BlameDetail) Short() string { return d.Commit[:min(len(d.Commit), shortHashLength)] }
 
-func (d blameDetail) String() string { return strings.TrimSpace(d.Short() + " " + d.Rest) }
+func (d BlameDetail) String() string { return strings.TrimSpace(d.Short() + " " + d.Rest) }
 
 // markdown is String with the author's name escaped.
-func (d blameDetail) markdown() string {
+func (d BlameDetail) markdown() string {
 	if d.Commit == "" {
 		return d.Rest
 	}
 	return fmt.Sprintf("%s by %s on %s", d.Short(), escapeMarkdown(d.author), d.date)
 }
 
-// blameDetails returns one line if the same commit introduced and last changed
+// BlameDetails returns one line if the same commit introduced and last changed
 // the code, and none if there is no blame.
-func blameDetails(issue *analyzer.Issue) []blameDetail {
+func BlameDetails(issue *analyzer.Issue) []BlameDetail {
 	if issue.Blame == nil {
 		return nil
 	}
 	introduced, last := issue.Blame.Introduced, issue.Blame.LastChanged
 	if introduced != nil && last != nil && *introduced == *last {
-		return []blameDetail{newBlameDetail("Introduced and last changed", last)}
+		return []BlameDetail{newBlameDetail("Introduced and last changed", last)}
 	}
-	var details []blameDetail
+	var details []BlameDetail
 	if introduced != nil {
 		details = append(details, newBlameDetail("Introduced", introduced))
 	}
@@ -63,11 +63,11 @@ func blameDetails(issue *analyzer.Issue) []blameDetail {
 	return details
 }
 
-func newBlameDetail(label string, change *analyzer.LineChange) blameDetail {
+func newBlameDetail(label string, change *analyzer.LineChange) BlameDetail {
 	if change.Uncommitted {
-		return blameDetail{Label: label, Rest: strings.ToLower(notCommitted[:1]) + notCommitted[1:]}
+		return BlameDetail{Label: label, Rest: strings.ToLower(notCommitted[:1]) + notCommitted[1:]}
 	}
-	d := blameDetail{Label: label, Commit: change.Commit, author: change.Author, date: change.Date.Format(time.DateOnly)}
+	d := BlameDetail{Label: label, Commit: change.Commit, author: change.Author, date: change.Date.Format(time.DateOnly)}
 	d.Rest = fmt.Sprintf("by %s on %s", d.author, d.date)
 	return d
 }
