@@ -121,19 +121,25 @@ func isDocstring(node *sitter.Node) bool {
 		return false
 	}
 	block := node.Parent()
-	if block == nil || block.Kind() != "block" {
+	return isDefinitionBody(block) && firstStatement(block).Id() == node.Id()
+}
+
+func isDefinitionBody(block *sitter.Node) bool {
+	if block == nil || block.Kind() != "block" || block.Parent() == nil {
 		return false
 	}
-	owner := block.Parent()
-	if owner == nil || owner.Kind() != "function_definition" && owner.Kind() != "class_definition" {
-		return false
+	kind := block.Parent().Kind()
+	return kind == "function_definition" || kind == "class_definition"
+}
+
+// firstStatement skips the comments at the start of a block, which has at least
+// one statement.
+func firstStatement(block *sitter.Node) *sitter.Node {
+	i := uint(0)
+	for block.NamedChild(i).IsExtra() {
+		i++
 	}
-	for i := uint(0); i < block.NamedChildCount(); i++ {
-		if child := block.NamedChild(i); !child.IsExtra() {
-			return child.Id() == node.Id()
-		}
-	}
-	return false
+	return block.NamedChild(i)
 }
 
 // lines returns the first and last line of a node.

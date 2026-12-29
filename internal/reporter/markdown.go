@@ -56,12 +56,7 @@ func (mr *MarkdownReporter) Report(result *analyzer.AnalysisResult, comp *compar
 	for _, table := range breakdowns(result) {
 		mr.writeBreakdown(table)
 	}
-	mr.writeAggregateMetrics(result.Metrics)
-	mr.writeLargestFiles(result.Metrics.LargestFiles)
-	mr.writeMostComplexFunctions(result.Metrics.MostComplexFunctions)
-	mr.writeMaintainability(result.Maintainability)
-	mr.writeHotspots(result.Hotspots)
-	mr.writeChurn(result.Churn)
+	mr.writeMetrics(result)
 	mr.writeCoverageReport(result.Coverage)
 	mr.writeDependencyReport(result.Dependencies)
 	mr.writeIssues(result)
@@ -80,6 +75,16 @@ func (mr *MarkdownReporter) Report(result *analyzer.AnalysisResult, comp *compar
 	mr.writeFooter()
 
 	return nil
+}
+
+// writeMetrics writes the sections on the size, complexity and history of the code.
+func (mr *MarkdownReporter) writeMetrics(result *analyzer.AnalysisResult) {
+	mr.writeAggregateMetrics(result.Metrics)
+	mr.writeLargestFiles(result.Metrics.LargestFiles)
+	mr.writeMostComplexFunctions(result.Metrics.MostComplexFunctions)
+	mr.writeMaintainability(result.Maintainability)
+	mr.writeHotspots(result.Hotspots)
+	mr.writeChurn(result.Churn)
 }
 
 func (mr *MarkdownReporter) createOutputFile(path string) (*os.File, error) {
