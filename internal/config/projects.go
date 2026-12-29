@@ -105,6 +105,10 @@ var (
 		"exclude_patterns": "set the project's own exclude_patterns instead",
 		"workers":          wholeRunOnly,
 
+		"enable_duplicates":    wholeRunOnly,
+		"duplicate_min_lines":  wholeRunOnly,
+		"duplicate_min_tokens": wholeRunOnly,
+
 		"enable_churn":           wholeRunOnly,
 		"churn_days":             wholeRunOnly,
 		"churn_max_commits":      wholeRunOnly,

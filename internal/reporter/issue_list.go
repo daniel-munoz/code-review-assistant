@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer"
+	"github.com/daniel-munoz/code-review-assistant/internal/constants"
 )
 
 // IssueDetail returns the line with the numbers of an issue, such as "Lines"
@@ -23,6 +24,9 @@ func IssueDetail(issue *analyzer.Issue) (label, value string) {
 	case issue.Type == highChurn:
 		label = formatIssueType(issue.Type)
 		value = fmt.Sprintf("%d%% (threshold: %d%%)", issue.Value, issue.Threshold)
+	case issue.Type == constants.DuplicateCode:
+		label = formatIssueType(issue.Type)
+		value = fmt.Sprintf("%d (minimum: %d)", issue.Value, issue.Threshold)
 	case hasValue(issue):
 		label = formatIssueType(issue.Type)
 	}

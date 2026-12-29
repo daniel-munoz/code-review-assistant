@@ -45,6 +45,7 @@ type StatCards struct {
 	Issues       []StatCard
 
 	Maintainability []StatCard
+	Duplicates      []StatCard
 }
 
 // buildStatCards creates the stat cards. It links each one only to an element
@@ -60,6 +61,7 @@ func buildStatCards(data *TemplateData) StatCards {
 		Issues:       issueCards(data),
 
 		Maintainability: maintainabilityCards(data),
+		Duplicates:      duplicateCards(data),
 	}
 }
 

@@ -245,6 +245,7 @@ func formatIssueTypeForChart(issueType string) string {
 		"too_many_external_deps":   "Too Many External Deps",
 		"magic_number":             "Magic Number",
 		"duplicate_error_handling": "Duplicate Error Handling",
+		"duplicate_code":           "Duplicate Code",
 		"circular_dependency":      "Circular Dependency",
 		"low_comment_ratio":        "Low Comment Ratio",
 		"non_null_assertion":       "Non-Null Assertion",

@@ -19,6 +19,19 @@ type Issue struct {
 	// Blame is nil, and absent from JSON, without --include-blame, for an issue
 	// without a file, and when the history doesn't tell.
 	Blame *Blame `json:"blame,omitempty"`
+
+	// Related are the other places that the issue is about. Only duplicate_code
+	// has them.
+	Related []Place `json:"related,omitempty"`
+}
+
+// Place is a range of lines in a file.
+type Place struct {
+	File     string   `json:"file"`
+	Line     int      `json:"line"`
+	EndLine  int      `json:"end_line"`
+	Function string   `json:"function,omitempty"` // The one that has all the lines, if any
+	Projects []string `json:"projects,omitempty"` // Set only with --project all
 }
 
 // Blame says who wrote the lines that an issue is about.

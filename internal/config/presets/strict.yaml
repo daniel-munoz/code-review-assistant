@@ -28,6 +28,10 @@ analysis:
   max_external_dependencies: 7
   detect_circular_deps: true
 
+  # Duplicate code: size of a copy (whether it is looked for is not part of a preset)
+  duplicate_min_lines: 5
+  duplicate_min_tokens: 50
+
   # Code churn (whether it is measured is not part of a preset)
   churn_threshold: 200
 

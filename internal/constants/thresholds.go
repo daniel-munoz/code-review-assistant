@@ -35,6 +35,13 @@ const (
 	DefaultDetectCircularDeps      = true
 )
 
+// Default settings for duplicate code
+const (
+	DefaultEnableDuplicates   = true
+	DefaultDuplicateMinLines  = 5  // Lines of each copy, from the first to the last one
+	DefaultDuplicateMinTokens = 50 // Names, operators, brackets and so on in each copy
+)
+
 // Default code churn settings
 const (
 	DefaultEnableChurn     = true
@@ -68,6 +75,7 @@ const (
 	TopFilesLimit            = 10   // Number of largest files to report
 	TopComplexFunctionsLimit = 10   // Number of most complex functions to report
 	LowestFunctionsLimit     = 10   // Number of functions with the lowest maintainability to report
+	TopDuplicatesLimit       = 10   // Number of groups of duplicates to show
 	Percentile95             = 0.95 // 95th percentile for statistical calculations
 )
 

@@ -1,10 +1,14 @@
 package constants
 
+// DuplicateCode is the issue type of code that is in more than one place.
+const DuplicateCode = "duplicate_code"
+
 // BuiltinIssueTypes lists every issue type that CRA reports itself. Custom
 // rules can't use these names, since a rule's name is its issue type.
 var BuiltinIssueTypes = []string{
 	"circular_dependency",
 	"deep_nesting",
+	DuplicateCode,
 	"duplicate_error_handling",
 	"high_churn",
 	"high_complexity",

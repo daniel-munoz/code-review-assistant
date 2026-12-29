@@ -144,6 +144,8 @@ var numberRules = map[string]numberRule{
 	"analysis.coverage_timeout_seconds":  {min: 0, max: noLimit, low: 1, high: 3600},
 	"analysis.max_imports":               {min: 0, max: noLimit, low: 1, high: 100},
 	"analysis.max_external_dependencies": {min: 0, max: noLimit, low: 0, high: 200},
+	"analysis.duplicate_min_lines":       {min: 1, max: noLimit, low: 3, high: 500},
+	"analysis.duplicate_min_tokens":      {min: 1, max: noLimit, low: 20, high: 5000},
 	"analysis.churn_days":                {min: 0, max: noLimit, low: 0, high: 3650},
 	"analysis.churn_max_commits":         {min: 0, max: noLimit, low: 0, high: 100000},
 	"analysis.churn_threshold":           {min: 0, max: noLimit, low: 0, high: 5000},

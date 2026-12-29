@@ -10,6 +10,7 @@ import (
 
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer"
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
+	"github.com/daniel-munoz/code-review-assistant/internal/constants"
 	"github.com/daniel-munoz/code-review-assistant/internal/git"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -191,7 +192,7 @@ func TestFunctionIssuesHaveEndLine(t *testing.T) {
 
 				seen := map[string]bool{}
 				for _, i := range orch.Result().Issues {
-					if functionTypes[i.Type] {
+					if functionTypes[i.Type] || i.Type == constants.DuplicateCode {
 						seen[i.Type] = true
 						assert.GreaterOrEqual(t, i.EndLine, i.Line, "%s at %s:%d", i.Type, i.File, i.Line)
 					} else {
