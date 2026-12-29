@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/git"
@@ -17,7 +18,10 @@ const (
 	maxPeriods = 10000 // More days or weeks than any repository has
 )
 
-var intervalPattern = regexp.MustCompile(`^([0-9]+)([dw]?)$`)
+var (
+	intervalPattern = regexp.MustCompile(`^[0-9]+[dw]?$`)
+	periodUnits     = map[string]time.Duration{"d": day, "w": week}
+)
 
 // Interval says which commits of a history to analyze. The zero value means
 // all of them.
@@ -28,25 +32,20 @@ type Interval struct {
 
 // ParseInterval reads a number of commits ("10"), days ("7d") or weeks ("4w").
 func ParseInterval(text string) (Interval, error) {
-	match := intervalPattern.FindStringSubmatch(text)
-	if match == nil {
-		return Interval{}, invalidInterval(text)
+	invalid := fmt.Errorf("invalid interval %q: use a number of commits, days or weeks, such as 10, 7d or 4w", text)
+	if !intervalPattern.MatchString(text) {
+		return Interval{}, invalid
 	}
-	n, err := strconv.Atoi(match[1])
-	if err != nil || n < 1 || match[2] != "" && n > maxPeriods {
-		return Interval{}, invalidInterval(text)
+	number := strings.TrimRight(text, "dw")
+	unit := periodUnits[strings.TrimPrefix(text, number)]
+	n, err := strconv.Atoi(number)
+	if err != nil || n < 1 || unit > 0 && n > maxPeriods {
+		return Interval{}, invalid
 	}
-	switch match[2] {
-	case "d":
-		return Interval{Period: time.Duration(n) * day}, nil
-	case "w":
-		return Interval{Period: time.Duration(n) * week}, nil
+	if unit > 0 {
+		return Interval{Period: time.Duration(n) * unit}, nil
 	}
 	return Interval{Commits: n}, nil
-}
-
-func invalidInterval(text string) error {
-	return fmt.Errorf("invalid interval %q: use a number of commits, days or weeks, such as 10, 7d or 4w", text)
 }
 
 func (i Interval) String() string {

@@ -22,7 +22,11 @@ type Commit struct {
 	Subject string
 }
 
-const commitFields = 4
+const (
+	decimal   = 10
+	int64Bits = 64
+	ownerOnly = 0o700 // Permissions of the temporary files
+)
 
 // MainLine lists the commits of the current branch from HEAD back, following
 // only the first parent of a merge, so that a merged branch counts once. limit
@@ -45,17 +49,25 @@ func MainLine(dir string, limit int) ([]Commit, error) {
 
 	var commits []Commit
 	for _, entry := range strings.Split(strings.TrimRight(out, "\x00"), "\x00") {
-		fields := strings.SplitN(entry, "\x1f", commitFields)
-		if len(fields) != commitFields {
-			return nil, fmt.Errorf("unexpected output of git log: %q", entry)
-		}
-		seconds, err := strconv.ParseInt(fields[1], 10, 64)
+		commit, err := parseCommit(entry)
 		if err != nil {
-			return nil, fmt.Errorf("unexpected date in git log: %w", err)
+			return nil, err
 		}
-		commits = append(commits, Commit{Hash: fields[0], Time: time.Unix(seconds, 0), Author: printable(fields[2]), Subject: printable(fields[3])})
+		commits = append(commits, commit)
 	}
 	return commits, nil
+}
+
+// parseCommit reads one entry of the git log in MainLine.
+func parseCommit(entry string) (Commit, error) {
+	hash, rest, _ := strings.Cut(entry, "\x1f")
+	date, rest, _ := strings.Cut(rest, "\x1f")
+	author, subject, _ := strings.Cut(rest, "\x1f")
+	seconds, err := strconv.ParseInt(date, decimal, int64Bits)
+	if err != nil {
+		return Commit{}, fmt.Errorf("unexpected output of git log: %q", entry)
+	}
+	return Commit{Hash: hash, Time: time.Unix(seconds, 0), Author: printable(author), Subject: printable(subject)}, nil
 }
 
 // printable replaces control characters, which could move the cursor or change
@@ -114,7 +126,7 @@ func NewTree(dir string) (*Tree, error) {
 		index:  filepath.Join(temp, "index"),
 		prefix: filepath.FromSlash(strings.TrimRight(prefix, "\r\n")),
 	}
-	if err := os.Mkdir(t.root, 0o700); err != nil {
+	if err := os.Mkdir(t.root, ownerOnly); err != nil {
 		return nil, errors.Join(err, t.Close())
 	}
 	t.env = append(withoutGitPaths(os.Environ()),

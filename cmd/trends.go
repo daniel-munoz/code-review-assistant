@@ -190,17 +190,11 @@ func loadHistory(ctx context.Context, cfg *config.Config, path string) (*compari
 
 // analyzeCommits analyzes the commits that the flags ask for. An interrupt
 // stops it after the temporary directory is removed.
-func analyzeCommits(ctx context.Context, cfg *config.Config, path string) (history *comparison.History, err error) {
-	absPath, err := filepath.Abs(path)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get absolute path: %w", err)
-	}
-	limit, err := commitLimit()
-	if err != nil {
-		return nil, err
-	}
-	every, err := commitInterval()
-	if err != nil {
+func analyzeCommits(ctx context.Context, cfg *config.Config, path string) (*comparison.History, error) {
+	absPath, pathErr := filepath.Abs(path)
+	limit, limitErr := commitLimit()
+	every, everyErr := commitInterval()
+	if err := errors.Join(pathErr, limitErr, everyErr); err != nil {
 		return nil, err
 	}
 	commits, err := git.MainLine(absPath, limit)
@@ -209,26 +203,26 @@ func analyzeCommits(ctx context.Context, cfg *config.Config, path string) (histo
 	}
 
 	cfg.Output = config.OutputConfig{OutputFile: trendsOptions.outputFile} // The settings of the file are for analyze
-	commitAnalyzer, err := orchestrator.NewCommitAnalyzer(cfg, absPath)
+	past, err := orchestrator.NewCommitAnalyzer(cfg, absPath)
 	if err != nil {
 		return nil, err
 	}
-	defer func() { err = errors.Join(err, commitAnalyzer.Close()) }()
-
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	history, err = comparison.NewComparator(cfg.Comparison.StableThreshold).CommitHistory(absPath, commits, every,
-		func(commits []git.Commit) ([]comparison.Run, error) { return commitAnalyzer.Analyze(ctx, commits) })
+	history, err := comparison.NewComparator(cfg.Comparison.StableThreshold).CommitHistory(absPath, commits, every,
+		func(commits []git.Commit) ([]comparison.Run, error) { return past.Analyze(ctx, commits) })
 	if ctx.Err() != nil {
-		return nil, errors.New("interrupted")
+		err = errors.New("interrupted")
 	}
-	if err != nil {
+	if err := errors.Join(err, past.Close()); err != nil {
 		return nil, err
 	}
-	if git.IsShallow(absPath) && (limit == 0 || len(commits) < limit) {
+
+	reachedEnd := limit == 0 || len(commits) < limit
+	if reachedEnd && git.IsShallow(absPath) {
 		history.Notes = append(history.Notes, "this is a shallow clone, so older commits are missing (git fetch --unshallow gets them)")
 	}
-	if n := commitAnalyzer.Unparsed(); n > 0 {
+	if n := past.Unparsed(); n > 0 {
 		history.Notes = append(history.Notes, fmt.Sprintf("in %d of the analyzed commits, files that failed to parse were left out", n))
 	}
 	return history, nil

@@ -212,6 +212,7 @@ th, td { padding: 8px 14px; text-align: left; white-space: nowrap; }
 th { color: var(--muted); font-size: 13px; font-weight: 600; }
 tbody td { border-top: 1px solid var(--border); }
 .num { text-align: right; }
+.about { white-space: normal; min-width: 110px; overflow-wrap: anywhere; }
 </style>
 </head>
 <body>
@@ -247,7 +248,7 @@ tbody td { border-top: 1px solid var(--border); }
 <thead><tr><th>Date</th><th>Commit</th><th>Author</th><th>Subject</th><th>Metric</th><th class="num">Change</th></tr></thead>
 <tbody>
 {{- range .Regressions}}
-<tr><td>{{.Date}}</td><td title="{{.FullCommit}}">{{.Commit}}</td><td>{{.Author}}</td><td>{{.Subject}}</td><td>{{.Metric}}</td><td class="num">{{.Change}}</td></tr>
+<tr><td>{{.Date}}</td><td title="{{.FullCommit}}">{{.Commit}}</td><td class="about">{{.Author}}</td><td class="about">{{.Subject}}</td><td>{{.Metric}}</td><td class="num">{{.Change}}</td></tr>
 {{- end}}
 </tbody>
 </table>
@@ -261,7 +262,7 @@ tbody td { border-top: 1px solid var(--border); }
 <thead><tr><th>Date</th><th>Commit</th>{{range .About}}<th>{{.}}</th>{{end}}{{range .Labels}}<th class="num">{{.}}</th>{{end}}</tr></thead>
 <tbody>
 {{- range .Rows}}
-<tr><td>{{.Date}}</td><td title="{{.FullCommit}}">{{.Commit}}</td>{{range .About}}<td>{{.}}</td>{{end}}{{range .Values}}<td class="num">{{.}}</td>{{end}}</tr>
+<tr><td>{{.Date}}</td><td title="{{.FullCommit}}">{{.Commit}}</td>{{range .About}}<td class="about">{{.}}</td>{{end}}{{range .Values}}<td class="num">{{.}}</td>{{end}}</tr>
 {{- end}}
 </tbody>
 </table>

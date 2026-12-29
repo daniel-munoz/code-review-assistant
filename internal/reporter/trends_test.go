@@ -158,7 +158,7 @@ func TestWriteTrends_Commits(t *testing.T) {
 
 	page := renderTrends(t, "html", h)
 	assert.Contains(t, page, "<h2>Commits</h2>")
-	assert.Contains(t, page, "<td>Ann, &lt;b&gt;</td>")
+	assert.Contains(t, page, `<td class="about">Ann, &lt;b&gt;</td>`)
 	assert.Contains(t, page, "<td>Avg Complexity</td><td class=\"num\">4.00 → 5.00 (&#43;25.0%)</td>")
 	assert.NotContains(t, page, "Branch")
 }

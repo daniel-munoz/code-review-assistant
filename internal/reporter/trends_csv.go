@@ -11,6 +11,8 @@ import (
 	"github.com/daniel-munoz/code-review-assistant/internal/comparison"
 )
 
+const floatBits = 64
+
 // writeTrendsCSV writes one row for each run, oldest first. The columns have
 // the names of the JSON fields. A metric that wasn't measured is empty.
 func writeTrendsCSV(w io.Writer, h *comparison.History) error {
@@ -29,7 +31,7 @@ func writeTrendsCSV(w io.Writer, h *comparison.History) error {
 		for _, key := range comparison.MetricKeys() {
 			value := ""
 			if v := run.Metrics.Get(key); v != nil {
-				value = strconv.FormatFloat(*v, 'f', -1, 64)
+				value = strconv.FormatFloat(*v, 'f', -1, floatBits)
 			}
 			row = append(row, value)
 		}
