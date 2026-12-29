@@ -113,6 +113,10 @@ func (f *findings) checkFile(file *viper.Viper) {
 			f.checkRules(p, value, lines)
 			continue
 		}
+		if key == "projects" && value != nil {
+			f.checkProjects(p, value, lines)
+			continue
+		}
 		f.checkKey(p, key, value)
 	}
 }

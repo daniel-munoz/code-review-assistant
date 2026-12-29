@@ -22,6 +22,7 @@ const (
 	kindBool
 	kindList
 	kindRules
+	kindProjects
 )
 
 // kindNames says what each kind expects, for error messages.
@@ -32,6 +33,8 @@ var kindNames = map[settingKind]string{
 	kindBool:   "true or false",
 	kindList:   "a list of text",
 	kindRules:  "a list of rules",
+
+	kindProjects: "a list of projects",
 }
 
 // setting describes one key a config file may set.
@@ -84,6 +87,9 @@ func kindOf(typ reflect.Type) settingKind {
 	case reflect.Bool:
 		return kindBool
 	case reflect.Slice:
+		if typ.Elem() == reflect.TypeOf(ProjectConfig{}) {
+			return kindProjects
+		}
 		if typ.Elem().Kind() == reflect.Struct {
 			return kindRules
 		}
@@ -164,9 +170,9 @@ func (s setting) check(value any) (invalid, unusual string) {
 	if s.kind == kindList {
 		return checkList(value), ""
 	}
-	if s.kind == kindRules {
-		// Lists of rules in a config file go to checkRules instead.
-		return fmt.Sprintf("expected %s, got %s", kindNames[kindRules], describe(value)), ""
+	if s.kind == kindRules || s.kind == kindProjects {
+		// Those in a config file go to checkRules and checkProjects instead.
+		return fmt.Sprintf("expected %s, got %s", kindNames[s.kind], describe(value)), ""
 	}
 	parsed, ok := s.parse(value)
 	if !ok {

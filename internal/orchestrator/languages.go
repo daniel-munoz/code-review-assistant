@@ -18,19 +18,6 @@ import (
 // AllLanguages is the --language value for a run over every language.
 const AllLanguages = "all"
 
-// installedPackages holds directories of third-party code. The default excludes
-// of a language apply only to its own files, but these directories can contain
-// files in any language: node-gyp installs Python files in node_modules.
-var installedPackages = []string{
-	"**/node_modules/**",
-	"vendor/**",
-	"**/venv/**",
-	"**/.venv/**",
-	"**/site-packages/**",
-	"**/.tox/**",
-	"**/.gradle/**",
-}
-
 // newLanguageRuns creates one Orchestrator for each language. They only parse
 // and analyze: the one that holds them reports and keeps the history.
 func (o *Orchestrator) newLanguageRuns(targetPath string) error {
@@ -45,7 +32,7 @@ func (o *Orchestrator) newLanguageRuns(targetPath string) error {
 	o.stderr = &lockedWriter{w: o.stderr}
 	for _, lang := range languages {
 		cfg := *o.config // Each language has excludes of its own
-		cfg.Analysis.ExcludePatterns = mergeExcludePatterns(cfg.Analysis.ExcludePatterns, installedPackages)
+		cfg.Analysis.ExcludePatterns = mergeExcludePatterns(cfg.Analysis.ExcludePatterns, language.InstalledPackages)
 		run := &Orchestrator{
 			config:       &cfg,
 			status:       &languageStatus{Reporter: o.status, lock: &statusLock, name: lang.DisplayName()},

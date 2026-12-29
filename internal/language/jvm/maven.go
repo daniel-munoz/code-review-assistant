@@ -149,6 +149,18 @@ func mavenModules(projectPath string) []mavenModule {
 	return modules
 }
 
+// MavenModules returns the directories of a Maven project's modules, at any
+// depth and relative to the project. The project itself isn't one of them.
+func MavenModules(projectPath string) []string {
+	var dirs []string
+	for _, module := range mavenModules(projectPath) {
+		if module.name != rootModule {
+			dirs = append(dirs, filepath.ToSlash(module.name))
+		}
+	}
+	return dirs
+}
+
 // pom holds what coverage needs to know of a pom.xml.
 type pom struct {
 	artifactID string

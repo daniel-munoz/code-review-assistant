@@ -273,17 +273,24 @@ func (c *ruleChecker) checkGlobs(key string, value any) {
 		c.fail(key, problem)
 		return
 	}
-	globs, ok := value.([]any)
+	for _, glob := range listItems(value) {
+		if _, err := path.Match(glob, ""); err != nil {
+			c.fail(key, fmt.Sprintf("%q is not a valid glob pattern", glob))
+		}
+	}
+}
+
+// listItems returns the items of a list that checkList accepts.
+func listItems(value any) []string {
+	list, ok := value.([]any)
 	if !ok {
-		for _, glob := range strings.Split(fmt.Sprint(value), ",") {
-			globs = append(globs, glob)
-		}
+		return strings.Split(fmt.Sprint(value), ",")
 	}
-	for _, glob := range globs {
-		if _, err := path.Match(fmt.Sprint(glob), ""); err != nil {
-			c.fail(key, fmt.Sprintf("%q is not a valid glob pattern", fmt.Sprint(glob)))
-		}
+	items := make([]string, 0, len(list))
+	for _, item := range list {
+		items = append(items, fmt.Sprint(item))
 	}
+	return items
 }
 
 // section returns value as a map, and warns about keys that aren't in known.
