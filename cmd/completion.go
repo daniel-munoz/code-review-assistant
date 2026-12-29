@@ -45,7 +45,7 @@ func addAnalyzeCompletions(cmd *cobra.Command) {
 	completeFlag(cmd, "since", cobra.NoFileCompletions)
 	completeFlag(cmd, "branch", cobra.NoFileCompletions)
 	cmd.Flags().VisitAll(func(f *pflag.Flag) {
-		if kind := f.Value.Type(); kind == "int" || kind == "float64" {
+		if kind := f.Value.Type(); kind == "int" || kind == "float64" || kind == "duration" {
 			completeFlag(cmd, f.Name, cobra.NoFileCompletions)
 		}
 	})
