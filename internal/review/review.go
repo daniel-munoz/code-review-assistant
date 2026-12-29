@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -278,37 +279,48 @@ func (r *Reviewer) addToList(entry ignore.Entry) error {
 // goTo asks for a number and shows that issue.
 func (r *Reviewer) goTo() error {
 	r.printf("Go to issue (1-%d): ", r.session.total())
+	typed, err := r.readNumber()
+	r.printf("\n")
+	if err != nil {
+		return err
+	}
+	if typed == "" {
+		r.prompt()
+		return nil
+	}
+	number, err := strconv.Atoi(typed)
+	if err != nil || r.session.goTo(number) != nil {
+		r.say("There is no issue %s: the last one is %d.", typed, r.session.total())
+		r.prompt()
+		return nil
+	}
+	r.show()
+	return nil
+}
+
+// readNumber returns the digits typed before Enter, or "" after Esc.
+func (r *Reviewer) readNumber() (string, error) {
 	var typed []byte
 	for {
 		key, err := r.Keys.ReadKey()
 		if err != nil {
-			r.printf("\n")
-			return err
+			return "", err
 		}
-		switch {
-		case key >= '0' && key <= '9':
-			typed = append(typed, key)
-			r.printf("%c", key)
-		case (key == backspace || key == del) && len(typed) > 0:
-			typed = typed[:len(typed)-1]
-			r.printf("\b \b")
-		case key == escape, (key == '\r' || key == '\n') && len(typed) == 0:
-			r.printf("\n")
-			r.prompt()
-			return nil
-		case key == '\r' || key == '\n':
-			r.printf("\n")
-			number, err := strconv.Atoi(string(typed))
-			if err == nil {
-				err = r.session.goTo(number)
+		switch key {
+		case '\r', '\n':
+			return string(typed), nil
+		case escape:
+			return "", nil
+		case backspace, del:
+			if len(typed) > 0 {
+				typed = typed[:len(typed)-1]
+				r.printf("\b \b")
 			}
-			if err != nil {
-				r.say("There is no issue %s: the last one is %d.", typed, r.session.total())
-				r.prompt()
-				return nil
+		default:
+			if key >= '0' && key <= '9' {
+				typed = append(typed, key)
+				r.printf("%c", key)
 			}
-			r.show()
-			return nil
 		}
 	}
 }
@@ -318,58 +330,67 @@ func (r *Reviewer) fix() error {
 	if r.handled() {
 		return nil
 	}
-	it := r.session.current()
-	if it.issue.File == "" {
+	issue := r.session.current().issue
+	if issue.File == "" {
 		r.say("This issue is about more than one file, so there is none to open.")
 		r.prompt()
 		return nil
 	}
-	err := r.Keys.Lend(func() error { return r.Edit(it.issue.File, it.issue.Line) })
+	analysis, err := r.editAndAnalyze(issue)
+	if err == nil {
+		return r.takeOver(analysis)
+	}
 	if errors.Is(err, ErrInterrupted) {
 		return err
 	}
-	if err != nil {
-		r.say("%v", err)
-		r.prompt()
-		return nil
-	}
+	r.say("%v", err)
+	r.prompt()
+	return nil
+}
 
+func (r *Reviewer) editAndAnalyze(issue *analyzer.Issue) (*Analysis, error) {
+	if err := r.Keys.Lend(func() error { return r.Edit(issue.File, issue.Line) }); err != nil {
+		return nil, err
+	}
 	r.say("Analyzing again...")
 	analysis, err := r.analyze()
-	if errors.Is(err, ErrInterrupted) {
-		return err
+	if err != nil && !errors.Is(err, ErrInterrupted) {
+		err = fmt.Errorf("the analysis failed, so nothing was updated: %w", err)
 	}
-	if err != nil {
-		r.say("The analysis failed, so nothing was updated: %v", err)
-		r.prompt()
-		return nil
-	}
-	return r.takeOver(analysis)
+	return analysis, err
 }
 
 // takeOver updates the review with an analysis after an edit.
 func (r *Reviewer) takeOver(analysis *Analysis) error {
 	r.analysis = analysis
-	files := map[string]bool{}
-	for _, file := range analysis.Result.Files {
-		files[file.Path] = true
-	}
-	// Without a parse error, a missing file was deleted or has no changes any more
-	analyzed := func(file string) bool {
-		return files[file] || len(analysis.ParseErrors) == 0 || !source.Exists(file)
-	}
-
 	analyzer.SortIssuesBySeverity(analysis.Result.Issues)
 	before := r.session.counts().fixed
-	added := r.session.update(analysis.Result.Issues, analysis.entries(), analyzed)
+	added := r.session.update(analysis.Result.Issues, analysis.entries(), analysis.covers)
+	r.sayOutcome(r.session.counts().fixed-before, added)
+	if r.session.current().state == fixed {
+		return r.advance()
+	}
+	r.show()
+	return nil
+}
+
+// covers reports whether the file was analyzed, or left out for a good reason:
+// without a parse error, it was deleted or has no changes any more.
+func (a *Analysis) covers(file string) bool {
+	return len(a.ParseErrors) == 0 || !source.Exists(file) ||
+		slices.ContainsFunc(a.Result.Files, func(f *analyzer.FileAnalysis) bool { return f.Path == file })
+}
+
+// sayOutcome says what an edit did to the current issue and to others.
+func (r *Reviewer) sayOutcome(nowFixed, added int) {
 	it := r.session.current()
-	switch also := r.session.counts().fixed - before - 1; {
-	case it.state == fixed && also > 0:
-		r.say("Fixed, and %d more with it.", also)
+	switch {
+	case it.state == fixed && nowFixed > 1:
+		r.say("Fixed, and %d more with it.", nowFixed-1)
 	case it.state == fixed:
 		r.say("Fixed.")
-	case !analyzed(it.issue.File):
-		for _, err := range analysis.ParseErrors {
+	case !r.analysis.covers(it.issue.File):
+		for _, err := range r.analysis.ParseErrors {
 			r.say("The file can't be analyzed now: %v", err)
 		}
 	default:
@@ -378,11 +399,6 @@ func (r *Reviewer) takeOver(analysis *Analysis) error {
 	if added > 0 {
 		r.say("New since the edit: %d, at the end of the list.", added)
 	}
-	if it.state == fixed {
-		return r.advance()
-	}
-	r.show()
-	return nil
 }
 
 func (r *Reviewer) summarize() {

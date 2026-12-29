@@ -33,6 +33,11 @@ const header = "# Issues that CRA leaves out of its reports. \"cra review\" adds
 // of any length.
 const maxCode = 200
 
+const (
+	newFileMode   = 0o644
+	defaultIndent = 2 // Of the entries in a new list
+)
+
 // cyclePrefix is how the message of a circular dependency starts.
 const cyclePrefix = "Circular dependency detected: "
 
@@ -296,7 +301,7 @@ func (l *List) Add(entries ...Entry) error {
 	if result, err := l.parse(slices.Concat(content, text)); err != nil || !slices.Equal(result, all) {
 		return fmt.Errorf("can't add to %s: write its list with one entry per line, starting with \"- type:\"", l.path)
 	}
-	file, err := os.OpenFile(l.path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	file, err := os.OpenFile(l.path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, newFileMode)
 	if err != nil {
 		return err
 	}
@@ -316,7 +321,7 @@ func continuation(content []byte, entries []Entry) ([]byte, error) {
 	} else if !bytes.HasSuffix(content, []byte("\n")) {
 		text.WriteString("\n")
 	}
-	indent := 2
+	indent := defaultIndent
 	var document yaml.Node
 	if err := yaml.Unmarshal(content, &document); err != nil {
 		return nil, err

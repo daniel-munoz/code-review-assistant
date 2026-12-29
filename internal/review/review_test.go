@@ -190,7 +190,7 @@ func TestReview_FixProblems(t *testing.T) {
 
 	f.edit = func(string, int) error { return os.Remove(f.file) }
 	out = f.review(t, "f")
-	assert.Contains(t, out, "The analysis failed")
+	assert.Contains(t, out, "the analysis failed")
 	assert.Contains(t, out, "Fixed 0")
 }
 

@@ -20,7 +20,10 @@ const (
 	del       = 127
 )
 
-const defaultWidth = 80
+const (
+	defaultWidth = 80
+	readSize     = 64 // Bytes. A key sends a few, and typing ahead more
+)
 
 // Terminal reads single keys from a terminal.
 type Terminal struct {
@@ -87,7 +90,7 @@ func (t *Terminal) read() ([]byte, error) {
 	}
 	defer term.Restore(int(t.in.Fd()), state)
 
-	buffer := make([]byte, 64)
+	buffer := make([]byte, readSize)
 	var n int
 	if waitErr := t.Wait(func() { n, err = t.in.Read(buffer) }); waitErr != nil {
 		return nil, waitErr
