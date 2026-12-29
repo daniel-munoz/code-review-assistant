@@ -5,6 +5,28 @@ import (
 	"github.com/daniel-munoz/code-review-assistant/internal/ignore"
 )
 
+// readIgnoreList reads .cra-ignore, unless --no-ignore is given.
+func (o *Orchestrator) readIgnoreList(targetPath string) error {
+	if o.config.Analysis.NoIgnore {
+		return nil
+	}
+	list, err := ignore.Open(targetPath)
+	if err == nil {
+		o.useIgnoreList(list)
+	}
+	return err
+}
+
+// startAgain forgets the last run of an Orchestrator that has more than one,
+// and reads .cra-ignore again.
+func (o *Orchestrator) startAgain(targetPath string) error {
+	o.parseErrors = nil
+	for _, run := range o.runs {
+		run.parseErrors = nil
+	}
+	return o.readIgnoreList(targetPath)
+}
+
 // useIgnoreList makes this run, and the ones it holds, leave out what is in list.
 func (o *Orchestrator) useIgnoreList(list *ignore.List) {
 	o.ignore = list

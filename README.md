@@ -96,6 +96,12 @@ Modular detector system identifies common code smells:
 - Trends over the last stored runs, as a table, JSON, CSV or an HTML page (`trends`)
 - Trends over past commits, with the commits that made the code worse (`trends --commits`)
 
+### Watch Mode
+
+- `--watch` keeps running and updates the report when you save a file ([details](#watch-mode-analyze-while-you-edit))
+- Only the files that changed are analyzed again
+- Optional desktop notification when an edit adds issues
+
 ### Flexible Configuration
 
 - YAML configuration file support
@@ -404,6 +410,32 @@ Add `--changed-lines` to any diff flag to leave out issues the change didn't tou
 - Changed lines are the added and modified ones. Deleting lines, or only renaming a file, reports nothing.
 - A file that git treats as binary (for example `-diff` in `.gitattributes`) counts as changed throughout.
 - JSON output adds `scope.lines`: `context`, `changed` (line ranges by file), `issues` and `total_issues`. Issues about a function have an `end_line`, with or without a diff flag.
+
+### Watch Mode: Analyze While You Edit
+
+```bash
+code-review-assistant analyze . --watch                    # stop with Ctrl+C
+code-review-assistant analyze . --watch --branch=main      # only what changed on this branch
+code-review-assistant analyze . --watch --notify --fail-on=error
+code-review-assistant analyze . --watch --format html --output-file dashboard.html
+```
+
+The first run starts at once. After that, saving, adding, moving or deleting a source file starts another run, once no file has changed for half a second (`--debounce`). Each run writes the whole report again and ends with a line such as:
+
+```
+[14:03:05] 45 issues (2 new, 1 fixed). Analyzed 1 of 132 files in 0.1s. Waiting for changes. Press Ctrl+C to stop.
+```
+
+- Files that didn't change since the last run are not analyzed again, but the report still covers all of them. This is kept in memory only, so the first run is always a full one.
+- An issue that only moved to another line is neither new nor fixed.
+- **Watched files** are the ones that the run analyzes, plus manifest files such as `go.mod` and `package.json`. Excluded files and directories are ignored, and so are `.git` and installed packages such as `node_modules`.
+- **Coverage** is left out, even if the config file enables it, because it runs the whole test suite. Add `--enable-coverage` to run it after every change.
+- Runs are not saved or compared: `--save-report` and `--compare` can't be combined with `--watch`. Neither can `--staged` and `--diff-file`.
+- In a terminal, the screen is cleared before each run. `--no-clear` keeps the earlier reports.
+- `--notify` shows a desktop notification when a change adds issues at or above `--fail-on`, or warnings and errors without it. It uses `notify-send` on Linux, `osascript` on macOS and PowerShell on Windows.
+- Ctrl+C lets a run that has started finish, and exits with 0 whatever `--fail-on` says. Press it twice to stop at once.
+- Changes to `.cra-ignore` in the watched directories count at once. Restart after changing the CRA configuration, or after adding a project to a repository that you watch with `--project all`.
+- Network drives and some container or virtual machine mounts don't report changes, so watching doesn't work there. On Linux, a very large project can need a higher `fs.inotify.max_user_watches`.
 
 ### Reviewing Issues
 
@@ -1278,6 +1310,12 @@ code-review-assistant analyze [path] [flags]
 - `--no-ignore` - Also report the issues that `.cra-ignore` covers. See [Ignored Issues](#ignored-issues)
 - `--fail-on` - Exit non-zero when issues at or above this severity are found: none, warning, error (default: none). See [Exit Codes](#exit-codes)
 
+**Watch Flags** (see [Watch Mode](#watch-mode-analyze-while-you-edit)):
+- `--watch, -w` - Keep running, and analyze again when source files change
+- `--debounce` - How long files must be unchanged before the next run (default: 500ms)
+- `--no-clear` - Don't clear the terminal before each run
+- `--notify` - Desktop notification when a change adds issues at or above `--fail-on` (default: warning)
+
 **Analysis Thresholds:**
 - `--large-file-threshold` - Override large file threshold in lines (default: 500)
 - `--long-function-threshold` - Override long function threshold in lines (default: 50)
@@ -1622,7 +1660,8 @@ code-review-assistant/
 │   ├── analyze.go
 │   ├── review.go
 │   ├── trends.go
-│   └── validate_rules.go
+│   ├── validate_rules.go
+│   └── watch.go
 ├── internal/
 │   ├── language/                 # Language provider system
 │   │   ├── language.go           # Core interfaces
@@ -1683,6 +1722,8 @@ code-review-assistant/
 │   ├── orchestrator/             # Pipeline coordination
 │   ├── config/                   # Configuration management
 │   ├── status/                   # Live status reporting
+│   ├── watch/                    # Reports changed files for --watch
+│   ├── notify/                   # Desktop notifications
 │   └── constants/                # Shared constants
 ├── docs/
 │   └── ast-rules.md              # How to write AST rules

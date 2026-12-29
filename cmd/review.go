@@ -84,32 +84,30 @@ func runReview(cmd *cobra.Command, args []string) error {
 	cfg.Storage.Enabled, cfg.Comparison.Enabled = false, false
 	cfg.Output = config.OutputConfig{Format: "console"} // The settings of the file are for analyze
 
+	analyze, err := reviewAnalysis(cfg, target)
+	if err != nil {
+		return err
+	}
 	keys := review.NewTerminal(os.Stdin)
 	defer keys.Close()
-	return review.New(reviewAnalysis(cfg, target), keys, os.Stdout).Run()
+	return review.New(analyze, keys, os.Stdout).Run()
 }
 
-// reviewAnalysis returns a function that analyzes the project as it is now. Only
-// the first time does it print notes about the run.
-func reviewAnalysis(cfg *config.Config, target string) func() (*review.Analysis, error) {
-	again := false
+// reviewAnalysis returns a function that analyzes the project as it is now. After
+// the first time it only analyzes files that changed, and prints no notes.
+func reviewAnalysis(cfg *config.Config, target string) (func() (*review.Analysis, error), error) {
+	orch, err := orchestrator.NewForWatch(cfg, target)
+	if err != nil {
+		return nil, err
+	}
 	return func() (*review.Analysis, error) {
-		run := *cfg // New changes the configuration it gets
-		orch, err := orchestrator.New(&run, target)
-		if err != nil {
-			return nil, err
-		}
-		defer orch.Close()
-		if again {
-			orch.Silence()
-		}
-		again = true
 		result, err := orch.Analyze(target)
+		orch.Silence()
 		if err != nil {
 			return nil, err
 		}
 		return &review.Analysis{
 			Result: result, Ignore: orch.IgnoreList(), Origin: orch.Origin(target), ParseErrors: orch.ParseErrors(),
 		}, nil
-	}
+	}, nil
 }

@@ -63,6 +63,7 @@ func (o *Orchestrator) newRuns(root *config.Config, targetPath string, units []u
 			project:      u.project,
 			label:        label,
 			coverageTurn: &coverageTurn,
+			reuse:        o.reuse,
 		}
 		if err := run.setUpUnit(root, u, targetPath); err != nil {
 			return err
@@ -153,6 +154,27 @@ func (o *Orchestrator) noteOtherLanguages(targetPath string) {
 		fmt.Fprintf(o.errOut(), "Note: analyzing only %s, but this project also has %s; use --language all to analyze every language\n",
 			o.lang.DisplayName(), strings.Join(others, " and "))
 	}
+}
+
+// mergeExcludePatterns merges language-specific patterns with config patterns,
+// avoiding duplicates.
+func mergeExcludePatterns(configPatterns, langPatterns []string) []string {
+	seen := make(map[string]bool)
+	for _, p := range configPatterns {
+		seen[p] = true
+	}
+
+	result := make([]string, len(configPatterns))
+	copy(result, configPatterns)
+
+	for _, p := range langPatterns {
+		if !seen[p] {
+			result = append(result, p)
+			seen[p] = true
+		}
+	}
+
+	return result
 }
 
 func isAuto(name string) bool { return name == "" || name == "auto" }
