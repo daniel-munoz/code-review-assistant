@@ -1,6 +1,7 @@
 package analyzer
 
 import (
+	"cmp"
 	"maps"
 	"slices"
 	"sort"
@@ -157,6 +158,7 @@ func mergeFiles(parts []part) []*FileAnalysis {
 			both := *files[i]
 			both.Projects = slices.Concat(both.Projects, file.Projects)
 			both.LargeFile = both.LargeFile || file.LargeFile
+			both.Coverage = cmp.Or(both.Coverage, file.Coverage)
 			files[i] = &both
 		}
 	}

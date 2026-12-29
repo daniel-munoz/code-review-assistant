@@ -36,13 +36,8 @@ func (o *Orchestrator) addDuplicates(result *analyzer.AnalysisResult, targetPath
 		Limits:    duplicates.Limits{Lines: cfg.DuplicateMinLines, Tokens: cfg.DuplicateMinTokens},
 		Root:      targetPath,
 		Functions: o.functionsOf(),
-		Ignore: func(issues []*analyzer.Issue) (kept, ignored []*analyzer.Issue) {
-			return o.ignore.Filter(issues, o.Origin(targetPath))
-		},
-	}
-	if result.Scope != nil && result.Scope.Lines != nil {
-		scope := result.Scope.Lines
-		opts.Touches = func(issue *analyzer.Issue) bool { return isInChangedLines(issue, scope.Changed, scope.Context) }
+
+		IssueFilter: o.issueFilter(result, targetPath),
 	}
 	analyzer.AddDuplicates(result, files, opts)
 }

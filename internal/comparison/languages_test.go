@@ -65,3 +65,13 @@ func TestHistory_NotesDifferentLanguages(t *testing.T) {
 	assert.Contains(t, string(data), `"languages":["go","python"]`)
 	assert.NotContains(t, string(data), `"languages":null`)
 }
+
+func TestCompare_CustomMetricIssuesOfPackages(t *testing.T) {
+	exact := 1.5
+	issue := func(pkg string) *analyzer.Issue {
+		return &analyzer.Issue{Type: "risk", Message: "risk of package " + pkg + " is too high", ExactValue: &exact}
+	}
+	added, fixed := NewComparator(5).categorizeIssues([]*analyzer.Issue{issue("a"), issue("b")}, []*analyzer.Issue{issue("a"), issue("c")})
+	assert.Equal(t, []*analyzer.Issue{issue("b")}, added)
+	assert.Equal(t, []*analyzer.Issue{issue("c")}, fixed)
+}

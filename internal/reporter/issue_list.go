@@ -12,7 +12,7 @@ import (
 // and "61 (threshold: 50)". The label is empty if there is nothing to add to
 // the message.
 func IssueDetail(issue *analyzer.Issue) (label, value string) {
-	value = fmt.Sprintf("%d (threshold: %d)", issue.Value, issue.Threshold)
+	value = compareWithThreshold(issue)
 	switch {
 	case issue.Type == "magic_number":
 		// Already in the message
@@ -31,6 +31,12 @@ func IssueDetail(issue *analyzer.Issue) (label, value string) {
 		label = formatIssueType(issue.Type)
 	}
 	return label, value
+}
+
+// compareWithThreshold returns the numbers of an issue, such as "61 (threshold: 50)".
+func compareWithThreshold(issue *analyzer.Issue) string {
+	value, threshold := issueNumbers(issue)
+	return fmt.Sprintf("%s (threshold: %s)", value, threshold)
 }
 
 // writeIssues writes the issues, grouped by language if there are several.

@@ -6,6 +6,9 @@
 package golang
 
 import (
+	"path"
+	"path/filepath"
+
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
 	"github.com/daniel-munoz/code-review-assistant/internal/coverage"
 	"github.com/daniel-munoz/code-review-assistant/internal/dependencies"
@@ -64,4 +67,27 @@ func (g *GoLanguage) CoverageRunner(cfg *config.AnalysisConfig, statusReporter s
 // DependencyAnalyzer returns a Go dependency analyzer.
 func (g *GoLanguage) DependencyAnalyzer(projectPath string) (language.DependencyAnalyzer, error) {
 	return dependencies.NewAnalyzer(projectPath)
+}
+
+// CoverageName implements language.CoverageLocator. It returns the import path
+// of the file's directory, which it finds from the go.mod there or above.
+func (g *GoLanguage) CoverageName(file *parser.FileMetrics) string {
+	dir, err := filepath.Abs(filepath.Dir(file.FilePath))
+	if err != nil {
+		return ""
+	}
+	for root := dir; ; root = filepath.Dir(root) {
+		if module, err := dependencies.ModuleName(root); err != nil {
+			return ""
+		} else if module != "" {
+			rel, err := filepath.Rel(root, dir)
+			if err != nil {
+				return ""
+			}
+			return path.Join(module, filepath.ToSlash(rel))
+		}
+		if root == filepath.Dir(root) {
+			return ""
+		}
+	}
 }

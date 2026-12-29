@@ -22,6 +22,7 @@ const (
 	kindBool
 	kindList
 	kindRules
+	kindMetrics
 	kindProjects
 )
 
@@ -34,6 +35,7 @@ var kindNames = map[settingKind]string{
 	kindList:   "a list of text",
 	kindRules:  "a list of rules",
 
+	kindMetrics:  "a list of metrics",
 	kindProjects: "a list of projects",
 }
 
@@ -87,18 +89,24 @@ func kindOf(typ reflect.Type) settingKind {
 	case reflect.Bool:
 		return kindBool
 	case reflect.Slice:
-		if typ.Elem() == reflect.TypeOf(ProjectConfig{}) {
-			return kindProjects
-		}
-		if typ.Elem().Kind() == reflect.Struct {
-			return kindRules
-		}
-		return kindList
+		return kindOfList(typ.Elem())
 	case reflect.String:
 		return kindString
 	default:
 		panic(fmt.Sprintf("config field type %s has no setting kind", typ))
 	}
+}
+
+func kindOfList(item reflect.Type) settingKind {
+	switch {
+	case item == reflect.TypeOf(ProjectConfig{}):
+		return kindProjects
+	case item == reflect.TypeOf(CustomMetric{}):
+		return kindMetrics
+	case item.Kind() == reflect.Struct:
+		return kindRules
+	}
+	return kindList
 }
 
 func findSetting(key string) *setting {
@@ -180,8 +188,8 @@ func (s setting) check(value any) (invalid, unusual string) {
 	if s.kind == kindList {
 		return checkList(value), ""
 	}
-	if s.kind == kindRules || s.kind == kindProjects {
-		// Those in a config file go to checkRules and checkProjects instead.
+	if s.kind == kindRules || s.kind == kindMetrics || s.kind == kindProjects {
+		// Those in a config file go to checkEntries instead.
 		return fmt.Sprintf("expected %s, got %s", kindNames[s.kind], describe(value)), ""
 	}
 	parsed, ok := s.parse(value)

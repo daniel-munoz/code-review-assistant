@@ -143,6 +143,9 @@ type TemplateData struct {
 	// Duplicate code
 	Duplicates *analyzer.DuplicateReport
 
+	// Metrics from the configuration
+	CustomMetrics []customMetric
+
 	// Hotspots
 	Hotspots     *analyzer.HotspotReport
 	HotspotChart *HotspotChart
@@ -249,6 +252,7 @@ func (hr *HTMLReporter) buildView(result *analyzer.AnalysisResult) *TemplateData
 
 		Maintainability: result.Maintainability,
 		Duplicates:      result.Duplicates,
+		CustomMetrics:   newCustomMetrics(result.CustomMetrics),
 	}
 
 	// Calculate percentages
@@ -331,6 +335,7 @@ func (hr *HTMLReporter) templateFuncs() template.FuncMap {
 		"severityClass":           severityClass,
 		"issueTypeLabel":          formatIssueType,
 		"hasValue":                hasValue,
+		"issueNumbers":            compareWithThreshold,
 		"detectorLabel":           formatIssueTypeForChart,
 		"dashboardScript":         dashboardScript,
 		"dashboardStyles":         dashboardStyles,

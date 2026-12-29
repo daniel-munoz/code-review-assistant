@@ -204,4 +204,7 @@ comparison:
 custom_rules:
   # regex: []                       # Rules with a regular expression: name, pattern, severity, message
   # ast: []                         # Rules with a tree-sitter query: name, language, query, severity, message
+
+# Your own metrics, calculated from others (see "Custom Metrics" in the README for examples)
+# custom_metrics: []                # Metrics with a formula: name, description, formula, level, threshold, flag_when, severity
 `

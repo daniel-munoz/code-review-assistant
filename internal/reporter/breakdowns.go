@@ -122,7 +122,8 @@ func groupIssues(result *analyzer.AnalysisResult) []issueGroup {
 	case result.Projects != nil:
 		return groupBy(result.Issues, projectOrder(result), func(i *analyzer.Issue) string { return strings.Join(i.Projects, ", ") })
 	case result.Languages != nil:
-		names := map[string]string{}
+		const several = "Several languages" // A custom metric of a package can be over more than one
+		names := map[string]string{"": several}
 		var order []string
 		for _, l := range result.Languages {
 			names[l.Language] = l.DisplayName

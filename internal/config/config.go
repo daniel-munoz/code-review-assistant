@@ -27,6 +27,8 @@ type Config struct {
 	Storage     StorageConfig     `mapstructure:"storage"`      // Phase 3: Persistent storage
 	Comparison  ComparisonConfig  `mapstructure:"comparison"`   // Phase 3: Historical comparison
 	CustomRules CustomRulesConfig `mapstructure:"custom_rules"` // Rules that users define
+
+	CustomMetrics []CustomMetric `mapstructure:"custom_metrics"` // Numbers that users define
 }
 
 // AnalysisConfig contains all settings that control code analysis behavior.
@@ -271,6 +273,8 @@ func Default() *Config {
 			StableThreshold: 5.0, // 5% change threshold
 		},
 		CustomRules: CustomRulesConfig{Regex: []RegexRule{}, AST: []ASTRule{}},
+
+		CustomMetrics: []CustomMetric{},
 	}
 }
 

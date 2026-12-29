@@ -139,7 +139,7 @@ func (f *findings) checkRules(p Problem, value any, lines map[string]int) {
 
 func (c *ruleChecker) checkRule(key string, fields map[string]any, kind ruleKind) {
 	if name, ok := c.text(key, fields, "name"); ok {
-		c.checkName(key+".name", name)
+		c.checkName(key+".name", name, ruleNames)
 	}
 	checkMessage := kind.checkMatcher(c, key, fields)
 	if severity, ok := c.text(key, fields, "severity"); ok {
@@ -149,6 +149,10 @@ func (c *ruleChecker) checkRule(key string, fields map[string]any, kind ruleKind
 		checkMessage(key+".message", message)
 	}
 	c.checkFilePatterns(key+".file_patterns", fields["file_patterns"])
+	c.checkEnabled(key, fields)
+}
+
+func (c *ruleChecker) checkEnabled(key string, fields map[string]any) {
 	if enabled := fields["enabled"]; enabled != nil {
 		if _, ok := (setting{kind: kindBool}).parse(enabled); !ok {
 			c.fail(key+".enabled", fmt.Sprintf("expected %s, got %s", kindNames[kindBool], describe(enabled)))
@@ -220,19 +224,27 @@ func (c *ruleChecker) checkQuery(key, language, source string) *astquery.Query {
 	return nil
 }
 
-func (c *ruleChecker) checkName(key, name string) {
+// namedKind is something with a name that becomes an issue type.
+type namedKind struct{ noun, example string }
+
+var (
+	ruleNames   = namedKind{"rule", "no_console"}
+	metricNames = namedKind{"metric", "risk_score"}
+)
+
+func (c *ruleChecker) checkName(key, name string, kind namedKind) {
 	switch {
 	case !ruleName.MatchString(name):
-		c.fail(key, fmt.Sprintf("%q must be snake_case, like no_console", name))
+		c.fail(key, fmt.Sprintf("%q must be snake_case, like %s", name, kind.example))
 	case slices.Contains(constants.BuiltinIssueTypes, name):
 		c.fail(key, fmt.Sprintf("%q is a built-in issue type", name))
-	case c.found.ruleNames[name]:
-		c.fail(key, fmt.Sprintf("%q is already the name of another rule", name))
+	case c.found.customNames[name] != "":
+		c.fail(key, fmt.Sprintf("%q is already the name of another %s", name, c.found.customNames[name]))
 	}
-	if c.found.ruleNames == nil {
-		c.found.ruleNames = map[string]bool{}
+	if c.found.customNames == nil {
+		c.found.customNames = map[string]string{}
 	}
-	c.found.ruleNames[name] = true
+	c.found.customNames[name] = kind.noun
 }
 
 // checkPattern returns the compiled pattern, or nil when it can't be used.

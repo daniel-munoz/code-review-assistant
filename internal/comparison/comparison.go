@@ -260,7 +260,12 @@ func (c *Comparator) withoutIgnored(fixed, ignored []*analyzer.Issue) []*analyze
 // issueKey generates a unique key for an issue based on type, file, line, and function.
 // The language and the projects count only for an issue without a file, which
 // could otherwise be about any of them.
+// Those of custom metrics name their package or project in the message, which has
+// no numbers.
 func (c *Comparator) issueKey(issue *analyzer.Issue) string {
+	if issue.File == "" && issue.ExactValue != nil {
+		return issue.Type + "|" + issue.Message
+	}
 	if issue.File == "" && issue.Language != "" {
 		return strings.Join(append([]string{issue.Type, issue.Language}, issue.Projects...), "|")
 	}

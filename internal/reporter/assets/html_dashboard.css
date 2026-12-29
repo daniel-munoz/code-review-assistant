@@ -335,6 +335,12 @@ details.section > summary .section-title {
     color: #065f46;
 }
 
+/* A value of a custom metric beyond its threshold */
+.metric-flagged {
+    font-weight: 600;
+    color: #991b1b;
+}
+
 /* Trend charts */
 #trends {
     margin-top: 2rem;

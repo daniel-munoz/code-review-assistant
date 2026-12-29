@@ -46,6 +46,7 @@ type StatCards struct {
 
 	Maintainability []StatCard
 	Duplicates      []StatCard
+	CustomMetrics   []StatCard
 }
 
 // buildStatCards creates the stat cards. It links each one only to an element
@@ -62,6 +63,7 @@ func buildStatCards(data *TemplateData) StatCards {
 
 		Maintainability: maintainabilityCards(data),
 		Duplicates:      duplicateCards(data),
+		CustomMetrics:   customMetricCards(data),
 	}
 }
 

@@ -59,10 +59,7 @@ type DuplicateOptions struct {
 
 	// Functions returns the functions of a file that is not in the result.
 	Functions func(SourceFile) []*parser.FunctionMetrics
-	// Touches reports whether a change is in the lines of an issue. Nil means yes.
-	Touches func(*Issue) bool
-	// Ignore splits the issues into those to report and the others.
-	Ignore func([]*Issue) (kept, ignored []*Issue)
+	IssueFilter
 }
 
 // AddDuplicates compares the files, each language with itself. It adds the
@@ -182,7 +179,7 @@ func (d *duplicateFinder) newIssue(group *DuplicateGroup) *Issue {
 		if d.analyses[filepath.Clean(place.File)] == nil {
 			continue
 		}
-		if d.touches(&Issue{File: place.File, Line: place.Line, EndLine: place.EndLine}) {
+		if d.opts.touches(&Issue{File: place.File, Line: place.Line, EndLine: place.EndLine}) {
 			at = i
 			break
 		}
@@ -207,10 +204,6 @@ func (d *duplicateFinder) newIssue(group *DuplicateGroup) *Issue {
 	}
 	issue.Message = d.message(group.Kind, issue.Related)
 	return issue
-}
-
-func (d *duplicateFinder) touches(issue *Issue) bool {
-	return d.opts.Touches == nil || d.opts.Touches(issue)
 }
 
 // message names the other places, or the first few if there are many.
@@ -240,30 +233,8 @@ func (d *duplicateFinder) message(kind DuplicateKind, others []Place) string {
 // report adds the groups and their issues to the result, except for those that
 // are ignored or that the change didn't touch. The percentage has them all.
 func (d *duplicateFinder) report(groups []*DuplicateGroup, issues []*Issue) {
-	kept, ignored := issues, []*Issue(nil)
-	if d.opts.Ignore != nil {
-		kept, ignored = d.opts.Ignore(issues)
-	}
-	untouched := func(issue *Issue) bool { return !d.touches(issue) }
-	reported := filter(kept, d.touches)
-
+	reported := d.opts.addTo(d.result, issues)
 	r := d.result
-	r.Issues = append(r.Issues, reported...)
-	r.Ignored = append(r.Ignored, filter(ignored, d.touches)...)
-	r.IgnoredIssues = len(r.Ignored)
-	if r.Scope != nil && r.Scope.Lines != nil {
-		scope := r.Scope.Lines
-		scope.Dropped = append(scope.Dropped, filter(kept, untouched)...)
-		scope.Issues += len(reported)
-		scope.TotalIssues += len(kept)
-	}
-	for _, summary := range r.Languages {
-		summary.IssueCount += len(filter(reported, func(i *Issue) bool { return i.Language == summary.Language }))
-	}
-	for _, summary := range r.Projects {
-		summary.IssueCount += len(filter(reported, func(i *Issue) bool { return slices.Contains(i.Projects, summary.Name) }))
-	}
-
 	r.Duplicates = newDuplicateReport(r.Files, d.opts.Limits)
 	for i, group := range groups {
 		if slices.Contains(reported, issues[i]) {

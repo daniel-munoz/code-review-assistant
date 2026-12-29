@@ -15,6 +15,10 @@ import (
 	"github.com/daniel-munoz/code-review-assistant/internal/status"
 )
 
+// Total is the PackagePath of a result over all the others, which only some
+// tools report.
+const Total = "(total)"
+
 // PackageCoverage represents coverage data for a single package
 type PackageCoverage struct {
 	PackagePath string  `json:"package_path"`

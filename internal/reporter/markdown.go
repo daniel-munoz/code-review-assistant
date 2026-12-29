@@ -86,6 +86,7 @@ func (mr *MarkdownReporter) writeMetrics(result *analyzer.AnalysisResult) {
 	mr.writeHotspots(result.Hotspots)
 	mr.writeChurn(result.Churn)
 	mr.writeDuplicates(result.Duplicates)
+	mr.writeCustomMetrics(result.CustomMetrics)
 }
 
 func (mr *MarkdownReporter) createOutputFile(path string) (*os.File, error) {

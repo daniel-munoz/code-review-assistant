@@ -249,7 +249,7 @@ func (r *CoverageRunner) parseCoverageResults(projectPath string) ([]*coverage.P
 	// If we have a total, add it as a summary
 	if total, ok := coverageData["total"]; ok {
 		results = append([]*coverage.PackageCoverage{{
-			PackagePath: "(total)",
+			PackagePath: coverage.Total,
 			Coverage:    total.Statements.Pct,
 		}}, results...)
 	}

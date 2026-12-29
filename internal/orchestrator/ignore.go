@@ -61,3 +61,18 @@ func (o *Orchestrator) dropIgnored(result *analyzer.AnalysisResult, targetPath s
 	result.Ignored = append(result.Ignored, ignored...)
 	result.IgnoredIssues = len(result.Ignored)
 }
+
+// issueFilter leaves out what .cra-ignore covers and, with --changed-lines, what
+// the change didn't touch. It is for issues that are added to a finished result.
+func (o *Orchestrator) issueFilter(result *analyzer.AnalysisResult, targetPath string) analyzer.IssueFilter {
+	filter := analyzer.IssueFilter{
+		Ignore: func(issues []*analyzer.Issue) (kept, ignored []*analyzer.Issue) {
+			return o.ignore.Filter(issues, o.Origin(targetPath))
+		},
+	}
+	if result.Scope != nil && result.Scope.Lines != nil {
+		scope := result.Scope.Lines
+		filter.Touches = func(issue *analyzer.Issue) bool { return isInChangedLines(issue, scope.Changed, scope.Context) }
+	}
+	return filter
+}
