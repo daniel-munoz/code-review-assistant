@@ -4,7 +4,6 @@ import (
 	"slices"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/constants"
-	"github.com/spf13/viper"
 )
 
 // Config represents the complete application configuration.
@@ -47,6 +46,7 @@ type AnalysisConfig struct {
 	LongFunctionThreshold int      `mapstructure:"long_function_threshold"`
 	MinCommentRatio       float64  `mapstructure:"min_comment_ratio"`
 	ComplexityThreshold   int      `mapstructure:"complexity_threshold"`
+	MinMaintainability    int      `mapstructure:"min_maintainability"` // Index from 0 to 100; 0 reports nothing
 
 	// Anti-pattern detection
 	MaxParameters           int  `mapstructure:"max_parameters"`
@@ -193,6 +193,7 @@ func Default() *Config {
 			LongFunctionThreshold: constants.DefaultLongFunctionThreshold,
 			MinCommentRatio:       constants.DefaultMinCommentRatio,
 			ComplexityThreshold:   constants.DefaultComplexityThreshold,
+			MinMaintainability:    constants.DefaultMinMaintainability,
 
 			// Anti-pattern detection defaults
 			MaxParameters:           constants.DefaultMaxParameters,
@@ -307,66 +308,6 @@ func LoadConfigWithPreset(configPath, explicitPreset string) (*Config, error) {
 	return loaded.Config, err
 }
 
-// registerDefaults sets every config key's default in v.
-func registerDefaults(v *viper.Viper) {
-	defaults := Default()
-	v.SetDefault("language", defaults.Language)
-	v.SetDefault("project", defaults.Project)
-	v.SetDefault("projects", defaults.Projects)
-	v.SetDefault("analysis.exclude_patterns", defaults.Analysis.ExcludePatterns)
-	v.SetDefault("analysis.large_file_threshold", defaults.Analysis.LargeFileThreshold)
-	v.SetDefault("analysis.long_function_threshold", defaults.Analysis.LongFunctionThreshold)
-	v.SetDefault("analysis.min_comment_ratio", defaults.Analysis.MinCommentRatio)
-	v.SetDefault("analysis.complexity_threshold", defaults.Analysis.ComplexityThreshold)
-	v.SetDefault("analysis.max_parameters", defaults.Analysis.MaxParameters)
-	v.SetDefault("analysis.max_nesting_depth", defaults.Analysis.MaxNestingDepth)
-	v.SetDefault("analysis.max_return_statements", defaults.Analysis.MaxReturnStatements)
-	v.SetDefault("analysis.detect_magic_numbers", defaults.Analysis.DetectMagicNumbers)
-	v.SetDefault("analysis.detect_duplicate_errors", defaults.Analysis.DetectDuplicateErrors)
-	v.SetDefault("analysis.detect_non_null_assertions", defaults.Analysis.DetectNonNullAssertions)
-	v.SetDefault("analysis.detect_run_blocking", defaults.Analysis.DetectRunBlocking)
-	v.SetDefault("analysis.enable_coverage", defaults.Analysis.EnableCoverage)
-	v.SetDefault("analysis.min_coverage_threshold", defaults.Analysis.MinCoverageThreshold)
-	v.SetDefault("analysis.coverage_timeout_seconds", defaults.Analysis.CoverageTimeout)
-	v.SetDefault("analysis.max_imports", defaults.Analysis.MaxImports)
-	v.SetDefault("analysis.max_external_dependencies", defaults.Analysis.MaxExternalDependencies)
-	v.SetDefault("analysis.detect_circular_deps", defaults.Analysis.DetectCircularDeps)
-	registerHistoryDefaults(v, defaults)
-	v.SetDefault("analysis.workers", defaults.Analysis.Workers)
-	v.SetDefault("output.format", defaults.Output.Format)
-	v.SetDefault("output.verbose", defaults.Output.Verbose)
-	v.SetDefault("output.output_file", defaults.Output.OutputFile)
-	v.SetDefault("output.json_pretty", defaults.Output.JSONPretty)
-	v.SetDefault("output.quiet", defaults.Output.QuietMode)
-	v.SetDefault("output.show_status", defaults.Output.ShowStatus)
-	v.SetDefault("storage.enabled", defaults.Storage.Enabled)
-	v.SetDefault("storage.backend", defaults.Storage.Backend)
-	v.SetDefault("storage.path", defaults.Storage.Path)
-	v.SetDefault("storage.auto_save", defaults.Storage.AutoSave)
-	v.SetDefault("storage.project_mode", defaults.Storage.ProjectMode)
-	v.SetDefault("comparison.enabled", defaults.Comparison.Enabled)
-	v.SetDefault("comparison.auto_compare", defaults.Comparison.AutoCompare)
-	v.SetDefault("comparison.stable_threshold", defaults.Comparison.StableThreshold)
-	v.SetDefault("custom_rules.regex", defaults.CustomRules.Regex)
-	v.SetDefault("custom_rules.ast", defaults.CustomRules.AST)
-}
-
-// registerHistoryDefaults registers the settings of what comes from the git history.
-func registerHistoryDefaults(v *viper.Viper, defaults *Config) {
-	v.SetDefault("analysis.enable_churn", defaults.Analysis.EnableChurn)
-	v.SetDefault("analysis.churn_days", defaults.Analysis.ChurnDays)
-	v.SetDefault("analysis.churn_max_commits", defaults.Analysis.ChurnMaxCommits)
-	v.SetDefault("analysis.churn_threshold", defaults.Analysis.ChurnThreshold)
-	v.SetDefault("analysis.churn_exclude_patterns", defaults.Analysis.ChurnExcludePatterns)
-	v.SetDefault("analysis.hotspot_threshold", defaults.Analysis.HotspotThreshold)
-	v.SetDefault("analysis.hotspot_count", defaults.Analysis.HotspotCount)
-	v.SetDefault("analysis.hotspot_churn_weight", defaults.Analysis.HotspotChurnWeight)
-	v.SetDefault("analysis.hotspot_complexity_weight", defaults.Analysis.HotspotComplexityWeight)
-	v.SetDefault("analysis.include_blame", defaults.Analysis.IncludeBlame)
-	v.SetDefault("analysis.include_authors", defaults.Analysis.IncludeAuthors)
-	v.SetDefault("analysis.anonymize_authors", defaults.Analysis.AnonymizeAuthors)
-}
-
 // Merge merges CLI flag overrides into the configuration.
 //
 // This method applies command-line flag overrides with the highest priority,
@@ -416,6 +357,7 @@ func (c *Config) mergeAnalysisThresholds(overrides map[string]interface{}) {
 	mergeIntIfPositive(&c.Analysis.LargeFileThreshold, overrides, "large_file_threshold")
 	mergeIntIfPositive(&c.Analysis.LongFunctionThreshold, overrides, "long_function_threshold")
 	mergeIntIfPositive(&c.Analysis.ComplexityThreshold, overrides, "complexity_threshold")
+	mergeIntIfNotNegative(&c.Analysis.MinMaintainability, overrides, "min_maintainability")
 }
 
 // mergeAntiPatternSettings merges Phase 2.2 anti-pattern detection settings

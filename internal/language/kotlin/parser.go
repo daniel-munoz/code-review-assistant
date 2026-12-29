@@ -10,6 +10,7 @@ import (
 	sitter "github.com/tree-sitter/go-tree-sitter"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/language/jvm"
+	"github.com/daniel-munoz/code-review-assistant/internal/language/treescore"
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
 	"github.com/daniel-munoz/code-review-assistant/internal/source"
 	"github.com/daniel-munoz/code-review-assistant/internal/status"
@@ -132,6 +133,7 @@ func (p *KotlinParser) extractFunction(node *sitter.Node, content []byte, typeNa
 		fm.Complexity = 1 // abstract/interface methods without a body
 	}
 
+	treescore.Score(fm, node, content)
 	return fm
 }
 

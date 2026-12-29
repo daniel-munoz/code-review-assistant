@@ -56,11 +56,7 @@ func (mr *MarkdownReporter) Report(result *analyzer.AnalysisResult, comp *compar
 	for _, table := range breakdowns(result) {
 		mr.writeBreakdown(table)
 	}
-	mr.writeAggregateMetrics(result.Metrics)
-	mr.writeLargestFiles(result.Metrics.LargestFiles)
-	mr.writeMostComplexFunctions(result.Metrics.MostComplexFunctions)
-	mr.writeHotspots(result.Hotspots)
-	mr.writeChurn(result.Churn)
+	mr.writeMetrics(result)
 	mr.writeCoverageReport(result.Coverage)
 	mr.writeDependencyReport(result.Dependencies)
 	mr.writeIssues(result)
@@ -79,6 +75,16 @@ func (mr *MarkdownReporter) Report(result *analyzer.AnalysisResult, comp *compar
 	mr.writeFooter()
 
 	return nil
+}
+
+// writeMetrics writes the sections on the size, complexity and history of the code.
+func (mr *MarkdownReporter) writeMetrics(result *analyzer.AnalysisResult) {
+	mr.writeAggregateMetrics(result.Metrics)
+	mr.writeLargestFiles(result.Metrics.LargestFiles)
+	mr.writeMostComplexFunctions(result.Metrics.MostComplexFunctions)
+	mr.writeMaintainability(result.Maintainability)
+	mr.writeHotspots(result.Hotspots)
+	mr.writeChurn(result.Churn)
 }
 
 func (mr *MarkdownReporter) createOutputFile(path string) (*os.File, error) {
@@ -121,8 +127,12 @@ func (mr *MarkdownReporter) writeSummary(result *analyzer.AnalysisResult) {
 	fmt.Fprintf(mr.output, "| Blank Lines | %s (%.1f%%) |\n",
 		formatNumber(blankLines),
 		percentage(blankLines, result.TotalLines))
-	fmt.Fprintf(mr.output, "| Total Functions | %s |\n\n",
+	fmt.Fprintf(mr.output, "| Total Functions | %s |\n",
 		formatNumber(result.TotalFunctions))
+	if m := result.Maintainability; m != nil {
+		fmt.Fprintf(mr.output, "| Maintainability Index | %s |\n", describeScore(m.Score))
+	}
+	fmt.Fprintf(mr.output, "\n")
 }
 
 // writeBreakdown writes the numbers of each language or project, with the total
@@ -325,6 +335,9 @@ func (mr *MarkdownReporter) writeFileDetails(files []*analyzer.FileAnalysis) {
 			file.Metrics.BlankLines)
 		fmt.Fprintf(mr.output, "- **Functions:** %d\n", len(file.Metrics.Functions))
 		fmt.Fprintf(mr.output, "- **Comment Ratio:** %.1f%%\n", file.Metrics.CommentRatio()*constants.PercentageMultiplier)
+		if file.Maintainability != nil {
+			fmt.Fprintf(mr.output, "- **Maintainability:** %s\n", describeScore(*file.Maintainability))
+		}
 		if file.Churn != nil {
 			fmt.Fprintf(mr.output, "- **Churn:** %s\n", describeChurn(file.Churn))
 		}

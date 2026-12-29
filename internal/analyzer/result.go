@@ -51,6 +51,8 @@ type AnalysisResult struct {
 	Scope          *Scope            `json:"scope,omitempty"`   // Set only for diff-based runs
 	Preset         string            `json:"preset,omitempty"`  // Active preset label; empty when none
 
+	Maintainability *MaintainabilityReport `json:"maintainability,omitempty"` // Nil without functions
+
 	// Languages has the numbers of each language, by name. It is nil, and absent
 	// from JSON, unless the run was over several languages (--language all). The
 	// fields above are then over all of them.
@@ -150,6 +152,8 @@ type FileAnalysis struct {
 	Owners    []*FileOwner        `json:"owners,omitempty"`   // Most lines first; set only with --include-authors
 	Language  string              `json:"language,omitempty"` // Set only with --language all or --project all
 	Projects  []string            `json:"projects,omitempty"` // Set only with --project all; a shared file has several
+
+	Maintainability *float64 `json:"maintainability,omitempty"` // Average index of the functions, nil without any
 }
 
 // CoverageReport contains test coverage analysis results.

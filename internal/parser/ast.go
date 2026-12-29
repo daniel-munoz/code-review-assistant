@@ -44,6 +44,7 @@ func parseGoFile(path string) (*FileMetrics, error) {
 	// Create visitor to collect function metrics
 	visitor := &metricsVisitor{
 		fset:    fset,
+		src:     src,
 		metrics: metrics,
 	}
 
@@ -64,6 +65,7 @@ func parseGoFile(path string) (*FileMetrics, error) {
 // metricsVisitor is an AST visitor that collects function metrics
 type metricsVisitor struct {
 	fset    *token.FileSet
+	src     []byte
 	metrics *FileMetrics
 }
 
@@ -108,6 +110,7 @@ func (v *metricsVisitor) Visit(node ast.Node) ast.Visitor {
 		fm.Complexity = calculateComplexity(funcDecl.Body)
 	}
 
+	scoreGoFunction(fm, v.src[v.fset.Position(funcDecl.Pos()).Offset:v.fset.Position(funcDecl.End()).Offset])
 	v.metrics.Functions = append(v.metrics.Functions, fm)
 
 	return v

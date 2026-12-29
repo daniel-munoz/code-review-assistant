@@ -122,6 +122,7 @@ analysis:
   # large_file_threshold: 500       # Lines - files larger than this trigger a warning
   # long_function_threshold: 50     # Lines - functions longer than this trigger a warning
   # complexity_threshold: 10        # Cyclomatic complexity threshold
+  # min_maintainability: 65         # Lowest maintainability index of a function, from 0 to 100 (0 = off)
   # min_comment_ratio: 0.15         # Minimum comment ratio (0.15 = 15%)
 
   # Anti-pattern detection settings

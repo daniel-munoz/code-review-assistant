@@ -6,6 +6,7 @@ const (
 	DefaultLongFunctionThreshold = 50   // Lines beyond which a function is considered long
 	DefaultMinCommentRatio       = 0.15 // Minimum recommended comment to code ratio (15%)
 	DefaultComplexityThreshold   = 10   // McCabe cyclomatic complexity threshold
+	DefaultMinMaintainability    = 65   // Lowest maintainability index of a function, up to 100
 )
 
 // Default anti-pattern detection thresholds for Phase 2.2
@@ -66,6 +67,7 @@ var AuthorPeriods = []int{30, 90, 365}
 const (
 	TopFilesLimit            = 10   // Number of largest files to report
 	TopComplexFunctionsLimit = 10   // Number of most complex functions to report
+	LowestFunctionsLimit     = 10   // Number of functions with the lowest maintainability to report
 	Percentile95             = 0.95 // 95th percentile for statistical calculations
 )
 

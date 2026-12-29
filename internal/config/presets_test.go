@@ -23,7 +23,7 @@ func TestBuiltinPresets_Values(t *testing.T) {
 		expected AnalysisConfig
 	}{
 		{"relaxed", AnalysisConfig{
-			LargeFileThreshold: 1000, LongFunctionThreshold: 100, ComplexityThreshold: 20,
+			LargeFileThreshold: 1000, LongFunctionThreshold: 100, ComplexityThreshold: 20, MinMaintainability: 50,
 			MinCommentRatio: 0.05, MaxParameters: 7, MaxNestingDepth: 6, MaxReturnStatements: 5,
 			MinCoverageThreshold: 30, MaxImports: 15, MaxExternalDependencies: 15,
 			DetectMagicNumbers: false, DetectDuplicateErrors: false,
@@ -32,7 +32,7 @@ func TestBuiltinPresets_Values(t *testing.T) {
 			HotspotThreshold: 70,
 		}},
 		{"standard", AnalysisConfig{
-			LargeFileThreshold: 500, LongFunctionThreshold: 50, ComplexityThreshold: 10,
+			LargeFileThreshold: 500, LongFunctionThreshold: 50, ComplexityThreshold: 10, MinMaintainability: 65,
 			MinCommentRatio: 0.15, MaxParameters: 5, MaxNestingDepth: 4, MaxReturnStatements: 3,
 			MinCoverageThreshold: 50, MaxImports: 10, MaxExternalDependencies: 10,
 			DetectMagicNumbers: true, DetectDuplicateErrors: true,
@@ -41,7 +41,7 @@ func TestBuiltinPresets_Values(t *testing.T) {
 			HotspotThreshold: 50,
 		}},
 		{"strict", AnalysisConfig{
-			LargeFileThreshold: 300, LongFunctionThreshold: 30, ComplexityThreshold: 7,
+			LargeFileThreshold: 300, LongFunctionThreshold: 30, ComplexityThreshold: 7, MinMaintainability: 75,
 			MinCommentRatio: 0.20, MaxParameters: 4, MaxNestingDepth: 3, MaxReturnStatements: 3,
 			MinCoverageThreshold: 80, MaxImports: 7, MaxExternalDependencies: 7,
 			DetectMagicNumbers: true, DetectDuplicateErrors: true,

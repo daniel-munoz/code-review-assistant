@@ -10,6 +10,7 @@ import (
 	sitter "github.com/tree-sitter/go-tree-sitter"
 	python "github.com/tree-sitter/tree-sitter-python/bindings/go"
 
+	"github.com/daniel-munoz/code-review-assistant/internal/language/treescore"
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
 	"github.com/daniel-munoz/code-review-assistant/internal/source"
 	"github.com/daniel-munoz/code-review-assistant/internal/status"
@@ -156,6 +157,7 @@ func (p *PythonParser) extractFunction(node *sitter.Node, content []byte, classN
 		fm.Complexity = 1
 	}
 
+	treescore.Score(fm, node, content)
 	return fm
 }
 

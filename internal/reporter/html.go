@@ -14,6 +14,7 @@ import (
 	"github.com/daniel-munoz/code-review-assistant/internal/comparison"
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
 	"github.com/daniel-munoz/code-review-assistant/internal/constants"
+	"github.com/daniel-munoz/code-review-assistant/internal/maintainability"
 	"github.com/daniel-munoz/code-review-assistant/internal/storage"
 )
 
@@ -136,6 +137,9 @@ type TemplateData struct {
 	// Code churn
 	Churn *analyzer.ChurnReport
 
+	// Maintainability index
+	Maintainability *analyzer.MaintainabilityReport
+
 	// Hotspots
 	Hotspots     *analyzer.HotspotReport
 	HotspotChart *HotspotChart
@@ -239,6 +243,8 @@ func (hr *HTMLReporter) buildView(result *analyzer.AnalysisResult) *TemplateData
 		Files:          result.Files,
 		Verbose:        hr.config.Verbose,
 		ChartData:      buildChartData(result, hr.complexityLimit),
+
+		Maintainability: result.Maintainability,
 	}
 
 	// Calculate percentages
@@ -290,45 +296,49 @@ func (data *TemplateData) countIssues() {
 // templateFuncs returns the template functions for HTML rendering
 func (hr *HTMLReporter) templateFuncs() template.FuncMap {
 	return template.FuncMap{
-		"formatNumber":         formatNumber,
-		"formatFloat":          formatFloat,
-		"formatChurn":          formatChurn,
-		"noChurn":              func() string { return noChurn },
-		"noHotspots":           func() string { return noHotspots },
-		"hotspotBasis":         hotspotBasis,
-		"hotspotDotRadius":     func() float64 { return hotspotDotRadius },
-		"formatChurnRank":      formatChurnRank,
-		"formatComplexityRank": formatComplexityRank,
-		"BlameDetails":         BlameDetails,
-		"blameNote":            func() string { return blameNote },
-		"introducedBy":         introducedBy,
-		"authorColumns":        func() []string { return authorColumns },
-		"authorLink":           authorLink,
-		"contributorTitle":     contributorTitle,
-		"contributorNote":      func() string { return contributorNote },
-		"contributorFacts":     contributorFacts,
-		"contributorColumns":   contributorColumns,
-		"contributorRows":      func(r *analyzer.AuthorReport) [][]string { rows, _ := contributorRows(r, 0); return rows },
-		"describeOwners":       describeOwners,
-		"severityIcon":         severityIcon,
-		"severityClass":        severityClass,
-		"issueTypeLabel":       formatIssueType,
-		"hasValue":             hasValue,
-		"detectorLabel":        formatIssueTypeForChart,
-		"dashboardScript":      dashboardScript,
-		"dashboardStyles":      dashboardStyles,
-		"graphScript":          graphScript,
-		"viewChartsScript":     viewChartsScript,
-		"jsonList":             jsonList,
-		"joinNames":            joinNames,
-		"treemapScript":        treemapScript,
-		"trendsScript":         trendsScript,
-		"trendIcon":            trendIcon,
-		"trendClass":           trendClass,
-		"formatDelta":          formatDelta,
-		"add":                  add,
-		"slice":                slice,
-		"sortValue":            sortValue,
+		"formatNumber":            formatNumber,
+		"formatFloat":             formatFloat,
+		"formatChurn":             formatChurn,
+		"allMaintainable":         func() string { return allMaintainable },
+		"maintainabilityNote":     func() string { return maintainabilityNote },
+		"describeScore":           describeScore,
+		"maintainabilityCategory": maintainability.CategoryOf,
+		"noChurn":                 func() string { return noChurn },
+		"noHotspots":              func() string { return noHotspots },
+		"hotspotBasis":            hotspotBasis,
+		"hotspotDotRadius":        func() float64 { return hotspotDotRadius },
+		"formatChurnRank":         formatChurnRank,
+		"formatComplexityRank":    formatComplexityRank,
+		"BlameDetails":            BlameDetails,
+		"blameNote":               func() string { return blameNote },
+		"introducedBy":            introducedBy,
+		"authorColumns":           func() []string { return authorColumns },
+		"authorLink":              authorLink,
+		"contributorTitle":        contributorTitle,
+		"contributorNote":         func() string { return contributorNote },
+		"contributorFacts":        contributorFacts,
+		"contributorColumns":      contributorColumns,
+		"contributorRows":         func(r *analyzer.AuthorReport) [][]string { rows, _ := contributorRows(r, 0); return rows },
+		"describeOwners":          describeOwners,
+		"severityIcon":            severityIcon,
+		"severityClass":           severityClass,
+		"issueTypeLabel":          formatIssueType,
+		"hasValue":                hasValue,
+		"detectorLabel":           formatIssueTypeForChart,
+		"dashboardScript":         dashboardScript,
+		"dashboardStyles":         dashboardStyles,
+		"graphScript":             graphScript,
+		"viewChartsScript":        viewChartsScript,
+		"jsonList":                jsonList,
+		"joinNames":               joinNames,
+		"treemapScript":           treemapScript,
+		"trendsScript":            trendsScript,
+		"trendIcon":               trendIcon,
+		"trendClass":              trendClass,
+		"formatDelta":             formatDelta,
+		"add":                     add,
+		"slice":                   slice,
+		"sortValue":               sortValue,
 	}
 }
 

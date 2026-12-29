@@ -9,6 +9,7 @@ analysis:
   long_function_threshold: 100
   min_comment_ratio: 0.05
   complexity_threshold: 20
+  min_maintainability: 50   # Maintainability index of a function, from 0 to 100 (0 = off)
 
   # Anti-pattern detection
   max_parameters: 7

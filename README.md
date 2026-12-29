@@ -33,6 +33,7 @@ A comprehensive CLI tool that analyzes codebases to provide actionable insights 
 - **Lines of Code Analysis**: Detailed breakdown of total, code, comment, and blank lines
 - **Function Metrics**: Count, average length, and 95th percentile tracking
 - **Cyclomatic Complexity**: Complexity calculation with configurable thresholds
+- **Maintainability Index**: Scores every function, file and package from 0 to 100 by size, complexity and comments ([details](#maintainability-index))
 - **Large File Detection**: Identify files exceeding size thresholds
 - **Long Function Detection**: Flag functions that may need refactoring
 - **Code Churn**: Shows which files changed most in the git history, for their size ([details](#code-churn))
@@ -405,7 +406,7 @@ Add `--changed-lines` to any diff flag to leave out issues the change didn't tou
 | Issue about | Reported when |
 |-------------|---------------|
 | A line (`magic_number`, `non_null_assertion`, `run_blocking`) | A changed line is at most `--diff-context` lines away (default: 3) |
-| A function (`long_function`, `high_complexity`, `deep_nesting`, `too_many_parameters`, `too_many_returns`, `duplicate_error_handling`) | A changed line is inside the function, even if the function was already over the limit |
+| A function (`long_function`, `high_complexity`, `deep_nesting`, `too_many_parameters`, `too_many_returns`, `duplicate_error_handling`, `low_maintainability`) | A changed line is inside the function, even if the function was already over the limit |
 | A file (`large_file`) | The file has a changed line |
 | The project (comment ratio, coverage, dependencies) | Always, but not included in the two counts |
 
@@ -549,6 +550,64 @@ repos:
 - pre-commit builds CRA from source, so it needs a C compiler. It downloads Go if you don't have it.
 - To change the options, set `args`, which replaces the default `[--fail-on=error]`. For example, `args: [backend, --fail-on=warning]` analyzes a subdirectory and blocks on warnings.
 - pre-commit hides the output of hooks that pass. Set `verbose: true` on the hook to see warnings that don't block; it prints the full report.
+
+### Maintainability Index
+
+Every run gives each function a score from 0 to 100 for how easy it is to maintain. Higher is better.
+
+```bash
+code-review-assistant analyze .                            # report functions below 65
+code-review-assistant analyze . --min-maintainability 75   # be stricter
+code-review-assistant analyze . --min-maintainability 0    # show the scores, but report nothing
+```
+
+| Category | Index |
+|---|---|
+| high | above 85 |
+| medium | 65 to 85 |
+| low | below 65 |
+
+The score is the maintainability index with comments, cut off at 0 and 100:
+
+```
+171 - 5.2 × ln(volume) - 0.23 × complexity - 16.2 × ln(lines) + 50 × sin(√(2.4 × comments))
+```
+
+- **Volume** is the Halstead volume: the number of tokens, times the base-2 logarithm of how many different ones there are. A pair of brackets is one token.
+- **Complexity** and **lines** are the cyclomatic complexity and the length that CRA reports for the function.
+- **Comments** is the share of the function's lines that have a comment, from 0 to 1. Comments above the function don't count. A Python docstring doesn't either, and its lines are left out of the length.
+
+For example, a function with a volume of 1,000, a complexity of 12, 60 lines and no comments scores 171 - 35.9 - 2.8 - 66.3 = 66.0, which is medium. With a comment on 6 of the 60 lines it gets 23.5 more and scores 89.5, which is high. The index only counts comments, so it can't tell whether they help. Many short functions score 100.
+
+- A file has the average of its functions, a package (a directory) the average of its files, and the project the average of all files. Files without functions have no score.
+- Console, Markdown and HTML reports show the score of the project, how many functions each category has, and the 10 functions with the lowest scores that aren't high. The HTML report also lists every package and file. The other two do with `--verbose`.
+- A function below `analysis.min_maintainability` (default: 65) is a `low_maintainability` issue. Its severity is `warning`, so `--fail-on=warning` fails on it and `--fail-on=error` doesn't. The setting doesn't change the categories.
+- Diff runs, `--quick` and `--watch` have the scores too, over the files that they analyze. `--compare` and `trends` don't compare them.
+- With `--language all` and `--project all`, the average is over all files together. A project can have a `min_maintainability` of its own.
+
+In JSON, each function has `HalsteadVolume` and `Maintainability`, each file has its score, and `result.maintainability` has the rest:
+
+```json
+{
+  "files": [{
+    "path": "internal/app.go",
+    "metrics": { "Functions": [{ "Name": "Run", "HalsteadVolume": 1757.9, "Maintainability": 68.5 }] },
+    "maintainability": 95.6
+  }],
+  "maintainability": {
+    "score": 96.8,
+    "category": "high",
+    "functions": { "high": 1424, "medium": 123, "low": 0 },
+    "lowest_functions": [{
+      "file": "internal/app.go", "function": "Run", "line": 89, "score": 68.5, "category": "medium",
+      "complexity": 7, "lines": 46, "halstead_volume": 1757.9
+    }],
+    "packages": [{ "path": "internal", "score": 93.6, "category": "high", "files": 9 }]
+  }
+}
+```
+
+`maintainability` is absent for a file, or a run, without functions.
 
 ### Code Churn
 
@@ -738,6 +797,7 @@ In JSON, each file has its `owners` and `result.authors` has the authors. In SAR
 - **Navigation**: sections fold, and most numbers at the top link to their details. The error, warning and info counts also filter the issues.
 - **Complexity by directory**: a treemap with a tile for every directory that has source files. Size is lines of code, without comments and blank lines. Color is the average complexity per function: green at 0, yellow at half of `analysis.complexity_threshold`, and red from that limit on. The heatmap of files uses the same colors. Hover over a tile for details, click a directory to open it and see its files, and use the path above the map to go back. The arrow keys and Enter work too. **Download SVG** and **Download PNG** save the directory that is open, which is not part of the link.
 - **Hotspots**: a chart of the files that changed, by commits and total complexity. The ones in the list are red. Hover over a dot for its numbers.
+- **Maintainability**: the functions with the lowest [index](#maintainability-index), and the index of every package and file, in tables that you can sort.
 - **Dependency graph**: checkboxes show or hide internal, external and standard library packages. It starts with internal ones only. Click a package to highlight what it imports and what imports it. Circular dependencies are red, and the layout is the same every time. These choices are not part of the link.
 - **Historical trends**: with storage on (`--save-report`) and at least one earlier run, each metric has its own chart, with this report as the latest run. See below.
 
@@ -773,7 +833,7 @@ code-review-assistant analyze . --dep-graph-format svg --dep-graph-types interna
 
 `--format sarif` writes a [SARIF 2.1.0](https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html) report that GitHub code scanning and [reviewdog](https://github.com/reviewdog/reviewdog) turn into inline pull request annotations.
 
-- One rule per check, with stable IDs: `too-many-parameters`, `high-complexity`, `long-function`, `deep-nesting`, `too-many-returns`, `magic-number`, `duplicate-error-handling`, `large-file`, `high-churn`, `hotspot`, `non-null-assertion`, `run-blocking`.
+- One rule per check, with stable IDs: `too-many-parameters`, `high-complexity`, `long-function`, `deep-nesting`, `too-many-returns`, `magic-number`, `duplicate-error-handling`, `large-file`, `low-maintainability`, `high-churn`, `hotspot`, `non-null-assertion`, `run-blocking`.
 - Severities map to SARIF levels: `error` → `error`, `warning` → `warning`, `info` → `note`. File-level findings (such as `large-file`, `high-churn` and `hotspot`) point at line 1.
 - Paths are relative to the git repository root, so annotations land on the right lines even when you analyze a subdirectory.
 - Project-level findings (low coverage, too many imports or external dependencies, circular dependencies, low comment ratio) have no file location, so they are **not** included in SARIF. Use another format to see them.
@@ -1097,6 +1157,7 @@ analysis:
   long_function_threshold: 50    # Lines
   min_comment_ratio: 0.15        # 15%
   complexity_threshold: 10       # Cyclomatic complexity
+  min_maintainability: 65        # Lowest maintainability index, from 0 to 100 (0 = off)
 
   # Anti-pattern detection
   max_parameters: 5              # Maximum function parameters
@@ -1165,6 +1226,7 @@ comparison:
 | `analysis.long_function_threshold` | `50` | a whole number, 0 or more | 5 to 500 | Lines before a function is reported |
 | `analysis.min_comment_ratio` | `0.15` | a number, 0 to 1 | 0 to 0.5 | Lowest comment ratio (0.15 = 15%) |
 | `analysis.complexity_threshold` | `10` | a whole number, 0 or more | 2 to 50 | Cyclomatic complexity before a function is reported |
+| `analysis.min_maintainability` | `65` | a whole number, 0 to 100 | 0 to 100 | Lowest [maintainability index](#maintainability-index) of a function that is not reported (0 = off) |
 | `analysis.max_parameters` | `5` | a whole number, 0 or more | 0 to 20 | Function parameters allowed (0 = off) |
 | `analysis.max_nesting_depth` | `4` | a whole number, 0 or more | 0 to 15 | Nesting depth allowed (0 = off) |
 | `analysis.max_return_statements` | `3` | a whole number, 0 or more | 0 to 20 | Return statements allowed per function (0 = off) |
@@ -1349,6 +1411,7 @@ code-review-assistant analyze . --preset=strict --branch=origin/main --format sa
 | `large_file_threshold` | 1000 | 500 | 300 |
 | `long_function_threshold` | 100 | 50 | 30 |
 | `complexity_threshold` | 20 | 10 | 7 |
+| `min_maintainability` | 50 | 65 | 75 |
 | `min_comment_ratio` | 0.05 | 0.15 | 0.20 |
 | `max_parameters` | 7 | 5 | 4 |
 | `max_nesting_depth` | 6 | 4 | 3 |
@@ -1433,6 +1496,7 @@ code-review-assistant analyze [path] [flags]
 - `--large-file-threshold` - Override large file threshold in lines (default: 500)
 - `--long-function-threshold` - Override long function threshold in lines (default: 50)
 - `--complexity-threshold` - Override cyclomatic complexity threshold (default: 10)
+- `--min-maintainability` - Lowest [maintainability index](#maintainability-index) of a function that is not reported (default: 65, 0 = off)
 
 **Code Churn Flags** (see [Code Churn](#code-churn)):
 - `--enable-churn` - Measure how much each file changed in the git history (default: true)
@@ -1688,14 +1752,15 @@ Analyzed: 2026-01-29 10:30:00
 
 SUMMARY
 ------------------------------------------------------------
-      METRIC          VALUE
-------------------+--------------
-  Total Files      42
-  Total Lines      5,234
-  Code Lines       3,845 (73.5%)
-  Comment Lines    892 (17.0%)
-  Blank Lines      497 (9.5%)
-  Total Functions  156
+         METRIC             VALUE
+------------------------+--------------
+  Total Files            42
+  Total Lines            5,234
+  Code Lines             3,845 (73.5%)
+  Comment Lines          892 (17.0%)
+  Blank Lines            497 (9.5%)
+  Total Functions        156
+  Maintainability Index  88.3 (high)
 
 AGGREGATE METRICS
 ------------------------------------------------------------
@@ -1732,6 +1797,16 @@ MOST COMPLEX FUNCTIONS
   1.  process_complex_data    CC=15  82 lines   internal/processor/transform.py
   2.  validate_input          CC=12  54 lines   pkg/validator/rules.py
   3.  handle_request          CC=11  95 lines   internal/server/handler.py
+
+MAINTAINABILITY
+------------------------------------------------------------
+Overall: 88.3 (high)
+Functions: 121 high, 33 medium, 2 low
+
+Lowest functions:
+  1.  handle_request        58.7 (low)     CC=11  95 lines  internal/server/handler.py:123
+  2.  process_complex_data  61.0 (low)     CC=15  82 lines  internal/processor/transform.py:45
+  3.  validate_input        68.4 (medium)  CC=12  54 lines  pkg/validator/rules.py:18
 
 Analysis complete.
 ```
@@ -1816,6 +1891,7 @@ code-review-assistant/
 │   │   │   ├── provider.go
 │   │   │   ├── parser.go
 │   │   │   └── detectors.go
+│   │   ├── treescore/            # Halstead volume from tree-sitter, for the maintainability index
 │   │   └── jvm/                  # What Java and Kotlin share
 │   │       ├── coverage.go       # Runs the tests with Gradle or Maven
 │   │       ├── gradle.go
@@ -1834,6 +1910,7 @@ code-review-assistant/
 │   ├── reporter/                 # Report formatting
 │   ├── ignore/                   # The list of ignored issues, .cra-ignore
 │   ├── review/                   # Interactive review of the issues
+│   ├── maintainability/          # Maintainability index and its categories
 │   ├── rules/                    # Custom rules from the config file
 │   ├── storage/                  # Persistent storage
 │   ├── git/                      # Git diffs, index, history and metadata
@@ -1886,7 +1963,7 @@ go tool cover -html=coverage.out
    - `DisplayName()` - Human-readable name (e.g., "TypeScript")
    - `Extensions()` - File extensions (e.g., []string{".ts", ".tsx"})
    - `DefaultExcludePatterns()` - Language-specific excludes
-   - `Parser()` - Returns a `parser.Parser` implementation
+   - `Parser()` - Returns a `parser.Parser` implementation. Call `treescore.Score` for each function, for its maintainability index
    - `DetectorRunner()` - Returns anti-pattern detector
    - `CoverageRunner()` - Returns coverage analyzer (or nil)
    - `DependencyAnalyzer()` - Returns dependency analyzer (or nil)

@@ -80,6 +80,7 @@ var issueTypeLabels = map[string]string{
 	"deep_nesting":             "Nesting Depth",
 	"too_many_returns":         "Return Statements",
 	"low_coverage":             "Coverage",
+	"low_maintainability":      "Maintainability",
 	"too_many_imports":         "Imports",
 	"too_many_external_deps":   "External Dependencies",
 	"high_churn":               "Churn",
