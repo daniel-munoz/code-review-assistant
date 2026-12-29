@@ -133,16 +133,21 @@ func (s *search) from(b *block, first int) {
 			return
 		}
 		j.add(st)
-		var end place
-		if first+i == len(b.statements)-1 {
-			end = b.place
-		}
+		end := b.placeOf(first + i)
 		r.leaveBy(j, st.leaves || end.last)
 		if j.canMove(r.leaves, end) && s.source.endsLine(st.node) && s.isWorthwhile(r) && s.passVariables(&r, b, j.bare) {
 			s.rate(&r)
 			s.found = append(s.found, r)
 		}
 	}
+}
+
+// placeOf says what follows a statement of the block.
+func (b *block) placeOf(statement int) place {
+	if statement == len(b.statements)-1 {
+		return b.place
+	}
+	return place{}
 }
 
 // leaveBy notes what the function around the run does after it.
@@ -225,10 +230,20 @@ func (b *binding) flow(r run, loops []*span) flow {
 		return f
 	}
 	f.output = f.written && !r.leaves && b.isOutput(r, loops)
-	needed := b.reads(inside, r.span) || f.output && !b.sets(inside, r.span)
-	addressed := len(after) > 0 && !f.output // Such as "json.Unmarshal(data, &v)"
-	f.input = needed && len(before) > 0 && (hasValue(before) || addressed || b.loop(loops) != nil)
+	f.input = b.isInput(r, loops, f.output)
 	return f
+}
+
+// isInput reports whether the run needs the value that the variable has before
+// it.
+func (b *binding) isInput(r run, loops []*span, output bool) bool {
+	before, inside, after := b.split(r.span)
+	needed := b.reads(inside, r.span) || output && !b.sets(inside, r.span)
+	if !needed || len(before) == 0 {
+		return false
+	}
+	addressed := len(after) > 0 && !output // Such as "json.Unmarshal(data, &v)"
+	return hasValue(before) || addressed || b.loop(loops) != nil
 }
 
 // isOutput reports whether the value that the run writes is read later, which
