@@ -105,10 +105,7 @@ func (cr *ConsoleReporter) Report(result *analyzer.AnalysisResult, comp *compari
 	}
 
 	// Code Churn
-	if result.Churn != nil {
-		cr.printChurn(result.Churn)
-		fmt.Println()
-	}
+	cr.printChurn(result.Churn)
 
 	// Coverage Report
 	if result.Coverage != nil {

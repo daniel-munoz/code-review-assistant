@@ -407,14 +407,6 @@ func (c *Config) mergeDependencySettings(overrides map[string]interface{}) {
 	mergeBool(&c.Analysis.DetectCircularDeps, overrides, "detect_circular_deps")
 }
 
-// mergeChurnSettings merges code churn settings. 0 is a valid choice for each number.
-func (c *Config) mergeChurnSettings(overrides map[string]interface{}) {
-	mergeBool(&c.Analysis.EnableChurn, overrides, "enable_churn")
-	mergeIntIfNotNegative(&c.Analysis.ChurnDays, overrides, "churn_days")
-	mergeIntIfNotNegative(&c.Analysis.ChurnMaxCommits, overrides, "churn_max_commits")
-	mergeIntIfNotNegative(&c.Analysis.ChurnThreshold, overrides, "churn_threshold")
-}
-
 // mergeWorkerSettings merges parallel processing settings
 func (c *Config) mergeWorkerSettings(overrides map[string]interface{}) {
 	mergeIntIfNotNegative(&c.Analysis.Workers, overrides, "workers")
@@ -463,40 +455,5 @@ func (c *Config) mergeComparisonSettings(overrides map[string]interface{}) {
 func (c *Config) mergeExcludePatterns(overrides map[string]interface{}) {
 	if val, ok := overrides["exclude"].([]string); ok && len(val) > 0 {
 		c.Analysis.ExcludePatterns = append(slices.Clone(c.Analysis.ExcludePatterns), val...)
-	}
-}
-
-// mergeIntIfPositive updates target with override value if it exists and is positive
-func mergeIntIfPositive(target *int, overrides map[string]interface{}, key string) {
-	if val, ok := overrides[key].(int); ok && val > 0 {
-		*target = val
-	}
-}
-
-// mergeIntIfNotNegative updates target with override value if it exists and is 0 or more
-func mergeIntIfNotNegative(target *int, overrides map[string]interface{}, key string) {
-	if val, ok := overrides[key].(int); ok && val >= 0 {
-		*target = val
-	}
-}
-
-// mergeBool updates target with override value if it exists
-func mergeBool(target *bool, overrides map[string]interface{}, key string) {
-	if val, ok := overrides[key].(bool); ok {
-		*target = val
-	}
-}
-
-// mergeFloatIfPositive updates target with override value if it exists and is positive
-func mergeFloatIfPositive(target *float64, overrides map[string]interface{}, key string) {
-	if val, ok := overrides[key].(float64); ok && val > 0 {
-		*target = val
-	}
-}
-
-// mergeStringIfNonEmpty updates target with override value if it exists and is non-empty
-func mergeStringIfNonEmpty(target *string, overrides map[string]interface{}, key string) {
-	if val, ok := overrides[key].(string); ok && val != "" {
-		*target = val
 	}
 }

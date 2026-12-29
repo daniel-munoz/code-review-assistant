@@ -63,6 +63,10 @@ func describeChurn(churn *analyzer.FileChurn) string {
 
 // printChurn prints the churn totals and the files with the highest churn.
 func (cr *ConsoleReporter) printChurn(report *analyzer.ChurnReport) {
+	if report == nil {
+		return
+	}
+	defer fmt.Println()
 	fmt.Printf("CODE CHURN (%s)\n", churnPeriod(report))
 	fmt.Println(strings.Repeat("-", ruleWidth))
 	printPlainTable(churnTotals(report))

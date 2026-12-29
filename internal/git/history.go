@@ -40,32 +40,39 @@ type History struct {
 // The error is ErrNotARepo itself outside a repository, and wraps it with the
 // reason when git refuses to use one.
 func ReadHistory(dir string, opts HistoryOptions) (*History, error) {
-	if _, err := exec.LookPath("git"); err != nil {
-		return nil, fmt.Errorf("git was not found in PATH: %w", err)
-	}
-	prefix, err := runGit(dir, "rev-parse", "--show-prefix")
+	prefix, err := repoPrefix(dir)
 	if err != nil {
-		if strings.Contains(err.Error(), ErrNotARepo.Error()) {
-			return nil, ErrNotARepo
-		}
-		return nil, fmt.Errorf("%w: %w", ErrNotARepo, err)
+		return nil, err
 	}
 	reader := &historyReader{
-		prefix:  strings.TrimSuffix(prefix, "\n"),
+		prefix:  prefix,
 		history: &History{Files: map[string]FileChanges{}},
 		names:   map[string]string{},
 	}
 	if _, err := runGit(dir, "rev-parse", "--verify", "--quiet", "HEAD"); err != nil {
 		return reader.history, nil // no commits yet
 	}
-	if reader.cutOff, err = shallowCommits(dir); err != nil {
-		return nil, err
+	reader.cutOff, err = shallowCommits(dir)
+	if err == nil {
+		err = reader.readLog(dir, opts)
 	}
-	out, err := runGit(dir, historyArgs(opts)...)
-	if err != nil {
-		return nil, err
+	return reader.history, err
+}
+
+// repoPrefix returns the path of dir from the root of its work tree, with a
+// slash at the end. It is empty for the root.
+func repoPrefix(dir string) (string, error) {
+	if _, err := exec.LookPath("git"); err != nil {
+		return "", fmt.Errorf("git was not found in PATH: %w", err)
 	}
-	return reader.history, reader.read(out)
+	prefix, err := runGit(dir, "rev-parse", "--show-prefix")
+	switch {
+	case err != nil && strings.Contains(err.Error(), ErrNotARepo.Error()):
+		err = ErrNotARepo
+	case err != nil:
+		err = fmt.Errorf("%w: %w", ErrNotARepo, err)
+	}
+	return strings.TrimSuffix(prefix, "\n"), err
 }
 
 // commitMark starts the line of each commit in the output of git log.
@@ -122,6 +129,14 @@ type fileChange struct {
 	added, removed int
 }
 
+func (r *historyReader) readLog(dir string, opts HistoryOptions) error {
+	out, err := runGit(dir, historyArgs(opts)...)
+	if err != nil {
+		return err
+	}
+	return r.read(out)
+}
+
 func (r *historyReader) read(out string) error {
 	fields := strings.Split(strings.TrimSuffix(out, "\x00"), "\x00")
 	for len(fields) > 0 && fields[0] != "" {
@@ -147,14 +162,14 @@ func (r *historyReader) read(out string) error {
 // A file is "added TAB removed TAB path", or if it was renamed "added TAB
 // removed TAB" followed by a field for each name.
 func readChanges(fields []string) ([]fileChange, []string, error) {
-	const columns, namesAfter = 3, 2
+	const columns, namesAfter = 3, 2 // The path is the last column
 	var changes []fileChange
 	for len(fields) > 0 {
 		parts := strings.SplitN(strings.TrimPrefix(fields[0], "\n"), "\t", columns)
 		if len(parts) < columns {
 			break // the next commit
 		}
-		change := fileChange{path: parts[2], added: lineCount(parts[0]), removed: lineCount(parts[1])}
+		change := fileChange{path: parts[columns-1], added: lineCount(parts[0]), removed: lineCount(parts[1])}
 		fields = fields[1:]
 		if change.path == "" {
 			if len(fields) < namesAfter {

@@ -144,9 +144,7 @@ func init() {
 
 	addDiffFlags(analyzeCmd)
 
-	analyzeCmd.Flags().BoolVar(&quickMode, "quick", false, "per-file checks only: skip coverage, dependency analysis and churn")
-	analyzeCmd.MarkFlagsMutuallyExclusive("quick", "with-coverage")
-	analyzeCmd.MarkFlagsMutuallyExclusive("quick", "with-deps")
+	addQuickFlag(analyzeCmd)
 
 	// Exit status
 	analyzeCmd.Flags().StringVar(&failOn, "fail-on", "none", "exit non-zero when issues at or above this severity are found: none, warning, error")
@@ -173,6 +171,13 @@ func addDiffFlags(cmd *cobra.Command) {
 	cmd.Flags().BoolVar(&withCoverage, "with-coverage", false, "run coverage analysis in diff mode (whole project)")
 	cmd.Flags().BoolVar(&withDeps, "with-deps", false, "run dependency analysis in diff mode (parses the whole project)")
 	cmd.MarkFlagsMutuallyExclusive("staged", "since", "branch", "diff-file")
+}
+
+// addQuickFlag registers --quick. It goes after the diff flags, which it excludes.
+func addQuickFlag(cmd *cobra.Command) {
+	cmd.Flags().BoolVar(&quickMode, "quick", false, "per-file checks only: skip coverage, dependency analysis and churn")
+	cmd.MarkFlagsMutuallyExclusive("quick", "with-coverage")
+	cmd.MarkFlagsMutuallyExclusive("quick", "with-deps")
 }
 
 func runAnalyze(cmd *cobra.Command, args []string) error {
