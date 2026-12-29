@@ -95,6 +95,7 @@ Example usage:
   code-review-assistant analyze . --branch=origin/main --changed-lines
   code-review-assistant analyze . --diff-file=patch.diff --changed-lines
   code-review-assistant analyze . --dep-graph-format svg -o graph.svg
+  code-review-assistant analyze . --watch
 
 Exit codes: 0 no issues at or above --fail-on (always 0 without it),
 1 worst such issue is a warning, 2 at least one error, 3 CRA failed.`,
@@ -146,6 +147,8 @@ func init() {
 
 	addQuickFlag(analyzeCmd)
 
+	addWatchFlags(analyzeCmd)
+
 	// Exit status
 	analyzeCmd.Flags().StringVar(&failOn, "fail-on", "none", "exit non-zero when issues at or above this severity are found: none, warning, error")
 
@@ -186,7 +189,7 @@ func runAnalyze(cmd *cobra.Command, args []string) error {
 	if err := validatePath(targetPath); err != nil {
 		return err
 	}
-	if err := errors.Join(validateDiffFlags(cmd), validateDepGraphFlags(cmd), validateChurnFlags()); err != nil {
+	if err := errors.Join(validateDiffFlags(cmd), validateDepGraphFlags(cmd), validateChurnFlags(), validateWatchFlags(cmd)); err != nil {
 		return err
 	}
 	if err := validateFailOn(failOn); err != nil {
@@ -202,6 +205,9 @@ func runAnalyze(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
+	if watchOptions.enabled {
+		return runWatch(cmd.Context(), cfg, targetPath)
+	}
 	return executeAnalysis(cfg, targetPath)
 }
 
@@ -248,6 +254,7 @@ func buildOverridesMap(cmd *cobra.Command) map[string]interface{} {
 	addOutputOverrides(overrides, cmd)
 	addStorageOverrides(overrides, cmd)
 	addDiffOverrides(overrides)
+	addWatchOverrides(overrides, cmd)
 	if quickMode {
 		overrides["quick"] = true
 	}

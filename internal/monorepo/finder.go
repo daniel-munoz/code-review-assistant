@@ -30,6 +30,9 @@ var manifests = map[string]string{
 	"settings.gradle.kts": "java",
 }
 
+// IsManifest reports whether a file with this name makes a directory a project.
+func IsManifest(name string) bool { return manifests[name] != "" }
+
 // finder looks for projects with one walk through the repository.
 type finder struct {
 	cfg       *config.Config

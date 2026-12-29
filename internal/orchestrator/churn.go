@@ -21,6 +21,12 @@ func (o *Orchestrator) readHistory(targetPath string) {
 	if !cfg.EnableChurn || partialRun(o.config) != "" {
 		return
 	}
+	head := ""
+	if o.reuse != nil {
+		if head = git.ExtractInfo(targetPath).Commit; head != "" && head == o.historyHead {
+			return // Only commits change it
+		}
+	}
 	o.status.Update("[CHURN] Reading the git history...")
 	opts := git.HistoryOptions{MaxCommits: cfg.ChurnMaxCommits}
 	if cfg.ChurnDays > 0 {
@@ -38,7 +44,7 @@ func (o *Orchestrator) readHistory(targetPath string) {
 		fmt.Fprintf(o.errOut(), "Note: code churn skipped: %v\n", err)
 		return
 	}
-	o.history = history
+	o.history, o.historyHead = history, head
 	for _, run := range o.runs {
 		run.history = history
 	}

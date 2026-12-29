@@ -62,6 +62,9 @@ type Orchestrator struct {
 	runs         []*Orchestrator // Over several languages or projects: one for each, in place of lang, parser and analyzer
 	label        string          // In one of runs: its name in messages
 	coverageTurn *sync.Mutex     // In one of runs: held while its test suite runs
+
+	historyHead string // When watching: the commit that history was read at
+	reuse       *reuse // Shared by all runs; nil unless this is for watching
 }
 
 // New creates a new Orchestrator with the given configuration.
@@ -77,13 +80,17 @@ type Orchestrator struct {
 // The targetPath is used for language auto-detection when config.Language is "auto".
 // Returns an error if component creation fails.
 func New(cfg *config.Config, targetPath string) (*Orchestrator, error) {
+	return newOrchestrator(cfg, targetPath, nil)
+}
+
+func newOrchestrator(cfg *config.Config, targetPath string, reuse *reuse) (*Orchestrator, error) {
 	partial := partialRun(cfg)
 	if partial != "" {
 		// Coverage is whole-project: partial runs include it only on request.
 		cfg.Analysis.EnableCoverage = cfg.Analysis.Diff.WithCoverage
 	}
 
-	o := &Orchestrator{config: cfg, status: status.NewReporter(&cfg.Output), stderr: os.Stderr}
+	o := &Orchestrator{config: cfg, status: status.NewReporter(&cfg.Output), stderr: os.Stderr, reuse: reuse}
 	if err := o.setUpLanguages(targetPath); err != nil {
 		return nil, err
 	}
@@ -139,6 +146,10 @@ func (o *Orchestrator) setUpLanguage(lang language.Language, targetPath string) 
 	detectorRunner, err := rules.NewRunner(lang.DetectorRunner(&cfg.Analysis), cfg.CustomRules, lang.Name(), targetPath)
 	if err != nil {
 		return err
+	}
+	if o.reuse != nil {
+		o.parser = o.reuse.parser(o.parser, lang.Name(), cfg.Analysis.Workers)
+		detectorRunner = o.reuse.detectors(detectorRunner, o.label)
 	}
 	coverageRunner := lang.CoverageRunner(&cfg.Analysis, o.status)
 	if o.coverageTurn != nil {

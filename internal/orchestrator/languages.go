@@ -63,6 +63,7 @@ func (o *Orchestrator) newRuns(root *config.Config, targetPath string, units []u
 			project:      u.project,
 			label:        label,
 			coverageTurn: &coverageTurn,
+			reuse:        o.reuse,
 		}
 		if err := run.setUpUnit(root, u, targetPath); err != nil {
 			return err
