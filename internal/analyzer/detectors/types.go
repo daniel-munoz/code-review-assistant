@@ -1,5 +1,7 @@
 package detectors
 
+import "time"
+
 // Issue represents a code quality issue found during analysis
 type Issue struct {
 	Severity  string   `json:"severity"`           // "warning", "info", "error"
@@ -13,4 +15,26 @@ type Issue struct {
 	Threshold int      `json:"threshold"`          // Threshold value
 	Language  string   `json:"language,omitempty"` // Set only with --language all or --project all
 	Projects  []string `json:"projects,omitempty"` // Set only with --project all; an issue in a shared file can have several
+
+	// Blame is nil, and absent from JSON, without --include-blame, for an issue
+	// without a file, and when the history doesn't tell.
+	Blame *Blame `json:"blame,omitempty"`
+}
+
+// Blame says who wrote the lines that an issue is about.
+type Blame struct {
+	// Introduced is the commit that wrote most of the lines. This is the best
+	// guess for the commit that caused the issue. Nil if the commit is older
+	// than a shallow clone.
+	Introduced *LineChange `json:"introduced,omitempty"`
+
+	LastChanged *LineChange `json:"last_changed,omitempty"` // The latest change to any of the lines
+}
+
+// LineChange is a commit that changed lines, or an edit that isn't committed.
+type LineChange struct {
+	Commit      string    `json:"commit,omitempty"` // Full hash
+	Author      string    `json:"author,omitempty"`
+	Date        time.Time `json:"date,omitzero"`
+	Uncommitted bool      `json:"uncommitted,omitempty"` // Then there is nothing else
 }

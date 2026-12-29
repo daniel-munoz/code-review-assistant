@@ -14,6 +14,12 @@ import (
 // analyzer/detectors.Issue, simplifying the API surface.
 type Issue = detectors.Issue
 
+// IssueBlame and LineChange are aliases like Issue.
+type (
+	IssueBlame = detectors.Blame
+	LineChange = detectors.LineChange
+)
+
 // AnalysisResult contains the complete analysis results for a codebase.
 //
 // This is the primary output type from the Analyzer.Analyze() method. It aggregates:
@@ -40,6 +46,7 @@ type AnalysisResult struct {
 	Dependencies   *DependencyReport `json:"dependencies,omitempty"`
 	Churn          *ChurnReport      `json:"churn,omitempty"`
 	Hotspots       *HotspotReport    `json:"hotspots,omitempty"`
+	Blame          *BlameReport      `json:"blame,omitempty"`  // Set only with --include-blame
 	Scope          *Scope            `json:"scope,omitempty"`  // Set only for diff-based runs
 	Preset         string            `json:"preset,omitempty"` // Active preset label; empty when none
 

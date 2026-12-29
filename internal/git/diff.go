@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -183,14 +184,25 @@ func runGit(dir string, args ...string) (string, error) {
 
 // runGitEnv is runGit with an environment of its own.
 func runGitEnv(dir string, env []string, args ...string) (string, error) {
+	out, err := runGitInput(dir, env, nil, args...)
+	if err != nil {
+		err = fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
+	}
+	return out, err
+}
+
+// runGitInput is runGitEnv for a command that reads from stdin. Its errors
+// don't name the command.
+func runGitInput(dir string, env []string, stdin io.Reader, args ...string) (string, error) {
 	cmd := exec.Command("git", args...)
 	cmd.Dir = dir
 	cmd.Env = env
+	cmd.Stdin = stdin
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	if err != nil {
-		return "", fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
+		return "", fmt.Errorf("%w: %s", err, strings.TrimSpace(stderr.String()))
 	}
 	return string(out), nil
 }

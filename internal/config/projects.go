@@ -113,6 +113,8 @@ var (
 		"hotspot_count":             wholeRunOnly,
 		"hotspot_churn_weight":      wholeRunOnly,
 		"hotspot_complexity_weight": wholeRunOnly,
+
+		"include_blame": wholeRunOnly,
 	}
 )
 

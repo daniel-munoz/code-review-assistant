@@ -112,7 +112,8 @@ func (p part) tag() {
 	}
 }
 
-// merge puts the parts together, without changing them.
+// merge puts the parts together, without changing them. Blame is not there yet:
+// it is added to the merged issues.
 func merge(projectPath string, parts []part) *AnalysisResult {
 	merged := &AnalysisResult{
 		ProjectPath:  projectPath,

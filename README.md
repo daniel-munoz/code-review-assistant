@@ -37,6 +37,7 @@ A comprehensive CLI tool that analyzes codebases to provide actionable insights 
 - **Long Function Detection**: Flag functions that may need refactoring
 - **Code Churn**: Shows which files changed most in the git history, for their size ([details](#code-churn))
 - **Hotspots**: Ranks the files that change often and are complex, with a recommendation for each ([details](#hotspots))
+- **Blame**: Shows who introduced and last changed each issue, on request ([details](#blame))
 
 ### Anti-Pattern Detection
 
@@ -293,7 +294,7 @@ projects:
 | `language` | no | As in the `language` setting. Default: detected |
 | `shared` | no | Directories whose files belong to this project too |
 | `exclude_patterns` | no | More patterns to skip, relative to the project |
-| `analysis` | no | Settings of the main `analysis` section for this project only, except `exclude_patterns`, `workers`, the [churn](#code-churn) settings other than `churn_threshold`, and the [hotspot](#hotspots) settings other than `hotspot_threshold` |
+| `analysis` | no | Settings of the main `analysis` section for this project only, except `exclude_patterns`, `workers`, the [churn](#code-churn) settings other than `churn_threshold`, the [hotspot](#hotspots) settings other than `hotspot_threshold`, and `include_blame` |
 
 - Files in a `shared` directory are checked with the limits of each project that lists it. Totals count them once, and so does the list of issues. An issue that only one project's limits flag belongs to that project only.
 - Command-line flags win over the settings of a project. `analysis.exclude_patterns` applies to every project, relative to the analyzed directory.
@@ -470,6 +471,7 @@ Function exceeds length threshold · Lines: 53 (threshold: 50)
 
 - CRA doesn't change your code: `f` only opens the editor. An editor that CRA doesn't know opens the file without going to the line.
 - Coverage is off, because the tests would run again after every fix. `--enable-coverage` turns it on.
+- With `analysis.include_blame: true`, each issue also shows who introduced it and who last changed the code. See [Blame](#blame).
 - `review` needs a terminal. Set `NO_COLOR` to turn off its colors.
 
 #### Ignored Issues
@@ -620,6 +622,56 @@ In JSON, each file has its score and `result.hotspots` has the list. Both are ab
 }
 ```
 
+### Blame
+
+With `--include-blame`, each issue shows the commit that introduced it and the one that last changed the code, with author and date. They come from `git blame`.
+
+```bash
+code-review-assistant analyze . --include-blame
+code-review-assistant analyze . --include-blame --branch=main --changed-lines   # only what this branch changed
+```
+
+```
+⚠️  [WARNING] Function exceeds complexity threshold
+  File: internal/app.go:42
+  Function: Run
+  Complexity: 14 (threshold: 10)
+  Introduced: 3f9c2ab by Ana Núñez on 2026-03-01
+  Last changed: 81d04e7 by Luis Vega on 2026-11-20
+```
+
+- **Introduced** is the commit that wrote most of the lines that the issue is about: a line, a function or a whole file. For too many parameters, it is the first line of the function. This is a best guess. A function that grew over many commits has no single one that made it too long, and blame knows only who wrote the lines that are there now.
+- **Last changed** is the latest commit that changed any of those lines. Code that isn't committed shows as not committed yet.
+- **Issues by Author** counts the issues by the author of the commit that introduced them. Console and Markdown reports list the first 10 authors. In the HTML report, a name links to the author's issues, and there is a filter for it.
+- Changes of whitespace don't count. Renamed files keep their history, and so do lines that a commit moved from one file to another.
+- One person with several names or addresses counts as one if the repository has a [`.mailmap`](https://git-scm.com/docs/gitmailmap). To skip commits that only reformat code, list them in a file and set git's `blame.ignoreRevsFile`.
+- It works with every kind of run, also with `--quick` and the diff flags. Only `--dep-graph-format` ignores it.
+- [Ignored issues](#ignored-issues) are left out here too, so they don't count for their author. `--no-ignore` brings them back.
+- Git runs once for each file with issues, several at a time. That adds little to a run that measures coverage, but it can take longer than everything else in one that doesn't.
+- In a shallow clone, issues older than the clone have an unknown author, and CRA prints a note. In CI, fetch the full history: with `actions/checkout`, set `fetch-depth: 0`.
+- Reports with blame contain people's names, also the ones that `--save-report` stores. That is why it is off by default. `analysis.include_blame: true` turns it on for every run, and then [`review`](#reviewing-issues) shows the commits of each issue as well.
+
+In JSON, each issue has its commits and `result.blame` has the authors. In SARIF, each result has the same `blame` in its `properties`:
+
+```json
+{
+  "issues": [{
+    "type": "high_complexity", "file": "internal/app.go", "line": 42,
+    "blame": {
+      "introduced": { "commit": "3f9c2ab...", "author": "Ana Núñez", "date": "2026-03-01T10:12:00+01:00" },
+      "last_changed": { "commit": "81d04e7...", "author": "Luis Vega", "date": "2026-11-20T17:40:00Z" }
+    }
+  }],
+  "blame": {
+    "authors": [{ "author": "Ana Núñez", "issues": 12, "errors": 0, "warnings": 5, "info": 7 }],
+    "uncommitted_issues": 2,
+    "unknown_issues": 1
+  }
+}
+```
+
+A change that isn't committed is `{ "uncommitted": true }`. `introduced` or the whole `blame` is absent when the history doesn't tell.
+
 ### HTML Dashboard
 
 `--format html` writes a single page that you can open, email or attach to a build:
@@ -627,7 +679,7 @@ In JSON, each file has its score and `result.hotspots` has the list. Both are ab
 - **Search** covers issues, table rows, heatmap files and package details. Every word must match, in any order.
 - **Languages**: with `--language all`, a tab for each language switches the numbers, tables, charts, treemap, heatmap and dependency graph to that language. The historical trends always cover all of them.
 - **Projects**: with `--project all`, a menu does the same for each project. The page shows one language or one project, not a combination.
-- **Issue filters** narrow the list by severity, detector and file path. A path without wildcards matches anywhere (`reporter`). A glob matches from a directory or file name to the end of the path (`*_test.go`, `internal/**/*.go`), and only `**` crosses directories.
+- **Issue filters** narrow the list by severity, detector and file path, and by author with [`--include-blame`](#blame). A path without wildcards matches anywhere (`reporter`). A glob matches from a directory or file name to the end of the path (`*_test.go`, `internal/**/*.go`), and only `**` crosses directories.
 - **Shareable links**: the search, the filters and the chosen language or project are kept in the URL, for example `dashboard.html#severity=error&file=internal/**`.
 - **Sorting**: click a column header, and click it again to reverse the order.
 - **Navigation**: sections fold, and most numbers at the top link to their details. The error, warning and info counts also filter the issues.
@@ -1021,6 +1073,9 @@ analysis:
   hotspot_threshold: 50          # Score from 0 to 100 (0 = off)
   hotspot_count: 10              # Files to list
 
+  # Blame, from git blame (reports then name the authors)
+  include_blame: false           # Show who introduced and last changed each issue
+
 output:
   format: "console"              # Output format: console, markdown, json, html
   verbose: false                 # Show detailed per-file metrics
@@ -1077,6 +1132,7 @@ comparison:
 | `analysis.hotspot_count` | `10` | a whole number, 1 or more | 1 to 100 | Hotspots to list |
 | `analysis.hotspot_churn_weight` | `1` | a number, 0.1 to 10 | 0.1 to 10 | How much the commits count in the score |
 | `analysis.hotspot_complexity_weight` | `1` | a number, 0.1 to 10 | 0.1 to 10 | How much the complexity counts in the score |
+| `analysis.include_blame` | `false` | true or false |  | Show who introduced and last changed each issue ([blame](#blame)) |
 | `analysis.workers` | `0` | a whole number, 0 or more | 0 to 256 | Files analyzed at once (0 = one per CPU, 1 = sequential) |
 | `output.format` | `console` | `console`, `markdown`, `md`, `json`, `html`, `sarif` |  | Report format |
 | `output.verbose` | `false` | true or false |  | Show per-file details |
@@ -1330,6 +1386,9 @@ code-review-assistant analyze [path] [flags]
 **Hotspot Flags** (see [Hotspots](#hotspots)):
 - `--hotspot-threshold` - Score from 0 to 100 before a file is reported (default: 50, 0 = off)
 - `--hotspot-count` - How many hotspots to list (default: 10)
+
+**Blame Flag** (see [Blame](#blame)):
+- `--include-blame` - Show who introduced and last changed each issue, from git blame (default: false)
 
 **Output & Storage Flags:**
 - `--format, -f` - Output format: console, markdown, json, html, sarif (default: console)

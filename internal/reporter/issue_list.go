@@ -75,6 +75,9 @@ func (mr *MarkdownReporter) writeIssueList(issues []*analyzer.Issue) {
 		if label, value := IssueDetail(issue); label != "" {
 			fmt.Fprintf(mr.output, "  - **%s:** %s\n", label, value)
 		}
+		for _, d := range BlameDetails(issue) {
+			fmt.Fprintf(mr.output, "  - **%s:** %s\n", d.Label, d.markdown())
+		}
 
 		fmt.Fprintf(mr.output, "\n")
 	}

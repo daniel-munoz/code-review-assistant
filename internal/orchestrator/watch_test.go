@@ -171,6 +171,21 @@ func TestRerun_ReadsTheHistoryAgainAfterACommit(t *testing.T) {
 	assert.Equal(t, 2, o.Result().Churn.Commits)
 }
 
+// The issues of an unchanged file are used again, but not their blame.
+func TestRerun_ReadsBlameAgain(t *testing.T) {
+	dir := newWatchedProject(t)
+	gitT(t, dir, "init", "-q")
+	o := newWatched(t, dir, func(cfg *config.Config) { cfg.Analysis.IncludeBlame = true })
+	rerun(t, o, dir)
+	assert.Equal(t, 2, o.Result().Blame.Uncommitted)
+
+	gitT(t, dir, "add", "-A")
+	gitT(t, dir, "commit", "-q", "-m", "first")
+	assert.Zero(t, rerun(t, o, dir).Analyzed)
+	assert.Zero(t, o.Result().Blame.Uncommitted)
+	assert.Len(t, o.Result().Blame.Authors, 1)
+}
+
 func appendFile(t *testing.T, path, text string) {
 	t.Helper()
 	data, err := os.ReadFile(path)

@@ -89,6 +89,13 @@ type sarifResult struct {
 	Level     string          `json:"level"`
 	Message   sarifMessage    `json:"message"`
 	Locations []sarifLocation `json:"locations"`
+
+	Properties *sarifProperties `json:"properties,omitempty"`
+}
+
+// sarifProperties holds what SARIF has no field for.
+type sarifProperties struct {
+	Blame *analyzer.IssueBlame `json:"blame"`
 }
 
 type sarifLocation struct {
@@ -106,6 +113,13 @@ type sarifArtifactLocation struct {
 
 type sarifRegion struct {
 	StartLine int `json:"startLine"`
+}
+
+func newSARIFProperties(issue *analyzer.Issue) *sarifProperties {
+	if issue.Blame == nil {
+		return nil
+	}
+	return &sarifProperties{Blame: issue.Blame}
 }
 
 // SARIFReporter implements Reporter for SARIF 2.1.0 output, consumed by
@@ -170,6 +184,7 @@ func (sr *SARIFReporter) buildLog(result *analyzer.AnalysisResult) sarifLog {
 				ArtifactLocation: sarifArtifactLocation{URI: relativeURI(issue.File, base)},
 				Region:           sarifRegion{StartLine: line},
 			}}},
+			Properties: newSARIFProperties(issue),
 		})
 	}
 

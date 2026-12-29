@@ -50,6 +50,9 @@ const (
 	DefaultHotspotWeight    = 1.0 // Of churn, and of complexity
 )
 
+// DefaultIncludeBlame leaves git blame out, because reports with it name people.
+const DefaultIncludeBlame = false
+
 // Reporting and calculation constants
 const (
 	TopFilesLimit            = 10   // Number of largest files to report

@@ -170,3 +170,14 @@ func TestReview_NeedsATerminal(t *testing.T) {
 	assert.Contains(t, out, "review needs a terminal")
 	assert.NotContains(t, out, "Usage:")
 }
+
+func TestReview_ShowsBlameFromConfig(t *testing.T) {
+	dir := ignoreRepo(t)
+	write(t, dir, "config.yaml", "analysis:\n  include_blame: true\n")
+	s := startInTerminal(t, dir, nil, craBinary(t), "review", "--since=HEAD~1")
+	s.waitFor("a/a.go:3   F")
+	s.waitFor("Introduced and last changed: ")
+	s.waitFor(prompt)
+	s.press("q")
+	s.exits()
+}
