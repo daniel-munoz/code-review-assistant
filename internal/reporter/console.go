@@ -29,10 +29,11 @@ const ruleWidth = 60
 // 5. Issues list (sorted by severity)
 // 6. Largest files
 // 7. Most complex functions
-// 8. Test coverage report
-// 9. Dependency analysis
-// 10. Detailed comparison (verbose mode)
-// 11. Per-file details (verbose mode)
+// 8. Code churn
+// 9. Test coverage report
+// 10. Dependency analysis
+// 11. Detailed comparison (verbose mode)
+// 12. Per-file details (verbose mode)
 //
 // Printing logic is split across:
 // - console.go (this file): Main struct and Report() orchestration
@@ -102,6 +103,9 @@ func (cr *ConsoleReporter) Report(result *analyzer.AnalysisResult, comp *compari
 		cr.printMostComplexFunctions(result.Metrics.MostComplexFunctions)
 		fmt.Println()
 	}
+
+	// Code Churn
+	cr.printChurn(result.Churn)
 
 	// Coverage Report
 	if result.Coverage != nil {

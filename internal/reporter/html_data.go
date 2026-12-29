@@ -234,6 +234,7 @@ func formatIssueTypeForChart(issueType string) string {
 		"large_file":               "Large File",
 		"long_function":            "Long Function",
 		"high_complexity":          "High Complexity",
+		"high_churn":               "High Churn",
 		"too_many_parameters":      "Too Many Params",
 		"deep_nesting":             "Deep Nesting",
 		"too_many_returns":         "Too Many Returns",

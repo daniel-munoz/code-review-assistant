@@ -172,21 +172,22 @@ func TestNew_DependencyGraphExportNeedsOneLanguage(t *testing.T) {
 
 func TestRun_AutoSuggestsAll(t *testing.T) {
 	const note = "Note: analyzing only Go, but this project also has JavaScript/TypeScript; use --language all to analyze every language\n"
-	noCoverage := func(language string) func(*config.Config) {
+	languageOnly := func(language string) func(*config.Config) {
 		return func(cfg *config.Config) {
 			cfg.Language = language
 			cfg.Analysis.EnableCoverage = false
+			cfg.Analysis.EnableChurn = false // it adds its own note when CI checks out a shallow clone
 		}
 	}
 
-	auto := runDiffJSON(t, polyglot, config.DiffConfig{}, noCoverage("auto"))
+	auto := runDiffJSON(t, polyglot, config.DiffConfig{}, languageOnly("auto"))
 	assert.Equal(t, note, auto.stderr)
 	assert.Nil(t, auto.result.Languages, "auto still analyzes one language")
 	assert.Equal(t, 2, auto.result.TotalFiles)
 
-	assert.Empty(t, runDiffJSON(t, polyglot, config.DiffConfig{}, noCoverage("go")).stderr)
-	assert.Empty(t, runDiffJSON(t, polyglot, config.DiffConfig{}, noCoverage("all")).stderr)
-	assert.Empty(t, runDiffJSON(t, filepath.Join("..", "..", "testdata", "sample"), config.DiffConfig{}, noCoverage("auto")).stderr)
+	assert.Empty(t, runDiffJSON(t, polyglot, config.DiffConfig{}, languageOnly("go")).stderr)
+	assert.Empty(t, runDiffJSON(t, polyglot, config.DiffConfig{}, languageOnly("all")).stderr)
+	assert.Empty(t, runDiffJSON(t, filepath.Join("..", "..", "testdata", "sample"), config.DiffConfig{}, languageOnly("auto")).stderr)
 }
 
 func TestRunAll_WarnsWhenTheLanguagesDiffer(t *testing.T) {

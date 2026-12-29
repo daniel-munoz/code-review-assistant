@@ -35,6 +35,7 @@ A comprehensive CLI tool that analyzes codebases to provide actionable insights 
 - **Cyclomatic Complexity**: Complexity calculation with configurable thresholds
 - **Large File Detection**: Identify files exceeding size thresholds
 - **Long Function Detection**: Flag functions that may need refactoring
+- **Code Churn**: Shows which files changed most in the git history, for their size ([details](#code-churn))
 
 ### Anti-Pattern Detection
 
@@ -283,7 +284,7 @@ projects:
 | `language` | no | As in the `language` setting. Default: detected |
 | `shared` | no | Directories whose files belong to this project too |
 | `exclude_patterns` | no | More patterns to skip, relative to the project |
-| `analysis` | no | Settings of the main `analysis` section for this project only, except `exclude_patterns` and `workers` |
+| `analysis` | no | Settings of the main `analysis` section for this project only, except `exclude_patterns`, `workers` and the [churn](#code-churn) settings other than `churn_threshold` |
 
 - Files in a `shared` directory are checked with the limits of each project that lists it. Totals count them once, and so does the list of issues. An issue that only one project's limits flag belongs to that project only.
 - Command-line flags win over the settings of a project. `analysis.exclude_patterns` applies to every project, relative to the analyzed directory.
@@ -439,6 +440,44 @@ repos:
 - To change the options, set `args`, which replaces the default `[--fail-on=error]`. For example, `args: [backend, --fail-on=warning]` analyzes a subdirectory and blocks on warnings.
 - pre-commit hides the output of hooks that pass. Set `verbose: true` on the hook to see warnings that don't block; it prints the full report.
 
+### Code Churn
+
+A full run in a git repository measures how much each analyzed file changed in the last 90 days. Files that keep changing are often the ones where bugs and unclear design hide.
+
+```bash
+code-review-assistant analyze .                            # last 90 days
+code-review-assistant analyze . --churn-days 365           # last year
+code-review-assistant analyze . --churn-days 0 --churn-max-commits 200   # last 200 commits
+code-review-assistant analyze . --enable-churn=false       # leave it out
+```
+
+- **Churn** is the lines added plus the lines removed, as a percentage of the lines that the file has now. A 100-line file with 200 lines added and 50 removed has 250%. A new file starts at about 100%.
+- Every format has it. Console, Markdown and HTML reports list the 10 files with the highest churn, with their commits and lines. SARIF has only the issues.
+- A file above `analysis.churn_threshold` (default: 300%) that at least 3 commits changed is a `high_churn` issue. Its severity is `info`, so it never makes `--fail-on` fail a build.
+- `analysis.churn_exclude_patterns` leaves files out of churn only, relative to the analyzed directory. By default those are migrations and generated files. Files that `exclude_patterns` skips are not measured either.
+- A renamed file keeps its history. Merge commits and uncommitted changes don't count. In a subdirectory, only the commits that touch it do.
+- Diff runs, `--quick` and `--dep-graph-format` leave churn out, and so does a directory that isn't in a git repository.
+- A shallow clone lacks the older commits. CRA then measures what is there and prints a note. In CI, fetch the full history: with `actions/checkout`, set `fetch-depth: 0`.
+- With `--project all`, every project is measured over the same commits, and can have a `churn_threshold` of its own.
+
+In JSON, each file has its numbers and `result.churn` has the totals. They are absent when churn was not measured, and a file without changes has zeros:
+
+```json
+{
+  "files": [{ "path": "internal/app.go", "churn": { "commits": 9, "lines_added": 310, "lines_removed": 140, "churn_percent": 187.5 } }],
+  "churn": {
+    "days": 90,
+    "commits": 64,
+    "files_changed": 31,
+    "lines_added": 4200,
+    "lines_removed": 1900,
+    "top_files": [{ "path": "internal/app.go", "commits": 9, "lines_added": 310, "lines_removed": 140, "churn_percent": 187.5 }]
+  }
+}
+```
+
+`max_commits` is there if you set a limit, and `shallow_clone` is `true` if commits are missing.
+
 ### HTML Dashboard
 
 `--format html` writes a single page that you can open, email or attach to a build:
@@ -486,8 +525,8 @@ code-review-assistant analyze . --dep-graph-format svg --dep-graph-types interna
 
 `--format sarif` writes a [SARIF 2.1.0](https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html) report that GitHub code scanning and [reviewdog](https://github.com/reviewdog/reviewdog) turn into inline pull request annotations.
 
-- One rule per check, with stable IDs: `too-many-parameters`, `high-complexity`, `long-function`, `deep-nesting`, `too-many-returns`, `magic-number`, `duplicate-error-handling`, `large-file`, `non-null-assertion`, `run-blocking`.
-- Severities map to SARIF levels: `error` → `error`, `warning` → `warning`, `info` → `note`. File-level findings (such as `large-file`) point at line 1.
+- One rule per check, with stable IDs: `too-many-parameters`, `high-complexity`, `long-function`, `deep-nesting`, `too-many-returns`, `magic-number`, `duplicate-error-handling`, `large-file`, `high-churn`, `non-null-assertion`, `run-blocking`.
+- Severities map to SARIF levels: `error` → `error`, `warning` → `warning`, `info` → `note`. File-level findings (such as `large-file` and `high-churn`) point at line 1.
 - Paths are relative to the git repository root, so annotations land on the right lines even when you analyze a subdirectory.
 - Project-level findings (low coverage, too many imports or external dependencies, circular dependencies, low comment ratio) have no file location, so they are **not** included in SARIF. Use another format to see them.
 
@@ -830,6 +869,11 @@ analysis:
   detect_circular_deps: true     # Detect circular dependencies
   detect_duplicate_errors: true  # Detect repetitive error handling
 
+  # Code churn, from the git history
+  enable_churn: true             # Measure how much each file changed
+  churn_days: 90                 # Days of history (0 = all)
+  churn_threshold: 300           # Changed lines, as a percentage of the file's lines (0 = off)
+
 output:
   format: "console"              # Output format: console, markdown, json, html
   verbose: false                 # Show detailed per-file metrics
@@ -877,6 +921,11 @@ comparison:
 | `analysis.max_imports` | `10` | a whole number, 0 or more | 1 to 100 | Imports allowed per package |
 | `analysis.max_external_dependencies` | `10` | a whole number, 0 or more | 0 to 200 | External dependencies allowed per package |
 | `analysis.detect_circular_deps` | `true` | true or false |  | Report circular dependencies |
+| `analysis.enable_churn` | `true` | true or false |  | Measure [code churn](#code-churn) |
+| `analysis.churn_days` | `90` | a whole number, 0 or more | 0 to 3650 | Days of git history to measure (0 = all) |
+| `analysis.churn_max_commits` | `0` | a whole number, 0 or more | 0 to 100000 | Latest commits to measure (0 = no limit) |
+| `analysis.churn_threshold` | `300` | a whole number, 0 or more | 0 to 5000 | Changed lines before a file is reported, as a percentage of its lines (0 = off) |
+| `analysis.churn_exclude_patterns` | `**/migrations/**`, `**/generated/**`, `**/*.generated.*`, `**/*_pb2.py` | a list of text |  | Glob patterns to leave out of churn only |
 | `analysis.workers` | `0` | a whole number, 0 or more | 0 to 256 | Files analyzed at once (0 = one per CPU, 1 = sequential) |
 | `output.format` | `console` | `console`, `markdown`, `md`, `json`, `html`, `sarif` |  | Report format |
 | `output.verbose` | `false` | true or false |  | Show per-file details |
@@ -1043,13 +1092,14 @@ code-review-assistant analyze . --preset=strict --branch=origin/main --format sa
 | `min_coverage_threshold` | 30 | 50 | 80 |
 | `max_imports` | 15 | 10 | 7 |
 | `max_external_dependencies` | 15 | 10 | 7 |
+| `churn_threshold` | 500 | 300 | 200 |
 | `detect_magic_numbers` | false | true | true |
 | `detect_duplicate_errors` | false | true | true |
 | `detect_non_null_assertions` | true | true | true |
 | `detect_run_blocking` | true | true | true |
 | `detect_circular_deps` | true | true | true |
 
-`standard` is the same as the built-in defaults. A preset sets only these keys: it never changes whether coverage runs, exclude patterns, workers, output, storage or comparison settings.
+`standard` is the same as the built-in defaults. A preset sets only these keys: it never changes whether coverage runs or churn is measured, exclude patterns, workers, output, storage or comparison settings.
 
 **Choosing a preset.** Pass `--preset=<name>`, set `CRA_PRESET=<name>`, or put `preset: <name>` in a config file. Names are case-insensitive. Unknown names fail before analysis starts.
 
@@ -1102,7 +1152,7 @@ code-review-assistant analyze [path] [flags]
 - `--diff-file` - Analyze only files changed by a patch file (e.g. `--diff-file=patch.diff`)
 - `--changed-lines` - With a diff flag, report only issues in changed code. See [Changed Lines Only](#changed-lines-only)
 - `--diff-context` - With `--changed-lines`, lines around a change that count as changed (default: 3)
-- `--quick` - Per-file checks only: skip coverage and dependency analysis. The run isn't saved or compared
+- `--quick` - Per-file checks only: skip coverage, dependency analysis and churn. The run isn't saved or compared
 - `--with-coverage` - Run coverage analysis in diff mode
 - `--with-deps` - Run dependency analysis in diff mode (parses the whole project)
 - `--fail-on` - Exit non-zero when issues at or above this severity are found: none, warning, error (default: none). See [Exit Codes](#exit-codes)
@@ -1111,6 +1161,12 @@ code-review-assistant analyze [path] [flags]
 - `--large-file-threshold` - Override large file threshold in lines (default: 500)
 - `--long-function-threshold` - Override long function threshold in lines (default: 50)
 - `--complexity-threshold` - Override cyclomatic complexity threshold (default: 10)
+
+**Code Churn Flags** (see [Code Churn](#code-churn)):
+- `--enable-churn` - Measure how much each file changed in the git history (default: true)
+- `--churn-days` - Days of history to measure (default: 90, 0 = all)
+- `--churn-max-commits` - Measure at most this many of the latest commits (default: 0 = no limit)
+- `--churn-threshold` - Changed lines before a file is reported, as a percentage of its size (default: 300, 0 = off)
 
 **Output & Storage Flags:**
 - `--format, -f` - Output format: console, markdown, json, html, sarif (default: console)
@@ -1421,7 +1477,7 @@ code-review-assistant/
 │   ├── reporter/                 # Report formatting
 │   ├── rules/                    # Custom rules from the config file
 │   ├── storage/                  # Persistent storage
-│   ├── git/                      # Git diffs, index and metadata
+│   ├── git/                      # Git diffs, index, history and metadata
 │   ├── hooks/                    # Git hook scripts and their installer
 │   ├── source/                   # Reads the files to analyze (staged content for --staged)
 │   ├── orchestrator/             # Pipeline coordination
@@ -1552,7 +1608,7 @@ code-review-assistant analyze . --save-report --storage-path /custom/path
 Future enhancements will be prioritized based on user feedback:
 
 - Additional language support (Rust, C#, etc.)
-- Git history integration and code churn detection
+- Hotspots: files with both high churn and high complexity
 - Multi-repository analysis
 - Custom rules engine with plugin support
 

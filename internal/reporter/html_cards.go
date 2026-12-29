@@ -37,6 +37,7 @@ type StatCard struct {
 type StatCards struct {
 	Summary      []StatCard
 	Metrics      []StatCard
+	Churn        []StatCard
 	Coverage     []StatCard
 	Dependencies []StatCard
 	Issues       []StatCard
@@ -48,6 +49,7 @@ func buildStatCards(data *TemplateData) StatCards {
 	return StatCards{
 		Summary:      summaryCards(data),
 		Metrics:      metricsCards(data),
+		Churn:        churnCards(data),
 		Coverage:     coverageCards(data),
 		Dependencies: dependencyCards(data),
 		Issues:       issueCards(data),

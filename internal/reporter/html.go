@@ -124,6 +124,9 @@ type TemplateData struct {
 	// Numbers at the top of each section
 	Cards StatCards
 
+	// Code churn
+	Churn *analyzer.ChurnReport
+
 	// Coverage
 	Coverage *analyzer.CoverageReport
 
@@ -212,6 +215,7 @@ func (hr *HTMLReporter) buildView(result *analyzer.AnalysisResult) *TemplateData
 		Metrics:        result.Metrics,
 		Issues:         result.Issues,
 		IssueCount:     len(result.Issues),
+		Churn:          result.Churn,
 		Coverage:       result.Coverage,
 		Dependencies:   result.Dependencies,
 		Files:          result.Files,
@@ -268,6 +272,8 @@ func (hr *HTMLReporter) templateFuncs() template.FuncMap {
 	return template.FuncMap{
 		"formatNumber":     formatNumber,
 		"formatFloat":      formatFloat,
+		"formatChurn":      formatChurn,
+		"noChurn":          func() string { return noChurn },
 		"severityIcon":     severityIcon,
 		"severityClass":    severityClass,
 		"issueTypeLabel":   formatIssueType,

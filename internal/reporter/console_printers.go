@@ -354,6 +354,9 @@ func (cr *ConsoleReporter) printFileDetails(files []*analyzer.FileAnalysis) {
 			file.Metrics.BlankLines)
 		fmt.Printf("  Functions: %d\n", len(file.Metrics.Functions))
 		fmt.Printf("  Comment Ratio: %.1f%%\n", file.Metrics.CommentRatio()*100)
+		if file.Churn != nil {
+			fmt.Printf("  Churn: %s\n", describeChurn(file.Churn))
+		}
 
 		if file.LargeFile {
 			fmt.Println("  ⚠️  Large file")

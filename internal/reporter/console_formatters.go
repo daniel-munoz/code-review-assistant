@@ -82,6 +82,7 @@ var issueTypeLabels = map[string]string{
 	"low_coverage":             "Coverage",
 	"too_many_imports":         "Imports",
 	"too_many_external_deps":   "External Dependencies",
+	"high_churn":               "Churn",
 	"magic_number":             "", // These don't need value formatting
 	"duplicate_error_handling": "",
 	"circular_dependency":      "",

@@ -20,6 +20,9 @@ func issueDetail(issue *analyzer.Issue) (label, value string) {
 	case issue.Type == "low_comment_ratio":
 		label = "Current"
 		value = fmt.Sprintf("%d%% (recommended: >%d%%)", issue.Value, issue.Threshold)
+	case issue.Type == highChurn:
+		label = formatIssueType(issue.Type)
+		value = fmt.Sprintf("%d%% (threshold: %d%%)", issue.Value, issue.Threshold)
 	case hasValue(issue):
 		label = formatIssueType(issue.Type)
 	}
