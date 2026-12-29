@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/daniel-munoz/code-review-assistant/internal/constants"
 	"github.com/daniel-munoz/code-review-assistant/internal/coverage"
 )
 
@@ -82,73 +83,86 @@ func collectPackages(groups []jacocoGroup, packages []jacocoPackage) []jacocoPac
 	return all
 }
 
-// parseReports reads JaCoCo/Kover XML reports and produces per-package
-// coverage of the source files with the given extension. Duplicate packages across reports are merged by summing their
-// LINE counters before computing the percentage.
-func parseReports(extension string, paths []string) ([]*coverage.PackageCoverage, error) {
-	tallies := make(map[string]*lineTally)
-	otherFiles := false
+// packageTallies holds the lines of each package, by name.
+type packageTallies map[string]*lineTally
 
-	for _, path := range paths {
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return nil, fmt.Errorf("failed to read coverage report %s: %w", path, err)
-		}
-
-		var report jacocoReport
-		if err := xml.Unmarshal(data, &report); err != nil {
-			return nil, fmt.Errorf("failed to parse coverage report %s: %w", path, err)
-		}
-
-		for _, pkg := range collectPackages(report.Groups, report.Packages) {
-			counters, ok := pkg.countersFor(extension)
-			if !ok {
-				otherFiles = true
-				continue
-			}
-			// JaCoCo names packages with slashes: com/example/alpha
-			name := strings.ReplaceAll(pkg.Name, "/", ".")
-			if name == "" {
-				name = RootPackage
-			}
-			tally, ok := tallies[name]
-			if !ok {
-				tally = &lineTally{}
-				tallies[name] = tally
-			}
-			for _, counter := range counters {
-				if counter.Type == "LINE" {
-					tally.covered += counter.Covered
-					tally.missed += counter.Missed
-					tally.hasLine = true
-				}
-			}
+// add counts the lines of pkg in files with the extension, and reports whether
+// the package has any.
+func (t packageTallies) add(pkg jacocoPackage, extension string) bool {
+	counters, ok := pkg.countersFor(extension)
+	if !ok {
+		return false
+	}
+	// JaCoCo names packages with slashes: com/example/alpha
+	name := strings.ReplaceAll(pkg.Name, "/", ".")
+	if name == "" {
+		name = RootPackage
+	}
+	tally := t[name]
+	if tally == nil {
+		tally = &lineTally{}
+		t[name] = tally
+	}
+	for _, counter := range counters {
+		if counter.Type == "LINE" {
+			tally.covered += counter.Covered
+			tally.missed += counter.Missed
+			tally.hasLine = true
 		}
 	}
+	return true
+}
 
-	if len(tallies) == 0 && otherFiles {
-		return nil, fmt.Errorf("no coverage of %s files in reports: %s", extension, strings.Join(paths, ", "))
+// coverage returns the percentage of covered lines. A package without lines to
+// measure is skipped.
+func (t packageTallies) coverage() []*coverage.PackageCoverage {
+	var results []*coverage.PackageCoverage
+	for name, tally := range t {
+		result := &coverage.PackageCoverage{PackagePath: name}
+		if total := tally.covered + tally.missed; tally.hasLine && total > 0 {
+			result.Coverage = float64(tally.covered) / float64(total) * constants.PercentageMultiplier
+		} else {
+			result.Skipped = true
+		}
+		results = append(results, result)
+	}
+	sort.Slice(results, func(i, j int) bool { return results[i].PackagePath < results[j].PackagePath })
+	return results
+}
+
+// parseReports reads JaCoCo/Kover XML reports and produces per-package
+// coverage of the source files with the given extension. Duplicate packages
+// across reports are merged by summing their LINE counters before computing the
+// percentage.
+func parseReports(extension string, paths []string) ([]*coverage.PackageCoverage, error) {
+	tallies := packageTallies{}
+	missing := "packages found"
+	for _, path := range paths {
+		packages, err := readReport(path)
+		if err != nil {
+			return nil, err
+		}
+		for _, pkg := range packages {
+			if !tallies.add(pkg, extension) {
+				missing = "of " + extension + " files"
+			}
+		}
 	}
 	if len(tallies) == 0 {
-		return nil, fmt.Errorf("no coverage packages found in reports: %s", strings.Join(paths, ", "))
+		return nil, fmt.Errorf("no coverage %s in reports: %s", missing, strings.Join(paths, ", "))
 	}
+	return tallies.coverage(), nil
+}
 
-	var results []*coverage.PackageCoverage
-	for name, tally := range tallies {
-		total := tally.covered + tally.missed
-		if !tally.hasLine || total <= 0 {
-			results = append(results, &coverage.PackageCoverage{
-				PackagePath: name,
-				Skipped:     true,
-			})
-			continue
-		}
-		results = append(results, &coverage.PackageCoverage{
-			PackagePath: name,
-			Coverage:    float64(tally.covered) / float64(total) * 100,
-		})
+// readReport returns the packages of a JaCoCo/Kover XML report.
+func readReport(path string) ([]jacocoPackage, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read coverage report %s: %w", path, err)
 	}
-
-	sort.Slice(results, func(i, j int) bool { return results[i].PackagePath < results[j].PackagePath })
-	return results, nil
+	var report jacocoReport
+	if err := xml.Unmarshal(data, &report); err != nil {
+		return nil, fmt.Errorf("failed to parse coverage report %s: %w", path, err)
+	}
+	return collectPackages(report.Groups, report.Packages), nil
 }

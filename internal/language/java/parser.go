@@ -114,14 +114,16 @@ func newFunction(node *sitter.Node, content []byte, typeName string) *parser.Fun
 // countParameters counts the parameters of a method. A compact constructor
 // takes the components of its record.
 func countParameters(method *sitter.Node, content []byte) int {
+	owner := method
 	if method.Kind() == "compact_constructor_declaration" {
-		body := method.Parent()
-		if body == nil || body.Parent() == nil {
-			return 0
+		for owner != nil && owner.Kind() != "record_declaration" {
+			owner = owner.Parent()
 		}
-		method = body.Parent()
 	}
-	list := method.ChildByFieldName("parameters")
+	var list *sitter.Node
+	if owner != nil { // Broken code can have the constructor without its record
+		list = owner.ChildByFieldName("parameters")
+	}
 	if list == nil {
 		return 0
 	}

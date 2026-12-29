@@ -90,7 +90,7 @@ func findExecutable(projectPath, tool, binary, wrapper, windowsWrapper string) (
 		if err != nil || info.IsDir() {
 			continue
 		}
-		if runtime.GOOS != "windows" && info.Mode()&0o111 == 0 {
+		if runtime.GOOS != "windows" && info.Mode()&anyExecutable == 0 {
 			return "", fmt.Errorf("found %s but it is not executable; run: chmod +x %s", path, path)
 		}
 		return path, nil
@@ -101,6 +101,9 @@ func findExecutable(projectPath, tool, binary, wrapper, windowsWrapper string) (
 	return "", &coverage.UnavailableError{Reason: fmt.Sprintf("no %s wrapper (%s) in %s and no %s binary on PATH; add the wrapper or install %s",
 		tool, wrapper, projectPath, binary, tool)}
 }
+
+// anyExecutable has the permission bits that let someone run a file.
+const anyExecutable = 0o111
 
 func isFile(path string) bool {
 	info, err := os.Stat(path)
@@ -245,18 +248,28 @@ func (r *CoverageRunner) run(projectPath string, tool buildTool) (string, error)
 		// may be truncated, but we only need the report files.
 		return out, nil
 	}
-	what := strings.ToLower(tool.name()) + " " + tool.goal()
 	if ctx.Err() == context.DeadlineExceeded {
-		return out, fmt.Errorf("%s %w after %s", what, errTimedOut, r.timeout)
+		return out, fmt.Errorf("%s %w after %s", describe(tool), errTimedOut, r.timeout)
 	}
-	cause := tool.explain(out)
+	return out, failure(tool, out, err)
+}
+
+// describe names what a tool runs, such as "gradle jacocoTestReport".
+func describe(tool buildTool) string {
+	return strings.ToLower(tool.name()) + " " + tool.goal()
+}
+
+// failure wraps the error of a failed run with its cause, if known, and the end
+// of its output.
+func failure(tool buildTool, output string, err error) error {
+	cause := tool.explain(output)
 	if cause == "" {
-		cause = what + " failed"
+		cause = describe(tool) + " failed"
 	}
-	if tail := outputTail(out); tail != "" {
-		return out, fmt.Errorf("%s: %w\n%s", cause, err, tail)
+	if tail := outputTail(output); tail != "" {
+		return fmt.Errorf("%s: %w\n%s", cause, err, tail)
 	}
-	return out, fmt.Errorf("%s: %w", cause, err)
+	return fmt.Errorf("%s: %w", cause, err)
 }
 
 // outputTail returns the last portion of build output for error messages.

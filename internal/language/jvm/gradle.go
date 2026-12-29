@@ -75,9 +75,12 @@ var koverApplyRes = []*regexp.Regexp{
 	regexp.MustCompile(`\balias\s*\(\s*libs\.plugins\.[\w.]*kover`),
 }
 
+// classFileOffset is what a class file's major version adds to the JDK release.
+const classFileOffset = 44
+
 // unsupportedClassFileRe matches the Groovy failure produced when the JVM
-// running Gradle is newer than that Gradle release supports. The captured
-// class file major version maps to a JDK release as (major - 44).
+// running Gradle is newer than that Gradle release supports. It captures the
+// class file major version.
 var unsupportedClassFileRe = regexp.MustCompile(`Unsupported class file major version (\d+)`)
 
 func stripComments(s string) string {
@@ -201,7 +204,7 @@ func (b *gradleBuild) explain(output string) string {
 	}
 	if m := unsupportedClassFileRe.FindStringSubmatch(output); m != nil {
 		major, _ := strconv.Atoi(m[1])
-		return fmt.Sprintf("gradle %s failed: this project's Gradle release cannot run on the current JDK (Java %d); set JAVA_HOME to an older JDK this Gradle version supports", b.task.name, major-44)
+		return fmt.Sprintf("gradle %s failed: this project's Gradle release cannot run on the current JDK (Java %d); set JAVA_HOME to an older JDK this Gradle version supports", b.task.name, major-classFileOffset)
 	}
 	return ""
 }

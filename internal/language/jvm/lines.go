@@ -29,7 +29,7 @@ func CountLines(content []byte) (total, code, comment, blank int) {
 			comment++
 		case bytes.HasPrefix(trimmed, []byte("/*")):
 			comment++
-			if !bytes.Contains(trimmed[2:], []byte("*/")) {
+			if !bytes.Contains(bytes.TrimPrefix(trimmed, []byte("/*")), []byte("*/")) {
 				inBlockComment = true
 			}
 		default:

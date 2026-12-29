@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	sitter "github.com/tree-sitter/go-tree-sitter"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
 )
@@ -123,4 +124,20 @@ func TestCountParameters_IgnoresNestedCommas(t *testing.T) {
 	require.Len(t, metrics.Functions, 2)
 	assert.Equal(t, 3, metrics.Functions[0].Parameters)
 	assert.Equal(t, 1, metrics.Functions[1].Parameters)
+}
+
+// Half-written code must never stop the analysis.
+func TestParseFile_CodeCutOffAnywhere(t *testing.T) {
+	source, err := os.ReadFile(filepath.Join("..", "..", "..", "testdata", "java", "Sample.java"))
+	require.NoError(t, err)
+	p := NewParser(1)
+	for end := range source {
+		for _, part := range [][]byte{source[:end], source[end:]} {
+			tree := parseTree(p.language, part)
+			walkMethods(tree.RootNode(), part, "", func(node *sitter.Node, typeName string) {
+				newFunction(node, part, typeName)
+			})
+			tree.Close()
+		}
+	}
 }
