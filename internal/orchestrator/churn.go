@@ -18,7 +18,7 @@ const fetchHistory = "fetch the full history to measure it (with actions/checkou
 // gets a note otherwise.
 func (o *Orchestrator) readHistory(targetPath string) {
 	cfg := &o.config.Analysis
-	if !cfg.EnableChurn || partialRun(o.config) != "" {
+	if !cfg.EnableChurn || partialRun(o.config) != "" || o.historyIsCurrent(targetPath) {
 		return
 	}
 	o.status.Update("[CHURN] Reading the git history...")
@@ -42,6 +42,17 @@ func (o *Orchestrator) readHistory(targetPath string) {
 	for _, run := range o.runs {
 		run.history = history
 	}
+}
+
+// historyIsCurrent reports whether the history from the last run can be used
+// again, when watching: only commits change it. It also notes the commit.
+func (o *Orchestrator) historyIsCurrent(targetPath string) bool {
+	if o.reuse == nil {
+		return false
+	}
+	last := o.historyHead
+	o.historyHead = git.ExtractInfo(targetPath).Commit
+	return o.history != nil && last == o.historyHead
 }
 
 // checkShallow says so when a shallow clone lacks part of the period, and
