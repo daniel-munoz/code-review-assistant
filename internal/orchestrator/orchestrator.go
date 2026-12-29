@@ -105,6 +105,9 @@ func New(cfg *config.Config, targetPath string) (*Orchestrator, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to create reporter: %w", err)
 	}
+	if htmlReporter, ok := r.(*reporter.HTMLReporter); ok {
+		htmlReporter.WithComplexityLimit(cfg.Analysis.ComplexityThreshold)
+	}
 	o.reporter = r
 
 	// Partial runs are kept out of history: no storage, no comparison.

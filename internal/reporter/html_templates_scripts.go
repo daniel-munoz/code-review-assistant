@@ -186,6 +186,10 @@ const htmlTemplateScripts = `
         drawDependencyGraph(chartData.dependencyGraph);
         {{end}}
     </script>
+    {{if .ChartData.Treemap}}
+    <script>
+{{treemapScript}}    </script>
+    {{end}}
     {{with .ChartData.Trends}}{{if .Runs}}
     <script>
 {{trendsScript}}    </script>

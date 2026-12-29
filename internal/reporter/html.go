@@ -21,6 +21,8 @@ type HTMLReporter struct {
 	output  io.Writer
 	storage storage.Storage // Optional storage for historical trends
 	trends  TrendSettings
+
+	complexityLimit int // For one function. 0 means the default
 }
 
 // NewHTMLReporter creates a new HTMLReporter
@@ -40,6 +42,12 @@ func (hr *HTMLReporter) WithStorage(store storage.Storage) *HTMLReporter {
 // WithTrendSettings sets what the trend charts show as stable, and their threshold lines
 func (hr *HTMLReporter) WithTrendSettings(settings TrendSettings) *HTMLReporter {
 	hr.trends = settings
+	return hr
+}
+
+// WithComplexityLimit sets the complexity at which the heatmaps turn red
+func (hr *HTMLReporter) WithComplexityLimit(limit int) *HTMLReporter {
+	hr.complexityLimit = limit
 	return hr
 }
 
@@ -181,7 +189,7 @@ func (hr *HTMLReporter) buildTemplateData(result *analyzer.AnalysisResult, comp 
 
 // addChartData fills in the chart data, with the trends if there is a storage.
 func (hr *HTMLReporter) addChartData(data *TemplateData, result *analyzer.AnalysisResult) {
-	data.ChartData = buildChartData(result)
+	data.ChartData = buildChartData(result, hr.complexityLimit)
 	if data.ChartData == nil {
 		return
 	}
@@ -218,6 +226,7 @@ func (hr *HTMLReporter) templateFuncs() template.FuncMap {
 		"dashboardScript": dashboardScript,
 		"dashboardStyles": dashboardStyles,
 		"graphScript":     graphScript,
+		"treemapScript":   treemapScript,
 		"trendsScript":    trendsScript,
 		"trendIcon":       trendIcon,
 		"trendClass":      trendClass,

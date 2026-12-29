@@ -287,3 +287,71 @@ details.section > summary .section-title {
     vertical-align: middle;
     border-top: 2px dashed var(--danger);
 }
+
+/* Directory treemap */
+#treemap {
+    margin-top: 2rem;
+    scroll-margin-top: 8rem;
+}
+
+#treemap-path {
+    display: flex;
+    flex-wrap: wrap;
+    list-style: none;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+#treemap-path li + li::before {
+    content: '/';
+    padding: 0 0.5rem;
+    color: var(--text-secondary);
+}
+
+.treemap-crumb {
+    font: inherit;
+    color: #1d4ed8;
+    background: none;
+    border: none;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+#treemap-status {
+    flex: 1 1 auto;
+}
+
+#treemap-canvas svg {
+    display: block;
+}
+
+.treemap-dir {
+    cursor: pointer;
+}
+
+.treemap-tile:focus {
+    outline: none;
+}
+
+.treemap-tile:hover > rect,
+.treemap-tile:focus-visible > rect {
+    stroke: var(--text);
+    stroke-width: 5px;
+}
+
+.treemap-tooltip {
+    position: fixed;
+    z-index: 30;
+    max-width: min(24rem, calc(100vw - 1rem));
+    padding: 0.5rem 0.75rem;
+    font-size: 0.8125rem;
+    color: white;
+    background: var(--text);
+    border-radius: 0.375rem;
+    overflow-wrap: anywhere;
+    pointer-events: none;
+}
+
+.treemap-tooltip div:first-child {
+    font-weight: 700;
+}

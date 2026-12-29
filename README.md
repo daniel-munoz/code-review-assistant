@@ -319,10 +319,11 @@ repos:
 - **Shareable links**: the search and filters are kept in the URL, for example `dashboard.html#severity=error&file=internal/**`.
 - **Sorting**: click a column header, and click it again to reverse the order.
 - **Navigation**: sections fold, and most numbers at the top link to their details. The error, warning and info counts also filter the issues.
+- **Complexity by directory**: a treemap with a tile for every directory that has source files. Size is lines of code, without comments and blank lines. Color is the average complexity per function: green at 0, yellow at half of `analysis.complexity_threshold`, and red from that limit on. The heatmap of files uses the same colors. Hover over a tile for details, click a directory to open it and see its files, and use the path above the map to go back. The arrow keys and Enter work too. **Download SVG** and **Download PNG** save the directory that is open, which is not part of the link.
 - **Dependency graph**: checkboxes show or hide internal, external and standard library packages. It starts with internal ones only. Click a package to highlight what it imports and what imports it. Circular dependencies are red, and the layout is the same every time. These choices are not part of the link.
 - **Historical trends**: with storage on (`--save-report`) and at least one earlier run, each metric has its own chart, with this report as the latest run. See below.
 
-Search, filters and sorting work offline. The charts load Chart.js and vis-network from a CDN. Without JavaScript, all the tables and issues are still there.
+Search, filters, sorting and the directory treemap work offline. The other charts load Chart.js and vis-network from a CDN. Without JavaScript, all the tables and issues are still there.
 
 The historical trends cover average complexity, issues, coverage, lines and functions:
 

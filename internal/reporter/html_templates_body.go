@@ -333,11 +333,28 @@ const htmlTemplateBody = `{{define "stat-cards"}}<div class="stats-grid">
                 {{end}}
             </div>
 
+            {{if .ChartData.Treemap}}
+            <div id="treemap" hidden>
+                <h3 class="chart-title">🗺️ Complexity by Directory</h3>
+                <p style="color: var(--text-secondary); font-size: 0.9rem; margin-bottom: 1rem;">
+                    Each tile is the files directly in one directory. Its size is the lines of code and its color the average complexity. Dark outlines group the directories below the open one. Click a directory to open it and see its files.
+                </p>
+                <nav aria-label="Open directory"><ol id="treemap-path"></ol></nav>
+                <div class="filters">
+                    <span id="treemap-status" role="status"></span>
+                    <button type="button" class="button" id="treemap-svg">Download SVG</button>
+                    <button type="button" class="button" id="treemap-png">Download PNG</button>
+                </div>
+                <div id="treemap-canvas"></div>
+                <div class="treemap-tooltip" id="treemap-tooltip" hidden></div>
+            </div>
+            {{end}}
+
             {{if .ChartData.Heatmap}}
             <div style="margin-top: 2rem;">
                 <h3 class="chart-title">📁 Complexity Heatmap</h3>
                 <p style="color: var(--text-secondary); font-size: 0.9rem; margin-bottom: 1rem;">
-                    Each cell represents a file. Color indicates complexity, size indicates lines of code. Hover for details.
+                    Each cell represents a file. Color indicates complexity, from green to red at the limit for one function{{with .ChartData.Treemap}} ({{.Scale.Limit}}){{end}}, size indicates lines of code. Hover for details.
                 </p>
                 <div class="heatmap-grid" data-group>
                     {{range .ChartData.Heatmap}}
