@@ -13,6 +13,7 @@ type ChartData struct {
 	CoverageBreakdown *CoverageBreakdownData  `json:"coverageBreakdown"`
 	IssueCounts       *IssueCountData         `json:"issueCounts"`
 	Heatmap           []*HeatmapCell          `json:"heatmap"`
+	Treemap           *TreemapData            `json:"treemap,omitempty"`
 	DependencyGraph   *DependencyGraphData    `json:"dependencyGraph"`
 	Trends            *TrendChartData         `json:"trends,omitempty"`
 }
@@ -84,16 +85,19 @@ type GraphEdge struct {
 	Width int    `json:"width"`           // 1-3
 }
 
-// buildChartData transforms AnalysisResult into chart-ready data
-func buildChartData(result *analyzer.AnalysisResult) *ChartData {
+// buildChartData transforms AnalysisResult into chart-ready data. The heatmaps
+// are colored by the complexity limit for one function.
+func buildChartData(result *analyzer.AnalysisResult, complexityLimit int) *ChartData {
 	if result == nil {
 		return nil
 	}
 
+	scale := newComplexityScale(complexityLimit)
 	data := &ChartData{
 		ComplexityDist: buildComplexityDistribution(result),
 		IssueCounts:    buildIssueCountData(result.Issues),
-		Heatmap:        buildHeatmapData(result),
+		Heatmap:        buildHeatmapData(result, scale),
+		Treemap:        buildTreemapData(result, scale),
 	}
 
 	// Only build coverage breakdown if coverage data exists
@@ -242,7 +246,7 @@ func formatIssueTypeForChart(issueType string) string {
 }
 
 // buildHeatmapData creates heatmap cells for file complexity visualization
-func buildHeatmapData(result *analyzer.AnalysisResult) []*HeatmapCell {
+func buildHeatmapData(result *analyzer.AnalysisResult, scale *ComplexityScale) []*HeatmapCell {
 	if result == nil || len(result.Files) == 0 {
 		return nil
 	}
@@ -263,7 +267,7 @@ func buildHeatmapData(result *analyzer.AnalysisResult) []*HeatmapCell {
 		avgComplexity := float64(totalComplexity) / float64(len(file.Metrics.Functions))
 
 		// Determine color based on complexity
-		color := getComplexityColor(avgComplexity)
+		color := scale.Color(avgComplexity)
 
 		// Determine relative size (1-5) based on LOC
 		size := getRelativeSize(file.Metrics.TotalLines)
@@ -293,22 +297,6 @@ func buildHeatmapData(result *analyzer.AnalysisResult) []*HeatmapCell {
 	}
 
 	return cells
-}
-
-// getComplexityColor returns a color based on average complexity
-func getComplexityColor(complexity float64) string {
-	switch {
-	case complexity <= 5:
-		return "#10b981" // Green
-	case complexity <= 10:
-		return "#84cc16" // Light green
-	case complexity <= 15:
-		return "#f59e0b" // Yellow/Orange
-	case complexity <= 20:
-		return "#fb923c" // Orange
-	default:
-		return "#ef4444" // Red
-	}
 }
 
 // getRelativeSize returns a size class (1-5) based on lines of code

@@ -122,3 +122,10 @@ func TestAnalyzeCLI_HTMLTrendsUseTheSettings(t *testing.T) {
 	assert.Contains(t, res.stdout, "→ Stable")
 	assert.NotContains(t, res.stdout, "↑ Increasing")
 }
+
+// Without storage and in a partial run too, since the heatmap needs neither.
+func TestAnalyzeCLI_HTMLHeatmapUsesTheComplexityLimit(t *testing.T) {
+	res := runCRA(t, fixtureRepo(t), "--quick", "--format=html", "--complexity-threshold=7")
+	require.Equal(t, 0, res.exitCode, res.stderr)
+	assert.Contains(t, res.stdout, `"scale":{"limit":7,`)
+}

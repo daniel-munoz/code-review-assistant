@@ -286,8 +286,7 @@ const htmlTemplateHeader = `<!DOCTYPE html>
             transition: transform 0.2s, box-shadow 0.2s;
             position: relative;
             overflow: hidden;
-            color: white;
-            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+            color: var(--text);
         }
 
         .heatmap-cell:hover {

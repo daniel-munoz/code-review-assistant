@@ -222,7 +222,7 @@ func TestBuildHeatmapData(t *testing.T) {
 		},
 	}
 
-	cells := buildHeatmapData(result)
+	cells := buildHeatmapData(result, newComplexityScale(10))
 
 	require.NotNil(t, cells)
 	assert.Len(t, cells, 3) // Fourth file excluded (no functions)
@@ -234,51 +234,26 @@ func TestBuildHeatmapData(t *testing.T) {
 	assert.Equal(t, 5.0, handlerCell.Complexity) // avg (4+6)/2
 	assert.Equal(t, 150, handlerCell.LOC)
 	assert.Equal(t, 2, handlerCell.Functions)
-	assert.Equal(t, "#10b981", handlerCell.Color) // Green (complexity <= 5)
+	assert.Equal(t, "#facc15", handlerCell.Color) // Yellow (half the limit)
 	assert.Equal(t, 3, handlerCell.Size)          // 100-200 lines
 
 	// Verify utils.go cell
 	utilsCell := cells[1]
 	assert.Equal(t, "utils.go", utilsCell.FileName)
 	assert.Equal(t, 10.0, utilsCell.Complexity) // avg (12+8)/2
-	assert.Equal(t, "#84cc16", utilsCell.Color) // Light green (complexity <= 10)
+	assert.Equal(t, "#ef4444", utilsCell.Color) // Red (at the limit)
 
 	// Verify main.go cell
 	mainCell := cells[2]
 	assert.Equal(t, "main.go", mainCell.FileName)
 	assert.Equal(t, 22.0, mainCell.Complexity)
-	assert.Equal(t, "#ef4444", mainCell.Color) // Red (complexity > 20)
+	assert.Equal(t, "#ef4444", mainCell.Color) // Red (over the limit)
 	assert.Equal(t, 5, mainCell.Size)          // 400+ lines
 }
 
 func TestBuildHeatmapData_Nil(t *testing.T) {
-	cells := buildHeatmapData(nil)
+	cells := buildHeatmapData(nil, newComplexityScale(10))
 	assert.Nil(t, cells)
-}
-
-func TestGetComplexityColor(t *testing.T) {
-	tests := []struct {
-		complexity float64
-		expected   string
-	}{
-		{1.0, "#10b981"},   // Green
-		{5.0, "#10b981"},   // Green
-		{7.0, "#84cc16"},   // Light green
-		{10.0, "#84cc16"},  // Light green
-		{12.0, "#f59e0b"},  // Yellow/Orange
-		{15.0, "#f59e0b"},  // Yellow/Orange
-		{18.0, "#fb923c"},  // Orange
-		{20.0, "#fb923c"},  // Orange
-		{25.0, "#ef4444"},  // Red
-		{100.0, "#ef4444"}, // Red
-	}
-
-	for _, tt := range tests {
-		t.Run(formatFloat(tt.complexity), func(t *testing.T) {
-			result := getComplexityColor(tt.complexity)
-			assert.Equal(t, tt.expected, result)
-		})
-	}
 }
 
 func TestGetRelativeSize(t *testing.T) {
@@ -390,7 +365,7 @@ func TestBuildChartData(t *testing.T) {
 		},
 	}
 
-	data := buildChartData(result)
+	data := buildChartData(result, 10)
 
 	require.NotNil(t, data)
 	assert.NotNil(t, data.ComplexityDist)
@@ -402,7 +377,7 @@ func TestBuildChartData(t *testing.T) {
 }
 
 func TestBuildChartData_Nil(t *testing.T) {
-	data := buildChartData(nil)
+	data := buildChartData(nil, 10)
 	assert.Nil(t, data)
 }
 
@@ -424,7 +399,7 @@ func TestBuildChartData_MinimalResult(t *testing.T) {
 		// No coverage, no dependencies
 	}
 
-	data := buildChartData(result)
+	data := buildChartData(result, 10)
 
 	require.NotNil(t, data)
 	assert.NotNil(t, data.ComplexityDist)
