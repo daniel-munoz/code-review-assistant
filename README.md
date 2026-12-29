@@ -23,6 +23,7 @@ A comprehensive CLI tool that analyzes codebases to provide actionable insights 
 
 - **Automatic Detection**: Detects project language from manifest files (`go.mod`, `pyproject.toml`, `requirements.txt`, `setup.py`, `package.json`, `tsconfig.json`, `build.gradle`, `build.gradle.kts`)
 - **Explicit Selection**: Use `--language` flag to specify language manually
+- **Several Languages at Once**: `--language all` analyzes every language in a project and combines the results ([details](#several-languages-in-one-project))
 - **Extensible Architecture**: Language provider system makes adding new languages straightforward
 
 ### Code Metrics & Analysis
@@ -194,6 +195,48 @@ code-review-assistant analyze . --language javascript
 code-review-assistant analyze . --language kotlin
 ```
 
+### Several Languages in One Project
+
+```bash
+# Every supported language in the project, in one report
+code-review-assistant analyze . --language all
+```
+
+Auto-detection picks one language. If the project root also has the manifest file of another one, a full run prints a note that suggests `--language all`.
+
+- A language is included if the project has at least one source file for it. It needs no manifest file, so a `scripts/` directory with Python files counts, and so do test fixtures unless you exclude them. Files without a supported language, such as a Makefile, are ignored.
+- The default excludes of a language apply only to its own files. Your own `exclude_patterns` apply to all of them, and so do directories with installed packages: `node_modules`, a top-level `vendor`, `venv`, `.venv`, `site-packages`, `.tox` and `.gradle`.
+- Averages are over all functions, and average coverage is over all packages with coverage results. Thresholds are the same for every language, and `--fail-on` looks at the issues of all of them.
+- Languages are analyzed in parallel (one at a time with `--workers=1`), but their test suites run one after another. If coverage or dependency analysis fails for one language, a warning says so and the others still report.
+- Test suites and dependency analysis start at the analyzed directory, so a Go module in `backend/` with its own `go.mod` needs a separate run.
+- Console and Markdown reports add a table of the languages and group the issues by language. The HTML dashboard has a tab for each language. SARIF needs no change, since each result has a file.
+- `--compare` and `trends` use the combined numbers, and say so when the runs cover different languages. `--dep-graph-format` needs a single language.
+
+In JSON, the usual fields hold the combined results. Each file, issue, package and circular dependency has a `language`, and `result.languages` has the numbers of each one:
+
+```json
+{
+  "total_files": 120,
+  "issues": [{ "type": "long_function", "file": "web/app.ts", "language": "javascript" }],
+  "languages": [
+    {
+      "language": "go",
+      "display_name": "Go",
+      "total_files": 80,
+      "total_lines": 9000,
+      "total_code_lines": 7000,
+      "total_functions": 410,
+      "issue_count": 12,
+      "metrics": { "average_complexity": 3.1 },
+      "coverage": { "average_coverage": 81.5, "low_coverage_count": 2 },
+      "dependencies": { "total_packages": 14, "circular_dependency_count": 0 }
+    }
+  ]
+}
+```
+
+The example leaves out some fields: `metrics` has the same ones as the combined `metrics`. `coverage` and `dependencies` are absent for a language without results. None of these fields appear without `--language all`.
+
 ### Output Formats
 
 ```bash
@@ -315,8 +358,9 @@ repos:
 `--format html` writes a single page that you can open, email or attach to a build:
 
 - **Search** covers issues, table rows, heatmap files and package details. Every word must match, in any order.
+- **Languages**: with `--language all`, a tab for each language switches the numbers, tables, charts, treemap, heatmap and dependency graph to that language. The historical trends always cover all of them.
 - **Issue filters** narrow the list by severity, detector and file path. A path without wildcards matches anywhere (`reporter`). A glob matches from a directory or file name to the end of the path (`*_test.go`, `internal/**/*.go`), and only `**` crosses directories.
-- **Shareable links**: the search and filters are kept in the URL, for example `dashboard.html#severity=error&file=internal/**`.
+- **Shareable links**: the search, the filters and the open language tab are kept in the URL, for example `dashboard.html#severity=error&file=internal/**`.
 - **Sorting**: click a column header, and click it again to reverse the order.
 - **Navigation**: sections fold, and most numbers at the top link to their details. The error, warning and info counts also filter the issues.
 - **Complexity by directory**: a treemap with a tile for every directory that has source files. Size is lines of code, without comments and blank lines. Color is the average complexity per function: green at 0, yellow at half of `analysis.complexity_threshold`, and red from that limit on. The heatmap of files uses the same colors. Hover over a tile for details, click a directory to open it and see its files, and use the path above the map to go back. The arrow keys and Enter work too. **Download SVG** and **Download PNG** save the directory that is open, which is not part of the link.
@@ -405,14 +449,14 @@ Copy-ready workflows with every option explained are in [`examples/workflows/`](
 | `cra-pull-request.yml` | `pull_request` | Changed files only; all inputs listed with their defaults |
 | `cra-scheduled.yml` | `schedule`, `workflow_dispatch` | Whole project, never fails the run |
 | `cra-manual.yml` | `workflow_dispatch` | Choose diff base, preset and fail-on when you run it |
-| `cra-polyglot.yml` | `pull_request` | Matrix with one job per language |
+| `cra-polyglot.yml` | `pull_request` | Matrix with one job per language, for languages with a path of their own |
 
 **Inputs** (all optional):
 
 | Input | Default | Description |
 |-------|---------|-------------|
 | `path` | `.` | Directory to analyze |
-| `language` | `auto` | `go`, `python`, `javascript`, `kotlin`, or `auto`. One language per run |
+| `language` | `auto` | `go`, `python`, `javascript`, `kotlin`, `auto` for the detected one, or `all` for [every language](#several-languages-in-one-project) |
 | `preset` | | `strict`, `standard`, `relaxed`, or a path to a preset YAML file |
 | `config` | | Path to a CRA config file (default: `./config.yaml` if present) |
 | `diff-base` | | Ref to diff against. Empty: `origin/<base branch>` on pull requests, whole project otherwise |
@@ -614,7 +658,7 @@ The generated file lists every setting with its default, commented out, so it ch
 # Optional preset: strict, standard, relaxed, or a path (see Presets below)
 # preset: standard
 
-# Language selection (auto, go, python, javascript, kotlin)
+# Language selection (auto, all, go, python, javascript, kotlin)
 language: "auto"
 
 analysis:
@@ -675,7 +719,7 @@ comparison:
 
 | Setting | Default | Valid values | Typical | Meaning |
 |---|---|---|---|---|
-| `language` | `auto` | `auto`, `go`, `python`, `javascript`, `kotlin` |  | Language to analyze |
+| `language` | `auto` | `auto`, `all`, `go`, `python`, `javascript`, `kotlin` |  | Language to analyze |
 | `preset` | none | text |  | Built-in preset name or path to a preset file |
 | `analysis.exclude_patterns` | `vendor/**`, `**/*_test.go`, `**/testdata/**`, `**/*.pb.go` | a list of text |  | Glob patterns to skip |
 | `analysis.large_file_threshold` | `500` | a whole number, 0 or more | 50 to 5000 | Lines before a file is reported |
@@ -803,7 +847,7 @@ custom_rules:
 - A pattern is matched against the whole file. `^` and `$` match at every line, `\s` and `[^x]` can match a line break, and `.` does so only with `(?s)`.
 - Add `(?i)` to ignore case.
 - An issue has the line where the match starts. Comments and strings are searched too.
-- Rules only see the files that CRA analyzes: the project's language, without the files that `analysis.exclude_patterns` or the language's defaults skip. By default that leaves out Go test files, for example.
+- Rules only see the files that CRA analyzes: those of the project's language (all of them with `--language all`), without the files that `analysis.exclude_patterns` or the language's defaults skip. By default that leaves out Go test files, for example.
 - A mistake in a rule, such as an invalid pattern, stops the run. `config validate` finds it without running an analysis.
 
 ### AST rules
@@ -831,7 +875,7 @@ custom_rules:
 
 | Key | Required | Meaning |
 |---|---|---|
-| `language` | yes | `go`, `python`, `javascript` (also for TypeScript) or `kotlin`. The rule is skipped in projects of another language |
+| `language` | yes | `go`, `python`, `javascript` (also for TypeScript) or `kotlin`. The rule is skipped when that language is not analyzed |
 | `query` | yes | A tree-sitter query. `validate-rules --tree <file>` shows the node types and fields it can use |
 | `message` | yes | Text of the issue. `{name}` is the code that `@name` captured |
 
@@ -903,7 +947,7 @@ code-review-assistant analyze [path] [flags]
 ```
 
 **Language Flags:**
-- `--language, -l` - Language to analyze: auto, go, python, javascript, kotlin (default: auto)
+- `--language, -l` - Language to analyze: auto, go, python, javascript, kotlin, or all for [every language in the project](#several-languages-in-one-project) (default: auto)
 
 **Preset Flag:**
 - `--preset` - Analysis preset: strict, standard, relaxed, or a path to a preset YAML file (see [Presets](#presets))
@@ -1011,6 +1055,7 @@ New fields may be added, but these keep their names and meaning:
 ```
 
 - `runs` is ordered oldest first. A metric that a run didn't measure is `null`. `coverage_incomplete` is true when the coverage covers only part of the project.
+- A run made with `--language all` also has `languages`, a list such as `["go", "python"]`.
 - `trends` has the same five keys as `metrics`. `direction` is `improving`, `stable`, `worsening`, `increasing`, `decreasing` or `unknown`, and `runs` counts the runs that measured the metric.
 - `first` and `latest` are `null` when no run measured the metric, `change` when the direction is unknown, and `percent_change` also when the first value is 0.
 - `notes` holds messages for people, such as too few runs or runs made with different presets.
@@ -1341,7 +1386,7 @@ with two caveats:
   frontend in the same repo) will be detected as JavaScript, since `package.json`
   is checked first.
 
-In both cases, use `--language kotlin` (or `--language javascript`) to override.
+In both cases, use `--language kotlin` (or `--language javascript`) to override. In the second, `--language all` covers both.
 
 ### Storage Issues
 

@@ -5,7 +5,8 @@
 # A --preset flag or CRA_PRESET env var overrides this file instead.
 # preset: standard
 
-# Language selection (auto, go, python, javascript, kotlin)
+# Language selection (auto, all, go, python, javascript, kotlin)
+# auto picks one language, all analyzes every language in the project
 language: auto
 
 analysis:

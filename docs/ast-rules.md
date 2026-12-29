@@ -152,7 +152,7 @@ A query can hold several patterns, one after the other. A capture that isn't par
 | `javascript` | [tree-sitter-typescript](https://github.com/tree-sitter/tree-sitter-typescript) | JavaScript and TypeScript |
 | `kotlin` | [tree-sitter-kotlin](https://github.com/tree-sitter-grammars/tree-sitter-kotlin) | `.kt` |
 
-- A rule runs only in projects of its language, so a shared config file can hold rules for several.
+- A rule runs only when its language is analyzed, so a shared config file can hold rules for several.
 - JSX nodes, such as `jsx_attribute`, exist only in `.jsx` and `.tsx` files. A rule that uses them skips the others, also `.js` files with JSX.
 - A file with a syntax error is still searched. The part that can't be parsed is an `(ERROR)` node.
 

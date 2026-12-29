@@ -11,4 +11,5 @@ type Issue struct {
 	Message   string `json:"message"`            // Human-readable message
 	Value     int    `json:"value"`              // Actual value (e.g., line count)
 	Threshold int    `json:"threshold"`          // Threshold value
+	Language  string `json:"language,omitempty"` // Set only with --language all
 }

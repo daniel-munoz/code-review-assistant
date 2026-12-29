@@ -46,12 +46,16 @@ func (o *Orchestrator) noteHistorySkipped() {
 	}
 }
 
-// analyzeChanges parses and analyzes the changed files this language covers.
+// analyzeChanges parses and analyzes the changed files this run covers.
 func (o *Orchestrator) analyzeChanges(targetPath string, changes *git.ChangeSet) (*analyzer.AnalysisResult, error) {
 	diff := o.config.Analysis.Diff
 	scope := &analyzer.Scope{Mode: diff.Mode, Ref: diff.Ref, Base: changes.Base, Files: []string{}}
 	if diff.ChangedLines {
 		scope.Lines = newLineScope(diff.Context)
+	}
+
+	if o.languageRuns != nil {
+		return o.analyzeChangesByLanguage(targetPath, changes, scope)
 	}
 
 	changed := o.parseCandidates(targetPath, o.filterChanged(targetPath, changes.Files))
@@ -72,6 +76,27 @@ func (o *Orchestrator) analyzeChanges(targetPath string, changes *git.ChangeSet)
 	if diff.ChangedLines {
 		filterToChangedLines(result, targetPath, changes)
 	}
+	return result, nil
+}
+
+// analyzeChangesByLanguage analyzes the changed files of each language. The
+// scope is for a run without any.
+func (o *Orchestrator) analyzeChangesByLanguage(targetPath string, changes *git.ChangeSet, scope *analyzer.Scope) (*analyzer.AnalysisResult, error) {
+	result, err := o.analyzeLanguages(targetPath, func(run *Orchestrator) (*analyzer.AnalysisResult, error) {
+		result, err := run.analyzeChanges(targetPath, changes)
+		if err != nil || len(result.Scope.Files) == 0 {
+			return nil, err
+		}
+		return result, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if result == nil {
+		result = o.emptyResult(targetPath, scope)
+		result.Languages = []*analyzer.LanguageSummary{}
+	}
+	result.Preset = o.config.Preset
 	return result, nil
 }
 

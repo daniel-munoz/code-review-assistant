@@ -2,7 +2,8 @@
 
 const HEIGHT = 480;
 const PNG_SCALE = 2;
-const { root, scale } = chartData.treemap;
+const { scale } = chartData.treemap;
+let { root } = chartView().treemap;
 const byId = id => document.getElementById(id);
 const canvas = byId('treemap-canvas');
 const crumbs = byId('treemap-path');
@@ -149,3 +150,8 @@ new ResizeObserver(() => {
     width = now;
     open(view);
 }).observe(canvas);
+
+document.addEventListener('languagechange:report', () => {
+    root = view = chartView().treemap.root;
+    if (width > 0) open(root);
+});

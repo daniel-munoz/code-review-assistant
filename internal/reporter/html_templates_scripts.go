@@ -14,11 +14,17 @@ const htmlTemplateScripts = `
         // Chart.js initialization
         const chartData = {{.ChartDataJSON}};
 
+        // chartView returns the charts of the open language tab
+        function chartView() {
+            return (chartData.languages || {})[document.body.dataset.language] || chartData;
+        }
+        const charts = {};
+
         // Complexity Distribution Chart
         {{if .ChartData.ComplexityDist}}
         const complexityCtx = document.getElementById('complexityChart');
         if (complexityCtx && chartData.complexityDist) {
-            new Chart(complexityCtx, {
+            charts.complexity = new Chart(complexityCtx, {
                 type: 'bar',
                 data: {
                     labels: chartData.complexityDist.ranges,
@@ -74,7 +80,7 @@ const htmlTemplateScripts = `
         {{if .ChartData.CoverageBreakdown}}
         const coverageCtx = document.getElementById('coverageChart');
         if (coverageCtx && chartData.coverageBreakdown) {
-            new Chart(coverageCtx, {
+            charts.coverage = new Chart(coverageCtx, {
                 type: 'bar',
                 data: {
                     labels: chartData.coverageBreakdown.packages,
@@ -122,7 +128,7 @@ const htmlTemplateScripts = `
         {{if .ChartData.IssueCounts}}
         const issuesCtx = document.getElementById('issuesChart');
         if (issuesCtx && chartData.issueCounts) {
-            new Chart(issuesCtx, {
+            charts.issues = new Chart(issuesCtx, {
                 type: 'bar',
                 data: {
                     labels: chartData.issueCounts.types,
@@ -180,10 +186,23 @@ const htmlTemplateScripts = `
         }
         {{end}}
 
+        {{if .ChartData.Languages}}
+{{languageChartsScript}}
+        {{end}}
+
         // Dependency Graph Visualization
         {{if .ChartData.DependencyGraph}}
 {{graphScript}}
-        drawDependencyGraph(chartData.dependencyGraph);
+        const showGraph = drawDependencyGraph(chartView().dependencyGraph || chartData.dependencyGraph);
+        {{if .ChartData.Languages}}
+        const showLanguageGraph = () => {
+            const graph = chartView().dependencyGraph;
+            document.getElementById('dependency-graph').hidden = !graph;
+            if (graph) showGraph(graph);
+        };
+        document.addEventListener('languagechange:report', showLanguageGraph);
+        showLanguageGraph();
+        {{end}}
         {{end}}
     </script>
     {{if .ChartData.Treemap}}

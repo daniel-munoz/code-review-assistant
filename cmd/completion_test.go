@@ -34,7 +34,7 @@ func complete(t *testing.T, args ...string) (values []string, directive string) 
 }
 
 func TestCompletion_Values(t *testing.T) {
-	languages := []string{"auto", "go", "python", "javascript", "kotlin"}
+	languages := []string{"auto", "all", "go", "python", "javascript", "kotlin"}
 	formats := []string{"console", "markdown", "json", "html", "sarif"}
 	severities := []string{"none", "warning", "error"}
 	presets := []string{"strict", "standard", "relaxed"}

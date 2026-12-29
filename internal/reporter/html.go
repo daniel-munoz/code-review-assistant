@@ -138,16 +138,61 @@ type TemplateData struct {
 	// Files (verbose mode)
 	Files   []*analyzer.FileAnalysis
 	Verbose bool
+
+	// Views are what the sections show: this data, followed by the data of each
+	// language if there are several. Only the first has Views.
+	Views         []*TemplateData
+	Language      string            // Of a view, empty for the first
+	LanguageName  string            // Of a view, for people
+	LanguageNames map[string]string // By language, nil unless there are several
+	LanguageTable *languageTable
+}
+
+// languageTable compares the languages, with the total last.
+type languageTable struct {
+	Columns []string
+	Rows    [][]string
+	Total   []string
 }
 
 // buildTemplateData constructs the data structure for the HTML template
 func (hr *HTMLReporter) buildTemplateData(result *analyzer.AnalysisResult, comp *comparison.ComparisonResult) *TemplateData {
+	data := hr.buildView(result)
+	data.ProjectName = filepath.Base(result.ProjectPath)
+	data.Scope = formatScope(result.Scope)
+	data.Preset = result.Preset
+	data.Timestamp = time.Now().Format("2006-01-02 15:04:05")
+	data.Comparison = comp
+	data.Detectors = buildDetectorOptions(result.Issues)
+
+	data.Views = []*TemplateData{data}
+	if len(result.Languages) > 0 {
+		hr.addLanguageViews(data, result)
+	}
+	hr.addChartJSON(data, result)
+	return data
+}
+
+// addLanguageViews adds a view and the charts of each language.
+func (hr *HTMLReporter) addLanguageViews(data *TemplateData, result *analyzer.AnalysisResult) {
+	data.LanguageNames = make(map[string]string, len(result.Languages))
+	data.ChartData.Languages = make(map[string]*ChartData, len(result.Languages))
+	for _, l := range result.Languages {
+		view := hr.buildView(result.ForLanguage(l.Language))
+		view.Language, view.LanguageName = l.Language, l.DisplayName
+		data.Views = append(data.Views, view)
+		data.LanguageNames[l.Language] = l.DisplayName
+		data.ChartData.Languages[l.Language] = view.ChartData
+	}
+	rows := languageRows(result)
+	last := len(rows) - 1
+	data.LanguageTable = &languageTable{Columns: languageColumns, Rows: rows[:last], Total: rows[last]}
+}
+
+// buildView prepares the numbers of a result, for all languages or for one.
+func (hr *HTMLReporter) buildView(result *analyzer.AnalysisResult) *TemplateData {
 	data := &TemplateData{
 		ProjectPath:    result.ProjectPath,
-		ProjectName:    filepath.Base(result.ProjectPath),
-		Scope:          formatScope(result.Scope),
-		Preset:         result.Preset,
-		Timestamp:      time.Now().Format("2006-01-02 15:04:05"),
 		TotalFiles:     result.TotalFiles,
 		TotalLines:     result.TotalLines,
 		TotalCodeLines: result.TotalCodeLines,
@@ -157,9 +202,9 @@ func (hr *HTMLReporter) buildTemplateData(result *analyzer.AnalysisResult, comp 
 		IssueCount:     len(result.Issues),
 		Coverage:       result.Coverage,
 		Dependencies:   result.Dependencies,
-		Comparison:     comp,
 		Files:          result.Files,
 		Verbose:        hr.config.Verbose,
+		ChartData:      buildChartData(result, hr.complexityLimit),
 	}
 
 	// Calculate percentages
@@ -180,19 +225,12 @@ func (hr *HTMLReporter) buildTemplateData(result *analyzer.AnalysisResult, comp 
 
 	data.countIssues()
 
-	hr.addChartData(data, result)
-	data.Detectors = buildDetectorOptions(result.Issues)
 	data.Cards = buildStatCards(data)
-
 	return data
 }
 
-// addChartData fills in the chart data, with the trends if there is a storage.
-func (hr *HTMLReporter) addChartData(data *TemplateData, result *analyzer.AnalysisResult) {
-	data.ChartData = buildChartData(result, hr.complexityLimit)
-	if data.ChartData == nil {
-		return
-	}
+// addChartJSON writes the chart data for the page, with the trends if there is a storage.
+func (hr *HTMLReporter) addChartJSON(data *TemplateData, result *analyzer.AnalysisResult) {
 	if hr.storage != nil {
 		data.ChartData.Trends = buildTrendChartData(hr.storage, result, hr.trends)
 	}
@@ -216,23 +254,25 @@ func (data *TemplateData) countIssues() {
 // templateFuncs returns the template functions for HTML rendering
 func (hr *HTMLReporter) templateFuncs() template.FuncMap {
 	return template.FuncMap{
-		"formatNumber":    formatNumber,
-		"formatFloat":     formatFloat,
-		"severityIcon":    severityIcon,
-		"severityClass":   severityClass,
-		"issueTypeLabel":  formatIssueType,
-		"hasValue":        hasValue,
-		"detectorLabel":   formatIssueTypeForChart,
-		"dashboardScript": dashboardScript,
-		"dashboardStyles": dashboardStyles,
-		"graphScript":     graphScript,
-		"treemapScript":   treemapScript,
-		"trendsScript":    trendsScript,
-		"trendIcon":       trendIcon,
-		"trendClass":      trendClass,
-		"formatDelta":     formatDelta,
-		"add":             add,
-		"slice":           slice,
+		"formatNumber":         formatNumber,
+		"formatFloat":          formatFloat,
+		"severityIcon":         severityIcon,
+		"severityClass":        severityClass,
+		"issueTypeLabel":       formatIssueType,
+		"hasValue":             hasValue,
+		"detectorLabel":        formatIssueTypeForChart,
+		"dashboardScript":      dashboardScript,
+		"dashboardStyles":      dashboardStyles,
+		"graphScript":          graphScript,
+		"languageChartsScript": languageChartsScript,
+		"treemapScript":        treemapScript,
+		"trendsScript":         trendsScript,
+		"trendIcon":            trendIcon,
+		"trendClass":           trendClass,
+		"formatDelta":          formatDelta,
+		"add":                  add,
+		"slice":                slice,
+		"sortValue":            sortValue,
 	}
 }
 

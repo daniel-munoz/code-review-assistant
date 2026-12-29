@@ -1,6 +1,7 @@
 package comparison
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -72,6 +73,7 @@ type Run struct {
 	GitCommit          string     `json:"git_commit"`
 	GitBranch          string     `json:"git_branch"`
 	Preset             string     `json:"preset"`
+	Languages          []string   `json:"languages,omitempty"` // Set only for --language all
 	CoverageIncomplete bool       `json:"coverage_incomplete"`
 	Metrics            RunMetrics `json:"metrics"`
 }
@@ -214,6 +216,7 @@ func NewRun(report *storage.StoredReport) Run {
 	}
 
 	run.Preset = result.Preset
+	run.Languages = languageNames(result)
 	run.Metrics.IssueCount = number(len(result.Issues))
 	run.Metrics.TotalLines = number(result.TotalLines)
 	run.Metrics.TotalFunctions = number(result.TotalFunctions)
@@ -240,6 +243,17 @@ func coverageMeasured(report *analyzer.CoverageReport) bool {
 	})
 }
 
+// distinct returns the different values that the runs have, in their order.
+func (h *History) distinct(value func(Run) string) []string {
+	var values []string
+	for _, run := range h.Runs {
+		if v := value(run); !slices.Contains(values, v) {
+			values = append(values, v)
+		}
+	}
+	return values
+}
+
 // notes explains what limits the trends.
 func (h *History) notes() []string {
 	notes := []string{}
@@ -250,22 +264,19 @@ func (h *History) notes() []string {
 		return append(notes, fmt.Sprintf("only 1 stored run for %s; a trend needs at least 2, so save another with analyze --save-report", h.ProjectPath))
 	}
 
-	var presets []string
+	presets := h.distinct(func(run Run) string { return cmp.Or(run.Preset, "none") })
+	languages := h.distinct(func(run Run) string { return cmp.Or(strings.Join(run.Languages, ", "), oneLanguage) })
 	incomplete := 0
 	for _, run := range h.Runs {
-		preset := run.Preset
-		if preset == "" {
-			preset = "none"
-		}
-		if !slices.Contains(presets, preset) {
-			presets = append(presets, preset)
-		}
 		if run.CoverageIncomplete {
 			incomplete++
 		}
 	}
 	if len(presets) > 1 {
 		notes = append(notes, fmt.Sprintf("the runs used different presets (%s); the issue trend includes rule changes", strings.Join(presets, ", ")))
+	}
+	if len(languages) > 1 {
+		notes = append(notes, fmt.Sprintf("the runs cover different languages (%s); the trends include the added or removed files", strings.Join(languages, "; ")))
 	}
 	if incomplete > 0 {
 		runs := "runs"

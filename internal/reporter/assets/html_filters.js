@@ -2,10 +2,10 @@
 // so that TestFilterLogic can run this file in Node.
 
 const SEVERITIES = ['error', 'warning', 'info'];
-const FILTER_KEYS = ['q', 'severity', 'detector', 'file'];
+const FILTER_KEYS = ['q', 'severity', 'detector', 'file', 'language'];
 
 function emptyFilters() {
-    return { q: '', severity: [], detector: '', file: '' };
+    return { q: '', severity: [], detector: '', file: '', language: '' };
 }
 
 // hasFilterParams tells a filter hash (#severity=error) from an anchor (#issues).
@@ -21,7 +21,8 @@ function parseFilterHash(hash) {
         q: params.get('q') || '',
         severity: SEVERITIES.filter(severity => chosen.includes(severity)),
         detector: params.get('detector') || '',
-        file: params.get('file') || ''
+        file: params.get('file') || '',
+        language: params.get('language') || ''
     };
 }
 
@@ -31,7 +32,22 @@ function formatFilterHash(filters) {
     filters.severity.forEach(severity => params.append('severity', severity));
     if (filters.detector) params.append('detector', filters.detector);
     if (filters.file) params.append('file', filters.file);
+    if (filters.language) params.append('language', filters.language);
     return params.toString().replace(/%2F/g, '/');
+}
+
+// isNarrowed reports whether any filter is set. The language doesn't count: it
+// is a tab that stays when the filters are cleared.
+function isNarrowed(filters) {
+    return formatFilterHash(Object.assign({}, filters, { language: '' })) !== '';
+}
+
+// inLanguage reports whether an item is part of a language tab, where '' is the
+// tab for all languages. An item has the language it belongs to, or the view it
+// is in, or neither.
+function inLanguage(item, language) {
+    if (item.view !== undefined) return item.view === language;
+    return !language || item.language === undefined || item.language === language;
 }
 
 // filePatternToRegExp turns a file filter into a regular expression. Text
@@ -73,6 +89,7 @@ function issueMatcher(filters) {
     const pattern = filePatternToRegExp(filters.file);
     const words = searchWords(filters.q);
     return issue =>
+        inLanguage(issue, filters.language) &&
         (filters.severity.length === 0 || filters.severity.includes(issue.severity)) &&
         (!filters.detector || filters.detector === issue.detector) &&
         matchesFile(issue.file, pattern) &&

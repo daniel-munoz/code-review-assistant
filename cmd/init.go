@@ -95,8 +95,9 @@ const defaultConfigYAML = `# Code Review Assistant Configuration
 # preset: standard
 
 # Language to analyze
-# Options: auto, go, python, javascript, kotlin
+# Options: auto, all, go, python, javascript, kotlin
 # "auto" will detect the language from project files (go.mod, package.json, etc.)
+# "all" analyzes every language in the project and combines the results
 # language: auto
 
 # Analysis settings

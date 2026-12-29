@@ -18,6 +18,7 @@ function connections(edges, id) {
     };
 }
 
+// drawDependencyGraph returns a function that shows another graph instead.
 function drawDependencyGraph(graph) {
     const FADED = 0.12;
     const TEXT = '#111827';
@@ -103,7 +104,21 @@ function drawDependencyGraph(graph) {
         showTotals();
     }
 
+    function showCounts() {
+        boxes.forEach(box => {
+            const count = graph.nodes.filter(node => node.group === box.value).length;
+            const label = box.parentElement.lastChild;
+            label.textContent = label.textContent.replace(/\(\d+\)$/, '(' + count + ')');
+            box.disabled = count === 0;
+        });
+    }
+
     boxes.forEach(box => box.addEventListener('change', draw));
     draw();
     controls.hidden = false;
+    return next => {
+        graph = next;
+        showCounts();
+        draw();
+    };
 }
