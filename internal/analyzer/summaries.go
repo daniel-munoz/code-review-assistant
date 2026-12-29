@@ -130,6 +130,8 @@ func (r *AnalysisResult) partOf(summary Summary, has func(tags) bool) *AnalysisR
 		Preset:         r.Preset,
 		RootPath:       r.RootPath,
 	}
+	part.Ignored = filter(r.Ignored, func(i *Issue) bool { return has(tags{i.Language, i.Projects}) })
+	part.IgnoredIssues = len(part.Ignored)
 	part.Churn = r.Churn.over(part.Files)
 	part.Hotspots = r.Hotspots.over(part.Files)
 	if c := summary.Coverage; c != nil && r.Coverage != nil {

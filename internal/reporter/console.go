@@ -151,6 +151,9 @@ func printHeader(result *analyzer.AnalysisResult) {
 	if result.Preset != "" {
 		fmt.Printf("Preset: %s\n", result.Preset)
 	}
+	if ignored := formatIgnored(result); ignored != "" {
+		fmt.Printf("Ignored: %s\n", ignored)
+	}
 	fmt.Printf("Analyzed: %s\n", time.Now().Format("2006-01-02 15:04:05"))
 	fmt.Println()
 }

@@ -73,6 +73,7 @@ func (o *Orchestrator) analyzeChanges(targetPath string, changes *git.ChangeSet)
 		return nil, err
 	}
 	result.Scope = scope
+	o.dropIgnored(result, targetPath)
 	if diff.ChangedLines {
 		filterToChangedLines(result, targetPath, changes)
 	}

@@ -4,7 +4,21 @@ import (
 	"fmt"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer"
+	"github.com/daniel-munoz/code-review-assistant/internal/ignore"
 )
+
+// formatIgnored says how many issues .cra-ignore keeps out of the report. It
+// returns "" if there are none.
+func formatIgnored(result *analyzer.AnalysisResult) string {
+	switch n := result.IgnoredIssues; n {
+	case 0:
+		return ""
+	case 1:
+		return "1 issue (" + ignore.FileName + ")"
+	default:
+		return fmt.Sprintf("%s issues (%s)", formatNumber(n), ignore.FileName)
+	}
+}
 
 // formatScope renders a one-line description of a diff-based run's scope,
 // e.g. "--branch=main (merge-base a1b2c3d) · 4 files analyzed".

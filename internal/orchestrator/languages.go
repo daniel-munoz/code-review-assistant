@@ -106,6 +106,9 @@ func (o *Orchestrator) analyzeRuns(targetPath string, analyze func(*Orchestrator
 		return nil, err
 	}
 	o.addHotspots(results...)
+	for i, run := range o.runs {
+		run.dropIgnored(results[i], targetPath) // The hotspots
+	}
 	if o.allProjects() {
 		return o.combineProjects(targetPath, results), nil
 	}

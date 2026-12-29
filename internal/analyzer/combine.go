@@ -94,7 +94,7 @@ func (p part) tag() {
 	for _, file := range p.result.Files {
 		file.Language, file.Projects = p.language, projects
 	}
-	for _, issue := range p.result.Issues {
+	for _, issue := range slices.Concat(p.result.Issues, p.result.Ignored) {
 		issue.Language, issue.Projects = p.language, projects
 	}
 	if report := p.result.Coverage; report != nil {
@@ -121,6 +121,8 @@ func merge(projectPath string, parts []part) *AnalysisResult {
 		Coverage:     combineCoverage(parts),
 		Dependencies: combineDependencies(parts),
 	}
+	merged.Ignored = mergeIssues(parts, func(r *AnalysisResult) []*Issue { return r.Ignored })
+	merged.IgnoredIssues = len(merged.Ignored)
 	files := make([]*parser.FileMetrics, 0, len(merged.Files))
 	var functions []*parser.FunctionMetrics
 	for _, file := range merged.Files {

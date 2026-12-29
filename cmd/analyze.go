@@ -54,6 +54,7 @@ var (
 	withCoverage bool
 	withDeps     bool
 	quickMode    bool
+	noIgnore     bool
 
 	// Exit status
 	failOn string
@@ -145,6 +146,8 @@ func init() {
 	addDiffFlags(analyzeCmd)
 
 	addQuickFlag(analyzeCmd)
+
+	analyzeCmd.Flags().BoolVar(&noIgnore, "no-ignore", false, "also report the issues that .cra-ignore covers")
 
 	// Exit status
 	analyzeCmd.Flags().StringVar(&failOn, "fail-on", "none", "exit non-zero when issues at or above this severity are found: none, warning, error")
@@ -252,6 +255,7 @@ func buildOverridesMap(cmd *cobra.Command) map[string]interface{} {
 	if quickMode {
 		overrides["quick"] = true
 	}
+	overrides["no_ignore"] = noIgnore
 
 	return overrides
 }

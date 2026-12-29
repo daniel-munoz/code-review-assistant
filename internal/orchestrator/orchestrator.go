@@ -13,6 +13,7 @@ import (
 	"github.com/daniel-munoz/code-review-assistant/internal/comparison"
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
 	"github.com/daniel-munoz/code-review-assistant/internal/git"
+	"github.com/daniel-munoz/code-review-assistant/internal/ignore"
 	"github.com/daniel-munoz/code-review-assistant/internal/language"
 	_ "github.com/daniel-munoz/code-review-assistant/internal/language/golang"     // Register Go language
 	_ "github.com/daniel-munoz/code-review-assistant/internal/language/java"       // Register Java language
@@ -53,6 +54,7 @@ type Orchestrator struct {
 	stderr      io.Writer                // Warnings and notes (stdout carries only the report)
 	fullMetrics []*parser.FileMetrics    // Diff mode with --with-deps: whole-project metrics for dependency analysis
 	history     *git.History             // What churn is measured from; nil without churn
+	ignore      *ignore.List             // What not to report; nil with --no-ignore
 	result      *analyzer.AnalysisResult // Result of the last successful analysis, for exit-code decisions
 
 	layout  *monorepo.Layout  // With --project: the projects of the repository
@@ -86,6 +88,13 @@ func New(cfg *config.Config, targetPath string) (*Orchestrator, error) {
 	o := &Orchestrator{config: cfg, status: status.NewReporter(&cfg.Output), stderr: os.Stderr}
 	if err := o.setUpLanguages(targetPath); err != nil {
 		return nil, err
+	}
+	if !cfg.Analysis.NoIgnore {
+		list, err := ignore.Open(targetPath)
+		if err != nil {
+			return nil, err
+		}
+		o.useIgnoreList(list)
 	}
 
 	// Create reporter
@@ -362,6 +371,7 @@ func (o *Orchestrator) analyzeProject(targetPath string) (*analyzer.AnalysisResu
 	result, err := o.analyzer.Analyze(o.projectDir(targetPath), fileMetrics) // Reports its own status
 	if err == nil {
 		o.addChurn(result, targetPath)
+		o.dropIgnored(result, targetPath)
 	}
 	return result, err
 }

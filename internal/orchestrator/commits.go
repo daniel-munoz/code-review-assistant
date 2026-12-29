@@ -16,6 +16,7 @@ import (
 	"github.com/daniel-munoz/code-review-assistant/internal/comparison"
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
 	"github.com/daniel-munoz/code-review-assistant/internal/git"
+	"github.com/daniel-munoz/code-review-assistant/internal/ignore"
 	"github.com/daniel-munoz/code-review-assistant/internal/monorepo"
 	"github.com/daniel-munoz/code-review-assistant/internal/status"
 	"github.com/daniel-munoz/code-review-assistant/internal/storage"
@@ -31,7 +32,8 @@ type CommitAnalyzer struct {
 	cfg      config.Config
 	target   string
 	status   status.Reporter
-	trees    []*git.Tree // One for each commit analyzed at once
+	ignore   *ignore.List // The one of today
+	trees    []*git.Tree  // One for each commit analyzed at once
 	unparsed atomic.Int64
 }
 
@@ -51,6 +53,8 @@ func NewCommitAnalyzer(cfg *config.Config, targetPath string) (*CommitAnalyzer, 
 	if err != nil {
 		return nil, err
 	}
+	a.ignore = today.ignore
+	a.cfg.Analysis.NoIgnore = true // Old commits can have a list of their own
 	// Detection could find another language, or none, in an older commit
 	if a.cfg.Project == "" && isAuto(a.cfg.Language) {
 		a.cfg.Language = today.lang.Name()
@@ -169,6 +173,7 @@ func (a *CommitAnalyzer) analyzeDir(dir string) (*analyzer.AnalysisResult, error
 	if err != nil {
 		return nil, err
 	}
+	o.useIgnoreList(a.ignore)
 	warned := &writeDetector{}
 	o.stderr = &lockedWriter{w: warned}
 	result, err := o.analyzeProject(dir)
