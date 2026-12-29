@@ -23,6 +23,31 @@ type Issue struct {
 	// Related are the other places that the issue is about. Only duplicate_code
 	// has them.
 	Related []Place `json:"related,omitempty"`
+
+	// Suggestions say how to refactor the code. Set only with --suggestions, and
+	// only if something fits.
+	Suggestions []*Suggestion `json:"suggestions,omitempty"`
+}
+
+// Suggestion is a refactoring that would resolve an issue, or get closer to it.
+type Suggestion struct {
+	Type    string   `json:"type"`    // "extract_method", "split_function", "introduce_parameter_object" or "guard_clauses"
+	Name    string   `json:"name"`    // What the refactoring is called, such as "Extract Method"
+	Message string   `json:"message"` // What to do
+	Reason  string   `json:"reason"`  // What it is good for
+	Regions []Region `json:"regions"` // The code to change, in the order of the file
+
+	Parameters []string `json:"parameters,omitempty"` // Those that belong together
+	Related    []Place  `json:"related,omitempty"`    // The other functions that take them
+}
+
+// Region is the lines that a suggestion is about. The variables are set only
+// for code to extract.
+type Region struct {
+	Line    int      `json:"line"`
+	EndLine int      `json:"end_line"`
+	Inputs  []string `json:"inputs,omitempty"`  // Those that the new function takes
+	Outputs []string `json:"outputs,omitempty"` // Those that it returns
 }
 
 // Place is a range of lines in a file.

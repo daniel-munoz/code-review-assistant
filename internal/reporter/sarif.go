@@ -126,7 +126,7 @@ type sarifArtifactLocation struct {
 
 type sarifRegion struct {
 	StartLine int `json:"startLine"`
-	EndLine   int `json:"endLine,omitempty"` // Set for duplicates
+	EndLine   int `json:"endLine,omitempty"` // Set for duplicates and suggestions
 }
 
 func newSARIFLocation(file, base string, startLine, endLine int) sarifLocation {
@@ -152,6 +152,7 @@ func newSARIFResult(issue *analyzer.Issue, base string) sarifResult {
 		related.ID, related.Message = i+1, &sarifMessage{Text: "Also here"}
 		result.RelatedLocations = append(result.RelatedLocations, related)
 	}
+	result.addSuggestions(issue, base)
 	return result
 }
 

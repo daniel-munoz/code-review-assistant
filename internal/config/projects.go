@@ -118,6 +118,7 @@ var (
 		"hotspot_churn_weight":      wholeRunOnly,
 		"hotspot_complexity_weight": wholeRunOnly,
 
+		"suggestions":       wholeRunOnly,
 		"include_blame":     wholeRunOnly,
 		"include_authors":   wholeRunOnly,
 		"anonymize_authors": wholeRunOnly,

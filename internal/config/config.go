@@ -86,6 +86,9 @@ type AnalysisConfig struct {
 	HotspotChurnWeight      float64 `mapstructure:"hotspot_churn_weight"`
 	HotspotComplexityWeight float64 `mapstructure:"hotspot_complexity_weight"`
 
+	// Suggestions adds how to refactor functions to the issues about them
+	Suggestions bool `mapstructure:"suggestions"`
+
 	// IncludeBlame adds who introduced and last changed each issue, from git blame
 	IncludeBlame bool `mapstructure:"include_blame"`
 
@@ -239,6 +242,7 @@ func Default() *Config {
 			HotspotChurnWeight:      constants.DefaultHotspotWeight,
 			HotspotComplexityWeight: constants.DefaultHotspotWeight,
 
+			Suggestions:      constants.DefaultSuggestions,
 			IncludeBlame:     constants.DefaultIncludeBlame,
 			IncludeAuthors:   constants.DefaultIncludeAuthors,
 			AnonymizeAuthors: constants.DefaultAnonymizeAuthors,

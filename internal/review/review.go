@@ -157,6 +157,12 @@ func (r *Reviewer) show() {
 		message += " · " + label + ": " + value
 	}
 	r.printf("%s\n", printable(message))
+	for _, s := range issue.Suggestions {
+		r.printf("%s\n", printable("Suggestion: "+reporter.SuggestionTitle(s)))
+		for _, line := range reporter.SuggestionDetails(s) {
+			r.printf("  %s\n", printable(line))
+		}
+	}
 	for _, d := range reporter.BlameDetails(issue) {
 		r.printf("%s\n", printable(d.Label+": "+d.String()))
 	}

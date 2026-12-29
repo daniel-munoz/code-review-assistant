@@ -389,6 +389,12 @@ const htmlTemplateBody = htmlTemplateScore + `{{define "stat-cards"}}<div class=
                             </div>
                             {{end}}
                             {{end}}
+                            {{range .Suggestions}}
+                            <div class="issue-detail-item issue-suggestion">
+                                <strong>Suggestion:</strong> {{SuggestionTitle .}}
+                                {{range SuggestionDetails .}}<div>{{.}}</div>{{end}}
+                            </div>
+                            {{end}}
                             {{range BlameDetails .}}
                             <div class="issue-detail-item">
                                 <strong>{{.Label}}:</strong> {{with .Commit}}<code title="{{.}}">{{end}}{{.Short}}{{if .Commit}}</code> {{end}}{{.Rest}}
