@@ -308,10 +308,11 @@ func (r *reader) visitFor(node *sitter.Node) {
 		if children[0].Kind() == "label" {
 			children = children[1:]
 		}
-		r.visit(children[1])
+		variable, rest := children[0], children[1:] // The list and the body
+		r.visit(rest[0])
 		r.guarded(func() {
-			r.declareTarget(children[0])
-			r.visitAll(children[2:])
+			r.declareTarget(variable)
+			r.visitAll(rest[1:])
 		})
 	default:
 		r.visitParts(node)

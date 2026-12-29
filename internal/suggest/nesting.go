@@ -118,8 +118,8 @@ func onlyBlock(node *sitter.Node) *sitter.Node {
 			block = node.ChildByFieldName("consequence")
 		}
 	case "if_expression":
-		if children := namedChildren(node); len(children) == 2 {
-			block = children[1]
+		if branches := namedChildren(node)[1:]; len(branches) == 1 { // After the condition
+			block = branches[0]
 		}
 	}
 	if block == nil || !blocks[block.Kind()] {
@@ -131,17 +131,18 @@ func onlyBlock(node *sitter.Node) *sitter.Node {
 // statementsOf returns the statements in the block of a function or loop, or in
 // a block itself.
 func statementsOf(node *sitter.Node) []*sitter.Node {
+	children := namedChildren(node)
 	for !blocks[node.Kind()] {
-		children := namedChildren(node)
 		if len(children) == 0 {
 			return nil
 		}
 		node = children[len(children)-1]
+		children = namedChildren(node)
 		if body := node.Kind(); !blocks[body] && body != "function_body" {
-			return nil
+			children = nil
+			break
 		}
 	}
-	children := namedChildren(node)
 	if len(children) == 1 && children[0].Kind() == "statement_list" {
 		return namedChildren(children[0])
 	}

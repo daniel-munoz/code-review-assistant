@@ -322,14 +322,14 @@ func evenness(part, whole int) float64 {
 // paragraph rates whether the lines are set apart in the file.
 func (s *Source) paragraph(r run) float64 {
 	score := 0.0
-	before := s.line(r.first - 1)
-	if isComment(before) {
+	above := r.first - 1
+	if isComment(s.line(above)) {
 		score += underComment
-		for line := r.first - 2; isComment(before); line-- {
-			before = s.line(line)
-		}
 	}
-	if before == "" || strings.HasSuffix(before, "{") || strings.HasSuffix(before, ":") {
+	for isComment(s.line(above)) {
+		above--
+	}
+	if before := s.line(above); before == "" || strings.HasSuffix(before, "{") || strings.HasSuffix(before, ":") {
 		score += atBlankLine
 	}
 	if after := s.line(r.last + 1); after == "" || strings.HasPrefix(after, "}") {

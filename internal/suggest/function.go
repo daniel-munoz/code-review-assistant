@@ -49,13 +49,13 @@ func (s *Source) find(line, end int) *sitter.Node {
 }
 
 func findFunction(node *sitter.Node, line, end int) *sitter.Node {
-	if firstLine(node) > line || lastLine(node) < end {
-		return nil
-	}
 	if isFunction(node.Kind()) && firstLine(node) == line && lastLine(node) == end {
 		return node
 	}
 	for _, child := range namedChildren(node) {
+		if firstLine(child) > line || lastLine(child) < end {
+			continue
+		}
 		if found := findFunction(child, line, end); found != nil {
 			return found
 		}

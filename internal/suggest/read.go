@@ -339,38 +339,36 @@ func (r *reader) visitParts(node *sitter.Node) {
 	}
 }
 
+// exits are the statements after which nothing else in the block runs.
+var exits = kinds(`return_statement return_expression throw_statement throw_expression raise_statement`)
+
 // leaves reports whether nothing after the statement runs, because it always
 // returns or throws.
 func leaves(node *sitter.Node) bool {
-	if node == nil {
-		return false
-	}
-	switch node.Kind() {
-	case "return_statement", "return_expression", "throw_statement", "throw_expression", "raise_statement":
-		return true
-	case "block", "statement_list", "statement_block", "else_clause", "elif_clause":
-		children := namedChildren(node)
-		return len(children) > 0 && leaves(children[len(children)-1])
-	case "if_statement":
-		return branchesLeave(append(childrenByField(node, "consequence"), childrenByField(node, "alternative")...), node)
-	case "if_expression":
-		children := namedChildren(node)
-		return branchesLeave(children[min(1, len(children)):], node)
-	}
-	return false
+	endings := endingsOf(node)
+	return exits[node.Kind()] || len(endings) > 0 && !slices.ContainsFunc(endings, func(n *sitter.Node) bool { return !leaves(n) })
 }
 
-func branchesLeave(branches []*sitter.Node, node *sitter.Node) bool {
-	last := branches[max(len(branches)-1, 0):]
-	if len(branches) < 2 || last[0].Kind() == "elif_clause" {
-		return false
+// endingsOf returns the parts of a statement of which one always runs last: the
+// last statement of a block, or the branches of an "if" with an else.
+func endingsOf(node *sitter.Node) []*sitter.Node {
+	var endings []*sitter.Node
+	hasElse := false
+	switch children := namedChildren(node); node.Kind() {
+	case "block", "statement_list", "statement_block", "else_clause", "elif_clause":
+		return children[max(len(children)-1, 0):]
+	case "if_statement":
+		others := childrenByField(node, "alternative")
+		endings = append(childrenByField(node, "consequence"), others...)
+		hasElse = len(others) > 0 && others[len(others)-1].Kind() != "elif_clause"
+	case "if_expression":
+		endings = children[1:] // Without the condition
+		hasElse = len(endings) > 1
 	}
-	for _, branch := range branches {
-		if !leaves(branch) {
-			return false
-		}
+	if !hasElse {
+		return nil
 	}
-	return true
+	return endings
 }
 
 // forbid marks the statements around the current node as unmovable.

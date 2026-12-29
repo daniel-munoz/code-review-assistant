@@ -80,11 +80,7 @@ func (s *suggester) readFile(file SourceFile, compare bool) (signatures []sugges
 	if !compare && !slices.ContainsFunc(s.issues[file.Path], hasSuggestions) {
 		return nil
 	}
-	content, err := source.ReadFile(file.Path)
-	if err != nil {
-		return nil
-	}
-	code, err := suggest.Parse(file.Language, file.Path, content)
+	code, err := parseSource(file)
 	if err != nil {
 		return nil
 	}
@@ -101,6 +97,14 @@ func (s *suggester) readFile(file SourceFile, compare bool) (signatures []sugges
 		slices.SortFunc(signatures, func(a, b suggest.Signature) int { return a.Line - b.Line })
 	}
 	return signatures
+}
+
+func parseSource(file SourceFile) (*suggest.Source, error) {
+	content, err := source.ReadFile(file.Path)
+	if err != nil {
+		return nil, err
+	}
+	return suggest.Parse(file.Language, file.Path, content)
 }
 
 func hasSuggestions(issue *Issue) bool {
