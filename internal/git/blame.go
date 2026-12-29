@@ -132,7 +132,6 @@ func CountLines(content []byte) int {
 // "hash original-line line count" and ends with the file name. The lines about
 // the commit are only in its first entry.
 func readBlame(out string) ([]BlamedLines, error) {
-	const columns = 4
 	var blamed []BlamedLines
 	commits := map[string]*BlameCommit{}
 	var current *BlameCommit // Of the entry being read; nil between two
@@ -147,21 +146,16 @@ func readBlame(out string) ([]BlamedLines, error) {
 			}
 			continue
 		}
-		fields := strings.Fields(line)
-		if len(fields) != columns {
-			return nil, fmt.Errorf("cannot parse git blame output: %q", line)
+		var hash string
+		var originalLine, start, count int
+		if _, err := fmt.Sscanf(line, "%s %d %d %d", &hash, &originalLine, &start, &count); err != nil {
+			return nil, fmt.Errorf("cannot parse git blame output: %q: %w", line, err)
 		}
-		start, startErr := strconv.Atoi(fields[2])
-		count, countErr := strconv.Atoi(fields[3])
-		if err := cmp.Or(startErr, countErr); err != nil {
-			return nil, fmt.Errorf("cannot parse git blame output: %w", err)
+		if strings.Trim(hash, "0") == "" {
+			hash = "" // Not committed
 		}
-		hash := fields[0]
 		if commits[hash] == nil {
-			commits[hash] = &BlameCommit{Hash: strings.TrimLeft(hash, "0")}
-			if commits[hash].Hash != "" {
-				commits[hash].Hash = hash
-			}
+			commits[hash] = &BlameCommit{Hash: hash}
 		}
 		current = commits[hash]
 		blamed = append(blamed, BlamedLines{LineRange: LineRange{Start: start, End: start + count - 1}, Commit: current})
@@ -179,11 +173,11 @@ func (c *BlameCommit) set(key, value string) error {
 	case "author":
 		c.Author = value
 	case "author-time":
-		seconds, err := strconv.ParseInt(value, 10, 64)
+		seconds, err := strconv.Atoi(value)
 		if err != nil {
 			return err
 		}
-		c.Time = time.Unix(seconds, 0).UTC()
+		c.Time = time.Unix(int64(seconds), 0).UTC()
 	case "author-tz":
 		if zone, err := time.Parse("-0700", value); err == nil {
 			c.Time = c.Time.In(zone.Location())

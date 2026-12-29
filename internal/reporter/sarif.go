@@ -115,6 +115,13 @@ type sarifRegion struct {
 	StartLine int `json:"startLine"`
 }
 
+func newSARIFProperties(issue *analyzer.Issue) *sarifProperties {
+	if issue.Blame == nil {
+		return nil
+	}
+	return &sarifProperties{Blame: issue.Blame}
+}
+
 // SARIFReporter implements Reporter for SARIF 2.1.0 output, consumed by
 // GitHub code scanning (upload-sarif) and reviewdog (-f=sarif).
 type SARIFReporter struct {
@@ -169,10 +176,6 @@ func (sr *SARIFReporter) buildLog(result *analyzer.AnalysisResult) sarifLog {
 		if line < 1 {
 			line = 1
 		}
-		var properties *sarifProperties
-		if issue.Blame != nil {
-			properties = &sarifProperties{Blame: issue.Blame}
-		}
 		results = append(results, sarifResult{
 			RuleID:  sarifRuleID(issue.Type),
 			Level:   sarifLevel(issue.Severity),
@@ -181,7 +184,7 @@ func (sr *SARIFReporter) buildLog(result *analyzer.AnalysisResult) sarifLog {
 				ArtifactLocation: sarifArtifactLocation{URI: relativeURI(issue.File, base)},
 				Region:           sarifRegion{StartLine: line},
 			}}},
-			Properties: properties,
+			Properties: newSARIFProperties(issue),
 		})
 	}
 

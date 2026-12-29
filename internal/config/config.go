@@ -322,16 +322,7 @@ func registerDefaults(v *viper.Viper) {
 	v.SetDefault("analysis.max_imports", defaults.Analysis.MaxImports)
 	v.SetDefault("analysis.max_external_dependencies", defaults.Analysis.MaxExternalDependencies)
 	v.SetDefault("analysis.detect_circular_deps", defaults.Analysis.DetectCircularDeps)
-	v.SetDefault("analysis.enable_churn", defaults.Analysis.EnableChurn)
-	v.SetDefault("analysis.churn_days", defaults.Analysis.ChurnDays)
-	v.SetDefault("analysis.churn_max_commits", defaults.Analysis.ChurnMaxCommits)
-	v.SetDefault("analysis.churn_threshold", defaults.Analysis.ChurnThreshold)
-	v.SetDefault("analysis.churn_exclude_patterns", defaults.Analysis.ChurnExcludePatterns)
-	v.SetDefault("analysis.hotspot_threshold", defaults.Analysis.HotspotThreshold)
-	v.SetDefault("analysis.hotspot_count", defaults.Analysis.HotspotCount)
-	v.SetDefault("analysis.hotspot_churn_weight", defaults.Analysis.HotspotChurnWeight)
-	v.SetDefault("analysis.hotspot_complexity_weight", defaults.Analysis.HotspotComplexityWeight)
-	v.SetDefault("analysis.include_blame", defaults.Analysis.IncludeBlame)
+	registerHistoryDefaults(v, defaults)
 	v.SetDefault("analysis.workers", defaults.Analysis.Workers)
 	v.SetDefault("output.format", defaults.Output.Format)
 	v.SetDefault("output.verbose", defaults.Output.Verbose)
@@ -349,6 +340,20 @@ func registerDefaults(v *viper.Viper) {
 	v.SetDefault("comparison.stable_threshold", defaults.Comparison.StableThreshold)
 	v.SetDefault("custom_rules.regex", defaults.CustomRules.Regex)
 	v.SetDefault("custom_rules.ast", defaults.CustomRules.AST)
+}
+
+// registerHistoryDefaults registers the settings of what comes from the git history.
+func registerHistoryDefaults(v *viper.Viper, defaults *Config) {
+	v.SetDefault("analysis.enable_churn", defaults.Analysis.EnableChurn)
+	v.SetDefault("analysis.churn_days", defaults.Analysis.ChurnDays)
+	v.SetDefault("analysis.churn_max_commits", defaults.Analysis.ChurnMaxCommits)
+	v.SetDefault("analysis.churn_threshold", defaults.Analysis.ChurnThreshold)
+	v.SetDefault("analysis.churn_exclude_patterns", defaults.Analysis.ChurnExcludePatterns)
+	v.SetDefault("analysis.hotspot_threshold", defaults.Analysis.HotspotThreshold)
+	v.SetDefault("analysis.hotspot_count", defaults.Analysis.HotspotCount)
+	v.SetDefault("analysis.hotspot_churn_weight", defaults.Analysis.HotspotChurnWeight)
+	v.SetDefault("analysis.hotspot_complexity_weight", defaults.Analysis.HotspotComplexityWeight)
+	v.SetDefault("analysis.include_blame", defaults.Analysis.IncludeBlame)
 }
 
 // Merge merges CLI flag overrides into the configuration.

@@ -3,6 +3,7 @@ package analyzer
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 	"sync"
 
@@ -115,18 +116,15 @@ func blameLines(lines []git.BlamedLines, r git.LineRange) *IssueBlame {
 			counts[l.Commit] += count
 		}
 	}
-	var most, latest *git.BlameCommit
-	for commit, count := range counts {
-		if most == nil || cmp.Or(cmp.Compare(count, counts[most]), byAge(most, commit)) > 0 {
-			most = commit
-		}
-		if !commit.CutOff && (latest == nil || byAge(commit, latest) > 0) {
-			latest = commit
-		}
-	}
-	if latest == nil {
+	commits := slices.Collect(maps.Keys(counts))
+	known := slices.DeleteFunc(slices.Clone(commits), func(c *git.BlameCommit) bool { return c.CutOff })
+	if len(known) == 0 {
 		return nil
 	}
+	latest := slices.MaxFunc(known, byAge)
+	most := slices.MaxFunc(commits, func(a, b *git.BlameCommit) int {
+		return cmp.Or(cmp.Compare(counts[a], counts[b]), byAge(b, a)) // The older one wins a tie
+	})
 	blame := &IssueBlame{LastChanged: lineChange(latest)}
 	if !most.CutOff {
 		blame.Introduced = lineChange(most)
