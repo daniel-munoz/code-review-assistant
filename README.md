@@ -1722,6 +1722,7 @@ code-review-assistant analyze [path] [flags]
 **General Flags:**
 - `--config, -c` - Path to config file (default: ./config.yaml or ~/.cra/config.yaml)
 - `--verbose, -v` - Show verbose output with per-file and per-package details
+- `--log-level`, `--log-file`, `--log-format` - Log what CRA does and how long it takes. See [Debug Logging](#debug-logging)
 - `--exclude` - Additional exclude patterns (can be repeated)
 - `--quiet, -q` - Disable the live status line. In a terminal it shows the stage, the files or packages done so far and, for a stage that runs longer than a second, about how much time is left: `[COVERAGE] Running tests... (5/23, about 1m10s left) example.com/app/store`
 - `--staged` - Analyze only files staged for commit
@@ -2190,6 +2191,7 @@ code-review-assistant/
 │   ├── orchestrator/             # Pipeline coordination
 │   ├── config/                   # Configuration management
 │   ├── status/                   # Live status reporting
+│   ├── logging/                  # The debug log
 │   ├── watch/                    # Reports changed files for --watch
 │   ├── notify/                   # Desktop notifications
 │   └── constants/                # Shared constants
@@ -2259,6 +2261,44 @@ The JSON output format makes it easy to integrate with CI/CD pipelines:
 ```
 
 ## Troubleshooting
+
+### Debug Logging
+
+A log shows what CRA does and how long each part takes, for when a run is slow, fails or leaves out a file. There is none unless you ask for it. For a bug report, write one to a file:
+
+```bash
+code-review-assistant analyze . --log-file cra.log
+```
+
+These flags work with every command:
+
+| Flag | Values | Default |
+|---|---|---|
+| `--log-level` | `error`, `warn`, `info`, `debug`, `trace` | `debug` with `--log-file`, otherwise no log |
+| `--log-file` | A path. The file is replaced on each run | The log goes to stderr |
+| `--log-format` | `text`, `json` | `text` |
+
+Each level adds to the ones before it:
+
+| Level | Adds |
+|---|---|
+| `error`, `warn` | The errors and warnings that CRA prints. On stderr they are there already, so the log only repeats them in a file |
+| `info` | Start and end of each phase, with its duration and counts |
+| `debug` | Each parsed file, the total time of each detector, the commands that CRA runs, and its choices, such as the language and config file |
+| `trace` | Each file and directory that an exclude pattern leaves out, and the time of the checks on each file |
+
+```
+time=2026-12-29T21:51:12.507Z level=INFO msg=end component=parse duration=28.524ms files=207 failed=0
+time=2026-12-29T21:51:12.661Z level=DEBUG msg=parsed component=parse file=internal/git/diff.go duration=626µs
+time=2026-12-29T21:51:12.696Z level=DEBUG msg=detector component=detectors name=nesting_depth duration=3.257ms calls=1550 issues=0
+```
+
+- Files are checked at the same time, so the times of the detectors can add up to more than the phase took. Each custom regex rule has its own time. AST rules have one together, `ast rules`, because they run as one query.
+- With `--language all` or `--project all`, `run` names the language or project of a line. With `trends --commits`, `commit` is the commit. Lines about commands have the directory instead, as `dir`.
+- In JSON, durations are in milliseconds, as `duration_ms`.
+- The report on stdout has no log lines in it. With the log on stderr there is no live status line, and `--watch` doesn't clear the terminal. Warnings are on stderr too, so use `--log-file` for a file with nothing but JSON.
+- `review` needs `--log-file`, since it draws on the terminal.
+- A log has file paths, commands and settings. It has no source code, except that a copied warning can quote a few words of a file that failed to parse, or the output of tests that failed. Have a look before you attach one to a public issue.
 
 ### Language Detection Fails
 

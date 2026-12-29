@@ -15,6 +15,7 @@ import (
 
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer"
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
+	"github.com/daniel-munoz/code-review-assistant/internal/logging"
 	"github.com/daniel-munoz/code-review-assistant/internal/notify"
 	"github.com/daniel-munoz/code-review-assistant/internal/orchestrator"
 	"github.com/daniel-munoz/code-review-assistant/internal/status"
@@ -101,7 +102,7 @@ func newWatchOrchestrator(cfg *config.Config, targetPath string) (*orchestrator.
 	}
 	if cfg.Storage.Enabled || cfg.Comparison.Enabled {
 		cfg.Storage.Enabled, cfg.Comparison.Enabled = false, false
-		fmt.Fprintln(os.Stderr, "Note: watch runs are not saved or compared (storage/comparison skipped)")
+		fmt.Fprintln(logging.Default().Copy(os.Stderr, "watch"), "Note: watch runs are not saved or compared (storage/comparison skipped)")
 	}
 	orch, err := orchestrator.NewForWatch(cfg, targetPath)
 	if err != nil {
@@ -123,7 +124,7 @@ type watchSession struct {
 
 func newWatchSession(orch *orchestrator.Orchestrator, targetPath string) *watchSession {
 	s := &watchSession{
-		status: os.Stderr,
+		status: logging.Default().Copy(os.Stderr, "watch"),
 		failOn: failOn,
 		clear:  func() {},
 		notify: func(string) {},
@@ -132,14 +133,14 @@ func newWatchSession(orch *orchestrator.Orchestrator, targetPath string) *watchS
 			return orch.Result(), stats, err
 		},
 	}
-	if !watchOptions.noClear && status.IsTTY(os.Stdout.Fd()) {
+	if !watchOptions.noClear && !logging.Default().OnStderr() && status.IsTTY(os.Stdout.Fd()) {
 		s.clear = clearTerminal
 	}
 	if watchOptions.notify {
 		s.notify = func(text string) {
 			go func() { // On Windows this takes as long as the notification shows
 				if err := notify.Send("CRA", text); err != nil {
-					fmt.Fprintf(os.Stderr, "Warning: notification failed: %v\n", err)
+					fmt.Fprintf(logging.Default().Copy(os.Stderr, "watch"), "Warning: notification failed: %v\n", err)
 				}
 			}()
 		}

@@ -115,6 +115,7 @@ func (o *Orchestrator) parseDirs(targetPath string) ([]*parser.FileMetrics, []er
 	var errs []error
 	seen := map[string]bool{}
 	for _, dir := range o.sourceDirs(targetPath) {
+		o.logExcluded(dir)
 		found, foundErrs := o.parser.ParseDirectory(dir.path, dir.exclude, o.lang.Extensions(), o.status)
 		errs = append(errs, foundErrs...)
 		for _, file := range found {

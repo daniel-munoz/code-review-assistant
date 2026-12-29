@@ -3,6 +3,8 @@ package git
 import (
 	"os/exec"
 	"strings"
+
+	"github.com/daniel-munoz/code-review-assistant/internal/logging"
 )
 
 // Info contains Git repository metadata.
@@ -70,7 +72,9 @@ func getGitCommit(projectPath string) string {
 	cmd := exec.Command("git", "rev-parse", "HEAD")
 	cmd.Dir = projectPath
 
+	done := logging.Command("git", cmd)
 	output, err := cmd.Output()
+	done(err)
 	if err != nil {
 		return ""
 	}
@@ -88,7 +92,9 @@ func getGitBranch(projectPath string) string {
 	cmd := exec.Command("git", "rev-parse", "--abbrev-ref", "HEAD")
 	cmd.Dir = projectPath
 
+	done := logging.Command("git", cmd)
 	output, err := cmd.Output()
+	done(err)
 	if err != nil {
 		return ""
 	}

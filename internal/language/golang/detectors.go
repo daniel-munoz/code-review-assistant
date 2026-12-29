@@ -29,6 +29,9 @@ func NewGoDetectorRunner(cfg *config.AnalysisConfig) *GoDetectorRunner {
 	}
 }
 
+// SetTimings implements language.TimedDetectors.
+func (r *GoDetectorRunner) SetTimings(timings *detectors.Timings) { r.registry.SetTimings(timings) }
+
 // RunDetectors re-parses a Go file and runs all enabled detectors.
 //
 // This method:

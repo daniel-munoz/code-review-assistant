@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/daniel-munoz/code-review-assistant/internal/logging"
 	"github.com/daniel-munoz/code-review-assistant/internal/status"
 )
 
@@ -68,7 +69,9 @@ func (r *Runner) findPackages(projectPath string, excludePatterns []string) ([]s
 	cmd.Dir = projectPath
 	cmd.Env = append(os.Environ(), "GOFLAGS=-buildvcs=false")
 
+	done := logging.Command("coverage", cmd)
 	output, err := cmd.Output()
+	done(err)
 	if err != nil {
 		return nil, fmt.Errorf("go list failed: %w", err)
 	}
@@ -116,7 +119,9 @@ func (r *Runner) runPackageCoverage(projectPath, pkg string) *PackageCoverage {
 	cmd := exec.CommandContext(ctx, "go", "test", "-cover", pkg)
 	cmd.Dir = projectPath
 	cmd.Env = append(os.Environ(), "GOFLAGS=-buildvcs=false")
+	done := logging.Command("coverage", cmd)
 	output, err := cmd.CombinedOutput()
+	done(err)
 
 	if err != nil {
 		// Check if it's a timeout

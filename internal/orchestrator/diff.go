@@ -21,18 +21,19 @@ func (o *Orchestrator) runDiff(targetPath string) error {
 	if err != nil {
 		return err
 	}
-	if err = o.report(result); err != nil {
-		err = fmt.Errorf("failed to generate report: %w", err)
-	}
-	return err
+	o.status.Clear()
+	o.result = result
+	return o.writeReport(result, nil)
 }
 
 // diffResult analyzes the changed files.
 func (o *Orchestrator) diffResult(targetPath string) (*analyzer.AnalysisResult, error) {
+	end := o.log.Phase("changes")
 	changes, err := loadChanges(targetPath, o.config.Analysis.Diff)
 	if err != nil {
 		return nil, err
 	}
+	end("files", len(changes.Files))
 	defer source.Overlay(stagedContent(targetPath, changes.Unstaged))()
 	o.noteProjects(changes.Files)
 
@@ -81,7 +82,7 @@ func (o *Orchestrator) analyzeChanges(targetPath string, changes *git.ChangeSet)
 	}
 	sort.Strings(scope.Files)
 
-	result, err := o.analyzer.Analyze(o.projectDir(targetPath), changed)
+	result, err := o.analyze(targetPath, changed)
 	if err != nil {
 		return nil, err
 	}
@@ -124,7 +125,9 @@ func (o *Orchestrator) parseCandidates(targetPath string, candidates []string) [
 		return nil
 	}
 	o.status.Update(fmt.Sprintf("[PARSE] Parsing %d changed %s files...", len(candidates), o.lang.DisplayName()))
+	end := o.log.Phase("parse")
 	changed, parseErrors := o.parseChanged(targetPath, candidates)
+	end("files", len(changed), "failed", len(parseErrors))
 	o.reportParseErrors(parseErrors)
 	return changed
 }
@@ -143,13 +146,6 @@ func loadChanges(targetPath string, diff config.DiffConfig) (*git.ChangeSet, err
 	return changes, err
 }
 
-// report clears the status line, records result for Result, and writes it.
-func (o *Orchestrator) report(result *analyzer.AnalysisResult) error {
-	o.status.Clear()
-	o.result = result
-	return o.reporter.Report(result, nil)
-}
-
 // filterChanged joins git's target-relative paths onto targetPath (the same
 // form a directory walk produces) and keeps the files this language analyzes:
 // matching extension, not excluded, and a file.
@@ -158,7 +154,11 @@ func (o *Orchestrator) filterChanged(targetPath string, rel []string) []string {
 	out := make([]string, 0, len(rel))
 	for _, r := range rel {
 		p := filepath.Join(targetPath, r)
-		if !parser.HasMatchingExtension(p, exts) || !o.covers(targetPath, p) {
+		if !parser.HasMatchingExtension(p, exts) {
+			continue
+		}
+		if !o.covers(targetPath, p) {
+			o.log.Trace("parse", "excluded", "path", p)
 			continue
 		}
 		if !source.IsFile(p) {

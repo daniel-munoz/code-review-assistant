@@ -13,6 +13,7 @@ import (
 	"github.com/daniel-munoz/code-review-assistant/internal/comparison"
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
 	"github.com/daniel-munoz/code-review-assistant/internal/dependencies"
+	"github.com/daniel-munoz/code-review-assistant/internal/logging"
 )
 
 // DepGraphFormats lists what the dependency graph can be exported as.
@@ -92,7 +93,10 @@ func (r *DepGraphReporter) renderSVG(dot []byte) ([]byte, error) {
 	var stdout, stderr bytes.Buffer
 	cmd := exec.Command(r.graphviz, "-Tsvg")
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = bytes.NewReader(dot), &stdout, &stderr
-	if err := cmd.Run(); err != nil {
+	done := logging.Command("report", cmd)
+	err := cmd.Run()
+	done(err)
+	if err != nil {
 		return nil, fmt.Errorf("Graphviz failed: %w: %s", err, strings.TrimSpace(stderr.String()))
 	}
 	return stdout.Bytes(), nil

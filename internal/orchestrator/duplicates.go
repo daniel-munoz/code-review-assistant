@@ -21,6 +21,7 @@ func (o *Orchestrator) addDuplicates(result *analyzer.AnalysisResult, targetPath
 		return
 	}
 	o.status.Update("[DUPLICATES] Comparing the code...")
+	defer o.log.Phase("duplicates")()
 	files := o.filesOf(result)
 	if o.config.Analysis.Diff.Enabled() {
 		var err error

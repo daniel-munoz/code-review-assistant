@@ -6,6 +6,7 @@ import (
 	"sort"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/dependencies"
+	"github.com/daniel-munoz/code-review-assistant/internal/logging"
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
 )
 
@@ -22,7 +23,7 @@ type DependencyAnalyzer struct {
 func NewDependencyAnalyzer(projectPath string) (*DependencyAnalyzer, error) {
 	m, err := readManifest(projectPath)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Warning: Failed to read the project's dependencies: %v\n", err)
+		fmt.Fprintf(logging.Default().Copy(os.Stderr, "dependencies"), "Warning: Failed to read the project's dependencies: %v\n", err)
 	}
 	return &DependencyAnalyzer{projectPath: projectPath, manifest: m}, nil
 }

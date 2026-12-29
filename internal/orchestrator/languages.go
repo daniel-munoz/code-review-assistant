@@ -64,6 +64,7 @@ func (o *Orchestrator) newRuns(root *config.Config, targetPath string, units []u
 			label:        label,
 			coverageTurn: &coverageTurn,
 			reuse:        o.reuse,
+			log:          o.log.With("run", label),
 		}
 		if err := run.setUpUnit(root, u, targetPath); err != nil {
 			return err
@@ -98,7 +99,7 @@ func (o *Orchestrator) analyzeRuns(targetPath string, analyze func(*Orchestrator
 		slots <- struct{}{}
 		go func() {
 			defer func() { <-slots; wg.Done() }()
-			run.stderr = o.errOut()
+			run.stderr = o.stderr
 			results[i], errs[i] = analyze(run)
 		}()
 	}

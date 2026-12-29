@@ -24,13 +24,17 @@ high code quality standards.`,
 // Execute adds all child commands to the root command and sets flags appropriately.
 // This is called by main.main(). It only needs to happen once to the rootCmd.
 func Execute() error {
-	return rootCmd.Execute()
+	err := rootCmd.Execute()
+	finishLog(err)
+	return err
 }
 
 func init() {
 	// Global flags
 	rootCmd.PersistentFlags().StringVarP(&cfgFile, "config", "c", "", "config file (default is ./config.yaml or ~/.cra/config.yaml)")
 	rootCmd.PersistentFlags().BoolVarP(&verbose, "verbose", "v", false, "verbose output with detailed per-file metrics")
+
+	addLogFlags(rootCmd)
 
 	completeFlag(rootCmd, "config", completeConfigFile)
 }

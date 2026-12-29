@@ -7,9 +7,9 @@ import (
 	"os"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer"
+	"github.com/daniel-munoz/code-review-assistant/internal/analyzer/detectors"
 	"github.com/daniel-munoz/code-review-assistant/internal/comparison"
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
 	"github.com/daniel-munoz/code-review-assistant/internal/git"
@@ -20,13 +20,13 @@ import (
 	_ "github.com/daniel-munoz/code-review-assistant/internal/language/javascript" // Register JavaScript/TypeScript language
 	_ "github.com/daniel-munoz/code-review-assistant/internal/language/kotlin"     // Register Kotlin language
 	_ "github.com/daniel-munoz/code-review-assistant/internal/language/python"     // Register Python language
+	"github.com/daniel-munoz/code-review-assistant/internal/logging"
 	"github.com/daniel-munoz/code-review-assistant/internal/monorepo"
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
 	"github.com/daniel-munoz/code-review-assistant/internal/reporter"
 	"github.com/daniel-munoz/code-review-assistant/internal/rules"
 	"github.com/daniel-munoz/code-review-assistant/internal/status"
 	"github.com/daniel-munoz/code-review-assistant/internal/storage"
-	"github.com/google/uuid"
 )
 
 // Orchestrator coordinates the complete code analysis pipeline.
@@ -50,6 +50,8 @@ type Orchestrator struct {
 	storage    storage.Storage        // Phase 3: Persistent storage (optional)
 	comparator *comparison.Comparator // Phase 3: Historical comparison (optional)
 	status     status.Reporter        // Live status reporting
+	log        *logging.Logger        // Debug log; nil if it is off
+	timings    *detectors.Timings     // Of the detectors; nil unless the log has them
 
 	stderr      io.Writer                // Warnings and notes (stdout carries only the report)
 	fullMetrics []*parser.FileMetrics    // Diff mode with --with-deps: whole-project metrics for dependency analysis
@@ -86,17 +88,18 @@ type Orchestrator struct {
 // The targetPath is used for language auto-detection when config.Language is "auto".
 // Returns an error if component creation fails.
 func New(cfg *config.Config, targetPath string) (*Orchestrator, error) {
-	return newOrchestrator(cfg, targetPath, nil)
+	return newOrchestrator(cfg, targetPath, nil, logging.Default())
 }
 
-func newOrchestrator(cfg *config.Config, targetPath string, reuse *reuse) (*Orchestrator, error) {
+func newOrchestrator(cfg *config.Config, targetPath string, reuse *reuse, log *logging.Logger) (*Orchestrator, error) {
+	defer log.Phase("setup")()
 	partial := partialRun(cfg)
 	if partial != "" {
 		// Coverage is whole-project: partial runs include it only on request.
 		cfg.Analysis.EnableCoverage = cfg.Analysis.Diff.WithCoverage
 	}
 
-	o := &Orchestrator{config: cfg, status: status.NewReporter(&cfg.Output), stderr: os.Stderr, reuse: reuse}
+	o := &Orchestrator{config: cfg, status: status.NewReporter(&cfg.Output), stderr: os.Stderr, reuse: reuse, log: log}
 	err := o.setUpLanguages(targetPath)
 	if err == nil {
 		err = o.setUpMetrics()
@@ -113,6 +116,7 @@ func newOrchestrator(cfg *config.Config, targetPath string, reuse *reuse) (*Orch
 	if err != nil {
 		return nil, err
 	}
+	o.logSetup(targetPath)
 	return o, nil
 }
 
@@ -154,11 +158,12 @@ func (o *Orchestrator) setUpLanguage(lang language.Language, targetPath string) 
 	cfg.Analysis.ExcludePatterns = mergeExcludePatterns(cfg.Analysis.ExcludePatterns, lang.DefaultExcludePatterns())
 
 	o.lang = lang
-	o.parser = lang.Parser(cfg.Analysis.Workers)
+	o.parser = o.logFiles(lang.Parser(cfg.Analysis.Workers))
 	detectorRunner, err := rules.NewRunner(lang.DetectorRunner(&cfg.Analysis), cfg.CustomRules, lang.Name(), targetPath)
 	if err != nil {
 		return err
 	}
+	detectorRunner = o.logDetectors(detectorRunner)
 	if o.reuse != nil {
 		o.parser = o.reuse.parser(o.parser, lang.Name(), cfg.Analysis.Workers)
 		detectorRunner = o.reuse.detectors(detectorRunner, o.label)
@@ -167,38 +172,9 @@ func (o *Orchestrator) setUpLanguage(lang language.Language, targetPath string) 
 	if o.coverageTurn != nil {
 		coverageRunner = oneAtATime(coverageRunner, o.coverageTurn, o.label)
 	}
-	o.analyzer = analyzer.NewAnalyzer(&cfg.Analysis, o.status, detectorRunner, coverageRunner, o.depFactory())
-	return nil
-}
-
-// setUpHistory opens the storage and creates the comparator, where enabled.
-func (o *Orchestrator) setUpHistory() error {
-	cfg := o.config
-	// Phase 3: Create storage if enabled
-	if cfg.Storage.Enabled {
-		var err error
-		o.storage, err = OpenStorage(&cfg.Storage)
-		if err != nil {
-			return fmt.Errorf("failed to create storage: %w", err)
-		}
-	}
-
-	// Inject storage into HTMLReporter for historical trends
-	if o.storage != nil {
-		if htmlReporter, ok := o.reporter.(*reporter.HTMLReporter); ok {
-			htmlReporter.WithStorage(o.storage).WithTrendSettings(reporter.TrendSettings{
-				StableThreshold: cfg.Comparison.StableThreshold,
-				MaxComplexity:   cfg.Analysis.ComplexityThreshold,
-				MinCoverage:     cfg.Analysis.MinCoverageThreshold,
-			})
-		}
-	}
-
-	// Phase 3: Create comparator if enabled
-	if cfg.Comparison.Enabled {
-		o.comparator = comparison.NewComparator(cfg.Comparison.StableThreshold)
-	}
-
+	metricsAnalyzer := analyzer.NewAnalyzer(&cfg.Analysis, o.status, detectorRunner, coverageRunner, o.depFactory())
+	metricsAnalyzer.SetLog(o.log)
+	o.analyzer = metricsAnalyzer
 	return nil
 }
 
@@ -236,31 +212,6 @@ func getLanguage(cfg *config.Config, targetPath string) (language.Language, erro
 		return nil, fmt.Errorf("unsupported language: %s (available: %v)", langName, language.SupportedLanguages())
 	}
 	return lang, nil
-}
-
-// OpenStorage opens the storage backend that the configuration selects.
-func OpenStorage(cfg *config.StorageConfig) (storage.Storage, error) {
-	// Determine storage path
-	storagePath := cfg.Path
-	if storagePath == "" {
-		// Use default path based on project mode
-		if cfg.ProjectMode {
-			storagePath = "./.cra"
-		} else {
-			storagePath = "~/.cra"
-		}
-	}
-
-	// Create backend based on type
-	switch cfg.Backend {
-	case "file":
-		return storage.NewFileStorage(storagePath)
-	case "sqlite":
-		// For SQLite, append database filename
-		return storage.NewSQLiteStorage(storagePath + "/history.db")
-	default:
-		return nil, fmt.Errorf("unsupported storage backend: %s", cfg.Backend)
-	}
 }
 
 // Run executes the complete analysis pipeline on the specified directory.
@@ -341,26 +292,14 @@ func (o *Orchestrator) Run(targetPath string) error {
 	// Stage 5: Generate report (clear status before output)
 	o.status.Clear()
 	o.result = result
-	if err := o.reporter.Report(result, comparisonResult); err != nil {
-		return fmt.Errorf("failed to generate report: %w", err)
+	if err := o.writeReport(result, comparisonResult); err != nil {
+		return err
 	}
 
 	// Stage 6: Save report to storage (non-fatal)
 	o.saveReportIfEnabled(ctx, o.projectDir(targetPath), result)
 
 	return nil
-}
-
-// warnOfMismatch says so when the compared runs used different settings.
-func (o *Orchestrator) warnOfMismatch(result *comparison.ComparisonResult) {
-	if result == nil {
-		return
-	}
-	for _, note := range []string{result.PresetMismatchNote(), result.LanguageMismatchNote(), result.ProjectMismatchNote()} {
-		if note != "" {
-			fmt.Fprintf(o.errOut(), "Warning: %s\n", note)
-		}
-	}
 }
 
 // analyzeProject parses and analyzes the whole project. It returns nil if there
@@ -373,12 +312,14 @@ func (o *Orchestrator) analyzeProject(targetPath string) (*analyzer.AnalysisResu
 	}
 
 	o.status.Update(fmt.Sprintf("[PARSE] Discovering %s files...", o.lang.DisplayName()))
+	end := o.log.Phase("parse")
 	fileMetrics, parseErrors := o.parseAndValidate(targetPath)
+	end("files", len(fileMetrics), "failed", len(parseErrors))
 	o.reportParseErrors(parseErrors)
 	if len(fileMetrics) == 0 {
 		return nil, nil
 	}
-	result, err := o.analyzer.Analyze(o.projectDir(targetPath), fileMetrics) // Reports its own status
+	result, err := o.analyze(targetPath, fileMetrics) // Reports its own status
 	if err == nil {
 		o.addChurn(result, targetPath)
 		o.addFileCoverage(result, targetPath)
@@ -392,20 +333,6 @@ func (o *Orchestrator) noFilesError(targetPath string) error {
 		return fmt.Errorf("no source files of any supported language found to analyze in %s", targetPath)
 	}
 	return fmt.Errorf("no %s files found to analyze in %s", o.lang.DisplayName(), o.projectDir(targetPath))
-}
-
-// loadPreviousReport loads the most recent report for comparison
-func (o *Orchestrator) loadPreviousReport(ctx context.Context, targetPath string) (*analyzer.AnalysisResult, time.Time) {
-	if o.comparator == nil || o.storage == nil {
-		return nil, time.Time{}
-	}
-
-	prev, err := o.storage.GetLatest(ctx, targetPath)
-	if err != nil || prev == nil {
-		return nil, time.Time{}
-	}
-
-	return prev.Result, prev.Timestamp
 }
 
 // parseAndValidate parses all source files for the detected language in the target path
@@ -434,51 +361,14 @@ func (o *Orchestrator) reportParseErrors(parseErrors []error) {
 	fmt.Fprint(o.errOut(), text.String())
 }
 
-// runComparison runs comparison if enabled and previous report exists
-func (o *Orchestrator) runComparison(result, previousReport *analyzer.AnalysisResult, previousTimestamp time.Time) *comparison.ComparisonResult {
-	if o.comparator == nil || previousReport == nil {
-		return nil
-	}
-	return o.comparator.Compare(result, previousReport, previousTimestamp)
-}
-
-// saveReportIfEnabled saves the report to storage if storage is enabled
-func (o *Orchestrator) saveReportIfEnabled(ctx context.Context, targetPath string, result *analyzer.AnalysisResult) {
-	if o.storage == nil {
-		return
-	}
-
-	if err := o.saveReport(ctx, targetPath, result); err != nil {
-		fmt.Fprintf(o.errOut(), "Warning: failed to save report: %v\n", err)
-	}
-}
-
-// saveReport saves the analysis report to storage with metadata.
-func (o *Orchestrator) saveReport(ctx context.Context, targetPath string, result *analyzer.AnalysisResult) error {
-	// Extract Git metadata
-	gitInfo := git.ExtractInfo(targetPath)
-
-	// Create stored report
-	report := &storage.StoredReport{
-		ID:          uuid.New().String(),
-		ProjectPath: targetPath,
-		Timestamp:   time.Now(),
-		GitCommit:   gitInfo.Commit,
-		GitBranch:   gitInfo.Branch,
-		Result:      result,
-	}
-
-	// Save to storage
-	return o.storage.Save(ctx, report)
-}
-
 // errOut returns where warnings and notes go: o.stderr if set (tests),
-// otherwise os.Stderr. stdout is reserved for the report.
+// otherwise os.Stderr. stdout is reserved for the report. The log gets a copy.
 func (o *Orchestrator) errOut() io.Writer {
-	if o.stderr == nil {
-		return os.Stderr
+	out := o.stderr
+	if out == nil {
+		out = os.Stderr
 	}
-	return o.stderr
+	return o.log.Copy(out, "cra")
 }
 
 // Result returns the result of the last Run, or nil if no analysis has

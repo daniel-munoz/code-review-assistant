@@ -24,6 +24,7 @@ type Detector interface {
 type Registry struct {
 	detectors []Detector
 	config    *config.AnalysisConfig
+	timings   *Timings
 }
 
 // NewRegistry creates a new detector registry with all detectors
@@ -40,13 +41,18 @@ func NewRegistry(cfg *config.AnalysisConfig) *Registry {
 	}
 }
 
+// SetTimings makes the registry measure its detectors.
+func (r *Registry) SetTimings(timings *Timings) { r.timings = timings }
+
 // RunAll runs all enabled detectors on a function
 func (r *Registry) RunAll(file *parser.FileMetrics, fn *parser.FunctionMetrics, fset *token.FileSet, funcDecl *ast.FuncDecl) []*Issue {
 	var issues []*Issue
 
 	for _, detector := range r.detectors {
 		if detector.Enabled(r.config) {
-			detectedIssues := detector.Detect(r.config, file, fn, fset, funcDecl)
+			detectedIssues := r.timings.Run(detector.Name(), func() []*Issue {
+				return detector.Detect(r.config, file, fn, fset, funcDecl)
+			})
 			issues = append(issues, detectedIssues...)
 		}
 	}

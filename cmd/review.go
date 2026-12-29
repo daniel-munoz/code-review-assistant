@@ -9,6 +9,7 @@ import (
 
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
 	"github.com/daniel-munoz/code-review-assistant/internal/constants"
+	"github.com/daniel-munoz/code-review-assistant/internal/logging"
 	"github.com/daniel-munoz/code-review-assistant/internal/orchestrator"
 	"github.com/daniel-munoz/code-review-assistant/internal/review"
 )
@@ -71,6 +72,9 @@ func runReview(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	cmd.SilenceUsage = true
+	if logging.Default().OnStderr() {
+		return errors.New("review draws on the terminal, so logging needs --log-file")
+	}
 	if !term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stdout.Fd())) {
 		return errors.New("review needs a terminal; use analyze for a report")
 	}

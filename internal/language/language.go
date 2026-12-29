@@ -70,6 +70,13 @@ type DetectorRunner interface {
 	RunDetectors(cfg *config.AnalysisConfig, file *parser.FileMetrics) []*detectors.Issue
 }
 
+// TimedDetectors is implemented by a DetectorRunner that can measure how long
+// each of its detectors takes.
+type TimedDetectors interface {
+	// SetTimings gives it what to measure with. Call it before the first run.
+	SetTimings(timings *detectors.Timings)
+}
+
 // CoverageRunner runs test coverage analysis for a specific language.
 //
 // Each language has its own test framework and coverage tools. This interface

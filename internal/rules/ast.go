@@ -20,6 +20,7 @@ type astRunner struct {
 	queries   *astquery.Set // one query for each rule
 	language  string
 	root      string
+	timings   *detectors.Timings // nil unless the log needs them
 }
 
 // newASTRunner returns runner itself when no enabled rule is for the language.
@@ -52,6 +53,14 @@ func compile(rules []config.ASTRule) (*astquery.Set, error) {
 	return astquery.NewSet(queries)
 }
 
+// SetTimings implements language.TimedDetectors, for the rules and the detectors.
+func (r *astRunner) SetTimings(timings *detectors.Timings) {
+	r.timings = timings
+	if timed, ok := r.detectors.(language.TimedDetectors); ok {
+		timed.SetTimings(timings)
+	}
+}
+
 // RunDetectors implements language.DetectorRunner.
 func (r *astRunner) RunDetectors(cfg *config.AnalysisConfig, file *parser.FileMetrics) []*detectors.Issue {
 	var issues []*detectors.Issue
@@ -63,14 +72,21 @@ func (r *astRunner) RunDetectors(cfg *config.AnalysisConfig, file *parser.FileMe
 	if !slices.ContainsFunc(r.rules, applies) {
 		return issues
 	}
-	parsed, err := r.parse(file.FilePath)
+	// The rules run as one query, so they have one time
+	return append(issues, r.timings.Run("ast rules", func() []*detectors.Issue { return r.check(file.FilePath, applies) })...)
+}
+
+// check runs the rules that apply to a file on it.
+func (r *astRunner) check(path string, applies func(config.ASTRule) bool) []*detectors.Issue {
+	parsed, err := r.parse(path)
 	if err != nil {
-		return issues // removed since it was parsed
+		return nil // removed since it was parsed
 	}
 	defer parsed.Close()
+	var issues []*detectors.Issue
 	for i, matches := range r.queries.Matches(parsed) {
 		if applies(r.rules[i]) {
-			issues = append(issues, matchIssues(r.rules[i], file.FilePath, matches)...)
+			issues = append(issues, matchIssues(r.rules[i], path, matches)...)
 		}
 	}
 	return issues

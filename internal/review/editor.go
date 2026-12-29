@@ -9,6 +9,8 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+
+	"github.com/daniel-munoz/code-review-assistant/internal/logging"
 )
 
 // OpenEditor opens the file at the line in the editor that git uses, and
@@ -24,7 +26,10 @@ func OpenEditor(file string, line int) error {
 	}
 	cmd := editorCommand(editor, editorArgs(editor, path, max(line, 1)))
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-	if err := cmd.Run(); err != nil {
+	done := logging.Command("review", cmd)
+	err = cmd.Run()
+	done(err)
+	if err != nil {
 		return fmt.Errorf("the editor (%s) failed: %w", editor, err)
 	}
 	return nil
@@ -35,7 +40,10 @@ func OpenEditor(file string, line int) error {
 func gitEditor(dir string) string {
 	cmd := exec.Command("git", "var", "GIT_EDITOR")
 	cmd.Dir = dir
-	if out, err := cmd.Output(); err == nil {
+	done := logging.Command("review", cmd)
+	out, err := cmd.Output()
+	done(err)
+	if err == nil {
 		return strings.TrimSpace(string(out))
 	}
 	for _, name := range []string{"VISUAL", "EDITOR"} {

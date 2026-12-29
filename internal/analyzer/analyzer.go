@@ -3,6 +3,7 @@ package analyzer
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -14,6 +15,7 @@ import (
 	"github.com/daniel-munoz/code-review-assistant/internal/constants"
 	"github.com/daniel-munoz/code-review-assistant/internal/coverage"
 	"github.com/daniel-munoz/code-review-assistant/internal/dependencies"
+	"github.com/daniel-munoz/code-review-assistant/internal/logging"
 	"github.com/daniel-munoz/code-review-assistant/internal/parallel"
 	parserPkg "github.com/daniel-munoz/code-review-assistant/internal/parser"
 	"github.com/daniel-munoz/code-review-assistant/internal/status"
@@ -69,7 +71,8 @@ type MetricsAnalyzer struct {
 	depAnalyzerFactory DependencyAnalyzerFactory
 	status             status.Reporter
 	projectPath        string
-	workers            int // Number of parallel workers (0=auto, 1=sequential)
+	workers            int             // Number of parallel workers (0=auto, 1=sequential)
+	log                *logging.Logger // nil if it is off
 }
 
 // NewAnalyzer creates a new MetricsAnalyzer with language-specific components.
@@ -86,7 +89,7 @@ func NewAnalyzer(
 	detectorRunner DetectorRunner,
 	coverageRunner CoverageRunner,
 	depAnalyzerFactory DependencyAnalyzerFactory,
-) Analyzer {
+) *MetricsAnalyzer {
 	workers := cfg.Workers
 	if workers == 0 {
 		workers = runtime.NumCPU()
@@ -100,6 +103,12 @@ func NewAnalyzer(
 		workers:            workers,
 	}
 }
+
+// SetLog makes the analyzer log its phases, and the warnings that it prints.
+func (ma *MetricsAnalyzer) SetLog(log *logging.Logger) { ma.log = log }
+
+// stderr returns where the warnings of a phase go.
+func (ma *MetricsAnalyzer) stderr(phase string) io.Writer { return ma.log.Copy(os.Stderr, phase) }
 
 // Analyze performs comprehensive code quality analysis on parsed file metrics.
 //
@@ -143,6 +152,7 @@ func (ma *MetricsAnalyzer) Analyze(projectPath string, metrics []*parserPkg.File
 	}
 
 	// Process all files and collect function metrics
+	end := ma.log.Phase("analyze")
 	ma.status.Update("[ANALYZE] Processing files...")
 	allFunctions := ma.processAllFiles(result, metrics)
 
@@ -153,6 +163,7 @@ func (ma *MetricsAnalyzer) Analyze(projectPath string, metrics []*parserPkg.File
 
 	// Check overall code quality
 	ma.checkOverallQuality(result)
+	end("files", len(metrics), "functions", len(allFunctions), "issues", len(result.Issues))
 
 	// Run additional analyses (coverage and dependencies)
 	ma.runCoverageIfEnabled(projectPath, result)
@@ -345,21 +356,22 @@ func (ma *MetricsAnalyzer) runCoverageIfEnabled(projectPath string, result *Anal
 		return
 	}
 
+	defer ma.log.Phase("coverage")()
 	coverageResults, err := ma.coverageRunner.RunCoverage(projectPath, ma.config.ExcludePatterns)
 	if err != nil {
 		ma.status.Clear() // the status line has no newline to end it
 		var unavailable *coverage.UnavailableError
 		if errors.As(err, &unavailable) {
-			fmt.Fprintf(os.Stderr, "Coverage skipped: %v\n", unavailable)
+			fmt.Fprintf(ma.stderr("coverage"), "Coverage skipped: %v\n", unavailable)
 			return
 		}
 		if len(coverageResults) == 0 {
-			fmt.Fprintf(os.Stderr, "Warning: Coverage analysis failed: %v\n", err)
+			fmt.Fprintf(ma.stderr("coverage"), "Warning: Coverage analysis failed: %v\n", err)
 			return
 		}
 		// Partial results (e.g. reports salvaged from a Gradle run where some
 		// tests failed): use them, but keep the failure visible.
-		fmt.Fprintf(os.Stderr, "Warning: %v\n", err)
+		fmt.Fprintf(ma.stderr("coverage"), "Warning: %v\n", err)
 	}
 
 	result.Coverage = ma.analyzeCoverage(coverageResults, result)
@@ -386,9 +398,10 @@ func (ma *MetricsAnalyzer) runDependencyAnalysis(projectPath string, metrics []*
 	}
 
 	ma.status.Update("[ANALYZE] Analyzing dependencies...")
+	defer ma.log.Phase("dependencies")()
 	depAnalyzer, err := ma.depAnalyzerFactory(projectPath)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Warning: Dependency analysis failed: %v\n", err)
+		fmt.Fprintf(ma.stderr("dependencies"), "Warning: Dependency analysis failed: %v\n", err)
 		return
 	}
 	if depAnalyzer == nil {
@@ -476,7 +489,7 @@ func (ma *MetricsAnalyzer) analyzeDependenciesWithRunner(depAnalyzer DependencyA
 	// Analyze dependencies
 	packageDeps, err := depAnalyzer.Analyze(metrics)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Warning: Failed to analyze dependencies: %v\n", err)
+		fmt.Fprintf(ma.stderr("dependencies"), "Warning: Failed to analyze dependencies: %v\n", err)
 		return nil
 	}
 
@@ -485,7 +498,7 @@ func (ma *MetricsAnalyzer) analyzeDependenciesWithRunner(depAnalyzer DependencyA
 	if ma.config.DetectCircularDeps {
 		depCircular, err := depAnalyzer.DetectCircularDependencies(metrics)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "Warning: Failed to detect circular dependencies: %v\n", err)
+			fmt.Fprintf(ma.stderr("dependencies"), "Warning: Failed to detect circular dependencies: %v\n", err)
 		} else {
 			// Convert from dependencies.CircularDependency to analyzer.CircularDependency
 			for _, cd := range depCircular {
@@ -570,7 +583,7 @@ func (ma *MetricsAnalyzer) analyzeDependenciesWithRunner(depAnalyzer DependencyA
 func (ma *MetricsAnalyzer) dependencyGraph(depAnalyzer DependencyAnalyzer, metrics []*parserPkg.FileMetrics) *dependencies.Graph {
 	graph, err := depAnalyzer.DependencyGraph(metrics)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Warning: Failed to build the dependency graph: %v\n", err)
+		fmt.Fprintf(ma.stderr("dependencies"), "Warning: Failed to build the dependency graph: %v\n", err)
 		return nil
 	}
 	if !ma.config.DetectCircularDeps {
