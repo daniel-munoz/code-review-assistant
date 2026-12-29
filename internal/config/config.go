@@ -81,6 +81,9 @@ type AnalysisConfig struct {
 	HotspotChurnWeight      float64 `mapstructure:"hotspot_churn_weight"`
 	HotspotComplexityWeight float64 `mapstructure:"hotspot_complexity_weight"`
 
+	// IncludeBlame adds who introduced and last changed each issue, from git blame
+	IncludeBlame bool `mapstructure:"include_blame"`
+
 	// Parallel processing
 	Workers int `mapstructure:"workers"` // 0=auto (runtime.NumCPU), 1=sequential, N=parallel
 
@@ -216,6 +219,8 @@ func Default() *Config {
 			HotspotChurnWeight:      constants.DefaultHotspotWeight,
 			HotspotComplexityWeight: constants.DefaultHotspotWeight,
 
+			IncludeBlame: constants.DefaultIncludeBlame,
+
 			// Parallel processing defaults
 			Workers: 0, // Auto-detect CPU count
 		},
@@ -326,6 +331,7 @@ func registerDefaults(v *viper.Viper) {
 	v.SetDefault("analysis.hotspot_count", defaults.Analysis.HotspotCount)
 	v.SetDefault("analysis.hotspot_churn_weight", defaults.Analysis.HotspotChurnWeight)
 	v.SetDefault("analysis.hotspot_complexity_weight", defaults.Analysis.HotspotComplexityWeight)
+	v.SetDefault("analysis.include_blame", defaults.Analysis.IncludeBlame)
 	v.SetDefault("analysis.workers", defaults.Analysis.Workers)
 	v.SetDefault("output.format", defaults.Output.Format)
 	v.SetDefault("output.verbose", defaults.Output.Verbose)
@@ -378,6 +384,7 @@ func (c *Config) mergeAnalysisSettings(overrides map[string]interface{}) {
 	c.mergeCoverageSettings(overrides)
 	c.mergeDependencySettings(overrides)
 	c.mergeChurnSettings(overrides)
+	mergeBool(&c.Analysis.IncludeBlame, overrides, "include_blame")
 	c.mergeWorkerSettings(overrides)
 	c.mergeDiffSettings(overrides)
 	c.mergeExcludePatterns(overrides)

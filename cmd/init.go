@@ -160,6 +160,9 @@ analysis:
   # hotspot_churn_weight: 1         # How much the commits count in the score (0.1 to 10)
   # hotspot_complexity_weight: 1    # How much the complexity counts in the score (0.1 to 10)
 
+  # Blame settings (from git blame; reports then name the authors)
+  # include_blame: false            # Show who introduced and last changed each issue
+
   # Parallel processing
   # workers: 0                      # Files analyzed at once (0 = one per CPU, 1 = sequential)
 

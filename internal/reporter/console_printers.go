@@ -126,6 +126,9 @@ func printIssueList(issues []*analyzer.Issue) {
 		if label, value := issueDetail(issue); label != "" {
 			fmt.Printf("  %s: %s\n", label, value)
 		}
+		for _, d := range blameDetails(issue) {
+			fmt.Printf("  %s: %s\n", d.Label, d)
+		}
 
 		fmt.Println()
 	}

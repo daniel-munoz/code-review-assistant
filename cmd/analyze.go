@@ -94,6 +94,7 @@ Example usage:
   code-review-assistant analyze . --branch=origin/main --fail-on=error
   code-review-assistant analyze . --branch=origin/main --changed-lines
   code-review-assistant analyze . --diff-file=patch.diff --changed-lines
+  code-review-assistant analyze . --include-blame
   code-review-assistant analyze . --dep-graph-format svg -o graph.svg
 
 Exit codes: 0 no issues at or above --fail-on (always 0 without it),
@@ -246,6 +247,7 @@ func buildOverridesMap(cmd *cobra.Command) map[string]interface{} {
 	addDependencyOverrides(overrides, cmd)
 	addChurnOverrides(overrides, cmd)
 	addHotspotOverrides(overrides, cmd)
+	addBlameOverrides(overrides, cmd)
 	addOutputOverrides(overrides, cmd)
 	addStorageOverrides(overrides, cmd)
 	addDiffOverrides(overrides)

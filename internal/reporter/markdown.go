@@ -64,6 +64,7 @@ func (mr *MarkdownReporter) Report(result *analyzer.AnalysisResult, comp *compar
 	mr.writeCoverageReport(result.Coverage)
 	mr.writeDependencyReport(result.Dependencies)
 	mr.writeIssues(result)
+	mr.writeAuthors(result.Blame)
 
 	// Phase 3: Add detailed comparison if available and verbose
 	if comp != nil && mr.config.Verbose {

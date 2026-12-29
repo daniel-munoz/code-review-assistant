@@ -92,6 +92,7 @@ func (cr *ConsoleReporter) Report(result *analyzer.AnalysisResult, comp *compari
 		cr.printIssues(result)
 		fmt.Println()
 	}
+	cr.printAuthors(result.Blame)
 
 	// Largest Files
 	if len(result.Metrics.LargestFiles) > 0 {

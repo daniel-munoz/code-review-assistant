@@ -121,6 +121,11 @@ type TemplateData struct {
 	InfoCount    int
 	Detectors    []detectorOption // Choices in the detector filter
 
+	// Blame
+	HasBlame      bool
+	Authors       [][]string     // Rows of the table with the authors
+	AuthorOptions []authorOption // Choices in the author filter
+
 	// Numbers at the top of each section
 	Cards StatCards
 
@@ -169,6 +174,7 @@ func (hr *HTMLReporter) buildTemplateData(result *analyzer.AnalysisResult, comp 
 	data.Timestamp = time.Now().Format("2006-01-02 15:04:05")
 	data.Comparison = comp
 	data.Detectors = buildDetectorOptions(result.Issues)
+	data.AuthorOptions = buildAuthorOptions(result.Blame)
 
 	data.Views = []*TemplateData{data}
 	hr.addViews(data, result)
@@ -246,6 +252,8 @@ func (hr *HTMLReporter) buildView(result *analyzer.AnalysisResult) *TemplateData
 	}
 
 	data.countIssues()
+	data.HasBlame = result.Blame != nil
+	data.Authors, _ = authorRows(result.Blame, 0)
 
 	data.Cards = buildStatCards(data)
 	return data
@@ -285,6 +293,11 @@ func (hr *HTMLReporter) templateFuncs() template.FuncMap {
 		"hotspotDotRadius":     func() float64 { return hotspotDotRadius },
 		"formatChurnRank":      formatChurnRank,
 		"formatComplexityRank": formatComplexityRank,
+		"blameDetails":         blameDetails,
+		"blameNote":            func() string { return blameNote },
+		"introducedBy":         introducedBy,
+		"authorColumns":        func() []string { return authorColumns },
+		"authorLink":           authorLink,
 		"severityIcon":         severityIcon,
 		"severityClass":        severityClass,
 		"issueTypeLabel":       formatIssueType,

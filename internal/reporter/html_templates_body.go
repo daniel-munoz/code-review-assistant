@@ -323,6 +323,16 @@ const htmlTemplateBody = `{{define "stat-cards"}}<div class="stats-grid">
                         {{end}}
                     </select>
                 </label>
+                {{if .AuthorOptions}}
+                <label class="filter-field">Introduced by
+                    <select id="filter-author" autocomplete="off">
+                        <option value="">Anyone</option>
+                        {{range .AuthorOptions}}
+                        <option value="{{.Name}}">{{.Name}} ({{.Count}})</option>
+                        {{end}}
+                    </select>
+                </label>
+                {{end}}
                 <label class="filter-field">File path
                     <input type="text" id="filter-file" placeholder="reporter or internal/**/*_test.go" autocomplete="off" autocapitalize="off" spellcheck="false">
                 </label>
@@ -332,7 +342,7 @@ const htmlTemplateBody = `{{define "stat-cards"}}<div class="stats-grid">
                 <summary>View All Issues</summary>
                 <div id="issue-list" data-group>
                     {{range .Issues}}
-                    <div class="issue-item {{severityClass .Severity}}" data-item data-severity="{{.Severity}}" data-detector="{{.Type}}" data-file="{{.File}}"{{with .Language}} data-language="{{.}}"{{end}}{{with .Projects}} data-projects="{{jsonList .}}"{{end}}>
+                    <div class="issue-item {{severityClass .Severity}}" data-item data-severity="{{.Severity}}" data-detector="{{.Type}}" data-file="{{.File}}"{{if $.HasBlame}} data-author="{{introducedBy .}}"{{end}}{{with .Language}} data-language="{{.}}"{{end}}{{with .Projects}} data-projects="{{jsonList .}}"{{end}}>
                         <div class="issue-header">
                             <span>{{severityIcon .Severity}}</span>
                             <span class="badge badge-{{.Severity}}">{{.Severity}}</span>
@@ -369,6 +379,11 @@ const htmlTemplateBody = `{{define "stat-cards"}}<div class="stats-grid">
                             </div>
                             {{end}}
                             {{end}}
+                            {{range blameDetails .}}
+                            <div class="issue-detail-item">
+                                <strong>{{.Label}}:</strong> {{with .Commit}}<code title="{{.}}">{{end}}{{.Short}}{{if .Commit}}</code> {{end}}{{.Rest}}
+                            </div>
+                            {{end}}
                         </div>
                     </div>
                     {{end}}
@@ -385,7 +400,7 @@ const htmlTemplateBody = `{{define "stat-cards"}}<div class="stats-grid">
         </div>
         {{end}}
 
-        {{if .ChartData}}
+` + htmlTemplateBlame + `        {{if .ChartData}}
 ` + htmlTemplateVisualizations + `        {{end}}
 
         {{if and .Metrics .Metrics.LargestFiles}}

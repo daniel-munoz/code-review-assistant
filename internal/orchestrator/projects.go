@@ -167,12 +167,14 @@ func (o *Orchestrator) noteScope(targetPath string) {
 	o.noteProjectsBelow(targetPath)
 }
 
-// describe completes a result with what is the same for the whole run.
+// describe completes a result with what is the same for the whole run, and the
+// issues with their blame.
 func (o *Orchestrator) describe(result *analyzer.AnalysisResult, targetPath string) {
 	result.Preset = o.config.Preset
 	if o.project != nil {
 		result.RootPath = targetPath
 	}
+	o.addBlame(result, targetPath)
 	if !o.config.Analysis.Diff.Enabled() {
 		o.noteEmptyProjects(result)
 	}

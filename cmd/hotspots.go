@@ -19,6 +19,7 @@ const maxHotspotScore = 100
 func addHistoryFlags(cmd *cobra.Command) {
 	addChurnFlags(cmd)
 	addHotspotFlags(cmd)
+	addBlameFlags(cmd)
 }
 
 func addHotspotFlags(cmd *cobra.Command) {

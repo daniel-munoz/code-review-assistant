@@ -2,12 +2,14 @@
 // without this script: it adds controls, and hides what doesn't match.
 
 const APPLY_DELAY_MS = 150;
+const COUNT_AT_END = / \([\d,]+\)$/;
 const byId = id => document.getElementById(id);
 const all = (selector, root) => Array.from((root || document).querySelectorAll(selector));
 
 const searchBox = byId('search');
 const fileBox = byId('filter-file');
-const detectorSelect = byId('filter-detector');
+// By the filter that each one sets. A report has no authors without --include-blame.
+const selects = Object.entries({ detector: byId('filter-detector'), author: byId('filter-author') }).filter(([, select]) => select);
 const severityBoxes = all('input[name="severity"]');
 const chips = byId('active-filters');
 const clearButton = byId('clear-filters');
@@ -20,6 +22,7 @@ const issues = all('#issue-list [data-item]').map(element => ({
     severity: element.dataset.severity,
     detector: element.dataset.detector,
     file: element.dataset.file,
+    author: element.dataset.author,
     language: element.dataset.language,
     projects: projectsOf(element),
     text: searchText(element)
@@ -114,6 +117,7 @@ function showChips(active) {
     filters.severity.forEach(severity =>
         addChip('Severity', severity, { severity: filters.severity.filter(other => other !== severity) }));
     if (filters.detector) addChip('Detector', detectorLabel(filters.detector), { detector: '' });
+    if (filters.author) addChip('Introduced by', filters.author, { author: '' });
     if (filters.file) addChip('File', filters.file, { file: '' });
     clearButton.hidden = !active;
 }
@@ -129,10 +133,10 @@ function showView() {
     languageTabs.forEach(tab => tab.setAttribute('aria-pressed', String(tab.dataset.languageTab === shown)));
     if (projectMenu) projectMenu.value = filters.project;
     views.forEach(view => { view.hidden = view.dataset.view !== shown; });
-    Array.from(detectorSelect ? detectorSelect.options : []).filter(option => option.value).forEach(option => {
-        const count = issues.filter(issue => issue.detector === option.value && inView(issue, filters)).length;
-        option.textContent = option.textContent.replace(/ \(\d+\)$/, '') + ' (' + count + ')';
-    });
+    selects.forEach(([key, select]) => Array.from(select.options).filter(option => option.value).forEach(option => {
+        const count = issues.filter(issue => issue[key] === option.value && inView(issue, filters)).length;
+        option.textContent = option.textContent.replace(COUNT_AT_END, '') + ' (' + count + ')';
+    }));
     document.dispatchEvent(new Event('viewchange:report'));
 }
 
@@ -151,8 +155,8 @@ function addChip(name, value, change) {
 }
 
 function detectorLabel(detector) {
-    const option = detectorSelect && Array.from(detectorSelect.options).find(o => o.value === detector);
-    return option ? option.textContent.replace(/ \(\d+\)$/, '') : detector;
+    const option = all('#filter-detector option').find(o => o.value === detector);
+    return option ? option.textContent.replace(COUNT_AT_END, '') : detector;
 }
 
 // Controls. A report without issues has only the search box.
@@ -161,24 +165,22 @@ function showInControls() {
     searchBox.value = filters.q;
     severityBoxes.forEach(box => { box.checked = filters.severity.includes(box.value); });
     if (fileBox) fileBox.value = filters.file;
-    if (detectorSelect) {
-        // A shared link can name a detector that found nothing in this report.
-        if (!Array.from(detectorSelect.options).some(o => o.value === filters.detector)) {
-            detectorSelect.add(new Option(filters.detector + ' (0)', filters.detector));
+    selects.forEach(([key, select]) => {
+        // A shared link can name a detector or author that has nothing in this report.
+        if (!Array.from(select.options).some(o => o.value === filters[key])) {
+            select.add(new Option(filters[key] + ' (0)', filters[key]));
         }
-        detectorSelect.value = filters.detector;
-    }
+        select.value = filters[key];
+    });
 }
 
 function readControls() {
-    filters = {
+    filters = Object.assign({}, filters, {
         q: searchBox.value.trim(),
         severity: severityBoxes.filter(box => box.checked).map(box => box.value),
-        detector: detectorSelect ? detectorSelect.value : filters.detector,
-        file: fileBox ? fileBox.value.trim() : filters.file,
-        language: filters.language,
-        project: filters.project
-    };
+        file: fileBox ? fileBox.value.trim() : filters.file
+    });
+    selects.forEach(([key, select]) => { filters[key] = select.value; });
     applyFilters();
     updateHash();
 }
@@ -188,7 +190,7 @@ let applyTimer;
     clearTimeout(applyTimer);
     applyTimer = setTimeout(readControls, APPLY_DELAY_MS);
 }));
-severityBoxes.concat(detectorSelect || []).forEach(control => control.addEventListener('change', readControls));
+severityBoxes.concat(selects.map(([, select]) => select)).forEach(control => control.addEventListener('change', readControls));
 clearButton.addEventListener('click', () => {
     setFilters(Object.assign(emptyFilters(), { language: filters.language, project: filters.project }));
     searchBox.focus();
@@ -223,7 +225,7 @@ function followHash() {
         if (!projectMenu || !Array.from(projectMenu.options).some(o => o.value === filters.project)) filters.project = '';
         showInControls();
         applyFilters();
-        if (filters.severity.length > 0 || filters.detector || filters.file) reveal('issues');
+        if (filters.severity.length > 0 || filters.detector || filters.author || filters.file) reveal('issues');
     } else {
         reveal(location.hash.slice(1));
     }

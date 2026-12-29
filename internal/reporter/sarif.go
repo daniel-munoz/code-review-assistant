@@ -89,6 +89,13 @@ type sarifResult struct {
 	Level     string          `json:"level"`
 	Message   sarifMessage    `json:"message"`
 	Locations []sarifLocation `json:"locations"`
+
+	Properties *sarifProperties `json:"properties,omitempty"`
+}
+
+// sarifProperties holds what SARIF has no field for.
+type sarifProperties struct {
+	Blame *analyzer.IssueBlame `json:"blame"`
 }
 
 type sarifLocation struct {
@@ -162,6 +169,10 @@ func (sr *SARIFReporter) buildLog(result *analyzer.AnalysisResult) sarifLog {
 		if line < 1 {
 			line = 1
 		}
+		var properties *sarifProperties
+		if issue.Blame != nil {
+			properties = &sarifProperties{Blame: issue.Blame}
+		}
 		results = append(results, sarifResult{
 			RuleID:  sarifRuleID(issue.Type),
 			Level:   sarifLevel(issue.Severity),
@@ -170,6 +181,7 @@ func (sr *SARIFReporter) buildLog(result *analyzer.AnalysisResult) sarifLog {
 				ArtifactLocation: sarifArtifactLocation{URI: relativeURI(issue.File, base)},
 				Region:           sarifRegion{StartLine: line},
 			}}},
+			Properties: properties,
 		})
 	}
 

@@ -2,10 +2,10 @@
 // so that TestFilterLogic can run this file in Node.
 
 const SEVERITIES = ['error', 'warning', 'info'];
-const FILTER_KEYS = ['q', 'severity', 'detector', 'file', 'language', 'project'];
+const FILTER_KEYS = ['q', 'severity', 'detector', 'file', 'language', 'project', 'author'];
 
 function emptyFilters() {
-    return { q: '', severity: [], detector: '', file: '', language: '', project: '' };
+    return { q: '', severity: [], detector: '', file: '', language: '', project: '', author: '' };
 }
 
 // hasFilterParams tells a filter hash (#severity=error) from an anchor (#issues).
@@ -24,7 +24,8 @@ function parseFilterHash(hash) {
         file: params.get('file') || '',
         // They don't combine: the page shows one language or one project.
         language: params.get('project') ? '' : params.get('language') || '',
-        project: params.get('project') || ''
+        project: params.get('project') || '',
+        author: params.get('author') || ''
     };
 }
 
@@ -34,6 +35,7 @@ function formatFilterHash(filters) {
     filters.severity.forEach(severity => params.append('severity', severity));
     if (filters.detector) params.append('detector', filters.detector);
     if (filters.file) params.append('file', filters.file);
+    if (filters.author) params.append('author', filters.author);
     if (filters.language) params.append('language', filters.language);
     if (filters.project) params.append('project', filters.project);
     return params.toString().replace(/%2F/g, '/');
@@ -102,6 +104,7 @@ function issueMatcher(filters) {
         inView(issue, filters) &&
         (filters.severity.length === 0 || filters.severity.includes(issue.severity)) &&
         (!filters.detector || filters.detector === issue.detector) &&
+        (!filters.author || filters.author === issue.author) &&
         matchesFile(issue.file, pattern) &&
         matchesWords(issue.text, words);
 }
