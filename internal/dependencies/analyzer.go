@@ -27,7 +27,7 @@ type Analyzer struct {
 
 // NewAnalyzer creates a new dependency analyzer
 func NewAnalyzer(projectPath string) (*Analyzer, error) {
-	moduleName, err := getModuleName(projectPath)
+	moduleName, err := ModuleName(projectPath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get module name: %w", err)
 	}
@@ -129,8 +129,9 @@ func isStdlib(importPath string) bool {
 	return !strings.Contains(firstElement, ".")
 }
 
-// getModuleName reads the module name from go.mod
-func getModuleName(projectPath string) (string, error) {
+// ModuleName reads the module name from the go.mod in a directory. It is empty
+// if there is none.
+func ModuleName(projectPath string) (string, error) {
 	goModPath := filepath.Join(projectPath, "go.mod")
 
 	data, err := source.ReadFile(goModPath)

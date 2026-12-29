@@ -80,6 +80,7 @@ const (
 	TopComplexFunctionsLimit = 10   // Number of most complex functions to report
 	LowestFunctionsLimit     = 10   // Number of functions with the lowest maintainability to report
 	TopDuplicatesLimit       = 10   // Number of groups of duplicates to show
+	TopMetricValuesLimit     = 10   // Number of values of each custom metric to show
 	Percentile95             = 0.95 // 95th percentile for statistical calculations
 )
 

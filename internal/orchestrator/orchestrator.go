@@ -58,6 +58,7 @@ type Orchestrator struct {
 	ignore      *ignore.List             // What not to report; nil with --no-ignore
 	result      *analyzer.AnalysisResult // Result of the last successful analysis, for exit-code decisions
 
+	metrics []analyzer.Metric // From the configuration, those that are on
 	layout  *monorepo.Layout  // With --project: the projects of the repository
 	project *monorepo.Project // The one that this run is over; nil for all of them, or without --project
 	dirs    []sourceDir       // The directories of the project and what it shares; nil without a project
@@ -97,6 +98,9 @@ func newOrchestrator(cfg *config.Config, targetPath string, reuse *reuse) (*Orch
 
 	o := &Orchestrator{config: cfg, status: status.NewReporter(&cfg.Output), stderr: os.Stderr, reuse: reuse}
 	err := o.setUpLanguages(targetPath)
+	if err == nil {
+		err = o.setUpMetrics()
+	}
 	if err == nil {
 		err = o.readIgnoreList(targetPath)
 	}
@@ -279,6 +283,7 @@ func OpenStorage(cfg *config.StorageConfig) (storage.Storage, error) {
 //     - Performs dependency analysis
 //     - Measures code churn from the git history, and finds hotspots (if enabled)
 //     - Finds duplicate code (if enabled)
+//     - Calculates the custom metrics of the configuration
 //
 //  4. Compare Stage (Phase 3):
 //     - Compare current results with previous report (if enabled)
@@ -376,6 +381,7 @@ func (o *Orchestrator) analyzeProject(targetPath string) (*analyzer.AnalysisResu
 	result, err := o.analyzer.Analyze(o.projectDir(targetPath), fileMetrics) // Reports its own status
 	if err == nil {
 		o.addChurn(result, targetPath)
+		o.addFileCoverage(result, targetPath)
 		o.dropIgnored(result, targetPath)
 	}
 	return result, err

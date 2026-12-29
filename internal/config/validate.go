@@ -50,7 +50,7 @@ type findings struct {
 	errors   []Problem
 	warnings []Problem
 
-	ruleNames map[string]bool // names of the custom rules checked so far
+	customNames map[string]string // "rule" or "metric", by the names of those checked so far
 }
 
 func (f *findings) err() error {
@@ -115,7 +115,7 @@ func (f *findings) checkFile(file *viper.Viper) {
 	}
 }
 
-// checkEntries checks a list of rules or projects, and reports whether p is one.
+// checkEntries checks a list of rules, metrics or projects, and reports whether p is one.
 func (f *findings) checkEntries(p Problem, value any, lines map[string]int) bool {
 	s := findSetting(p.Name)
 	if s == nil || value == nil {
@@ -124,6 +124,8 @@ func (f *findings) checkEntries(p Problem, value any, lines map[string]int) bool
 	switch s.kind {
 	case kindRules:
 		f.checkRules(p, value, lines)
+	case kindMetrics:
+		f.checkMetrics(p, value, lines)
 	case kindProjects:
 		f.checkProjects(p, value, lines)
 	default:

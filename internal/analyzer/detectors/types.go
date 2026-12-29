@@ -16,6 +16,11 @@ type Issue struct {
 	Language  string   `json:"language,omitempty"` // Set only with --language all or --project all
 	Projects  []string `json:"projects,omitempty"` // Set only with --project all; an issue in a shared file can have several
 
+	// ExactValue and ExactThreshold are for issues of custom metrics, whose
+	// numbers can have decimals. Value and Threshold then have them cut off.
+	ExactValue     *float64 `json:"exact_value,omitempty"`
+	ExactThreshold *float64 `json:"exact_threshold,omitempty"`
+
 	// Blame is nil, and absent from JSON, without --include-blame, for an issue
 	// without a file, and when the history doesn't tell.
 	Blame *Blame `json:"blame,omitempty"`

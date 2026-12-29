@@ -289,6 +289,13 @@ func sarifMessageText(issue *analyzer.Issue) string {
 		text += fmt.Sprintf(" (%d < %d)", issue.Value, issue.Threshold)
 	case issue.Type == highChurn:
 		text += fmt.Sprintf(" (%d%% > %d%%)", issue.Value, issue.Threshold)
+	case issue.ExactValue != nil && issue.ExactThreshold != nil:
+		value, threshold := issueNumbers(issue)
+		sign := ">"
+		if *issue.ExactValue < *issue.ExactThreshold {
+			sign = "<"
+		}
+		text += fmt.Sprintf(" (%s %s %s)", value, sign, threshold)
 	case hasValue(issue):
 		text += fmt.Sprintf(" (%d > %d)", issue.Value, issue.Threshold)
 	}

@@ -48,6 +48,7 @@ func registerDefaults(v *viper.Viper) {
 	v.SetDefault("comparison.stable_threshold", defaults.Comparison.StableThreshold)
 	v.SetDefault("custom_rules.regex", defaults.CustomRules.Regex)
 	v.SetDefault("custom_rules.ast", defaults.CustomRules.AST)
+	v.SetDefault("custom_metrics", defaults.CustomMetrics)
 }
 
 // registerHistoryDefaults registers the settings of what comes from the git history.

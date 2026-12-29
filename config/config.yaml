@@ -130,3 +130,14 @@ custom_rules:
   #     query: '(except_clause !value) @issue'
   #     severity: warning
   #     message: Catch a specific exception
+
+# Your own metrics, calculated from others (see "Custom Metrics" in README.md)
+custom_metrics: []
+# custom_metrics:
+#   - name: untested_complexity      # Issue type in reports
+#     description: Complexity that no test runs
+#     formula: sum(complexity) * (100 - coverage) / 100
+#     level: file                    # file, package or project
+#     threshold: 30                  # Leave it out to only show the values
+#     flag_when: above               # above or below
+#     severity: warning              # info, warning or error

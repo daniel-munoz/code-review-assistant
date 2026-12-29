@@ -12,8 +12,10 @@ import (
 // maxRelated is how many of the related functions a suggestion lists.
 const maxRelated = 3
 
-// suggestionFuncs are for the HTML template.
-var suggestionFuncs = template.FuncMap{"SuggestionTitle": SuggestionTitle, "SuggestionDetails": SuggestionDetails}
+// issueFuncs are for the issues in the HTML template.
+var issueFuncs = template.FuncMap{
+	"SuggestionTitle": SuggestionTitle, "SuggestionDetails": SuggestionDetails, "issueNumbers": compareWithThreshold,
+}
 
 // SuggestionTitle names a suggestion and the lines that it is about.
 func SuggestionTitle(s *analyzer.Suggestion) string {

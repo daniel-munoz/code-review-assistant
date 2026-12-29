@@ -1,0 +1,43 @@
+# Custom metrics to copy into a config file. See "Custom Metrics" in the README
+# for what formulas can use. Try them with:
+#   code-review-assistant analyze . --config examples/custom-metrics.yaml
+
+custom_metrics:
+  # Files where a bug is likely, and likely to go unnoticed: complex, often
+  # changed and badly tested. Needs the git history and the coverage.
+  - name: risk_score
+    description: Complexity times commits, more for code without tests
+    formula: sum(complexity) * commits * if(coverage < 50, 2, 1)
+    threshold: 1000
+    severity: warning
+
+  # Files that are hard to maintain on average, though no function has to be
+  # below analysis.min_maintainability.
+  - name: maintainability_with_comments
+    description: Maintainability index, plus up to 10 points for comments
+    formula: maintainability + if(comment_lines / lines > 0.2, 10, comment_lines / lines * 50)
+    threshold: 65
+    flag_when: below
+    severity: warning
+
+  # Packages whose functions take many parameters.
+  - name: wide_interfaces
+    description: Percentage of functions with more than 4 parameters
+    formula: count(parameters > 4) / functions * 100
+    level: package
+    threshold: 25
+    severity: info
+
+  # How much of the project is in large files. It only shows the number.
+  - name: code_in_large_files
+    description: Percentage of the code that is in files over 500 lines
+    formula: sum(if(lines > 500, loc, 0)) / loc * 100
+    level: project
+
+  # One number to follow over time, and to fail a build on with --fail-on=error.
+  - name: untested_functions
+    description: Percentage of complex functions in code with less than half of it tested
+    formula: count(complexity > 10 and coverage < 50) / count(complexity > 10) * 100
+    level: project
+    threshold: 50
+    severity: error

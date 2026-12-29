@@ -69,3 +69,6 @@ func (k *KotlinLanguage) CoverageRunner(cfg *config.AnalysisConfig, statusReport
 func (k *KotlinLanguage) DependencyAnalyzer(projectPath string) (language.DependencyAnalyzer, error) {
 	return NewDependencyAnalyzer(projectPath)
 }
+
+// CoverageName implements language.CoverageLocator.
+func (k *KotlinLanguage) CoverageName(file *parser.FileMetrics) string { return jvm.PackageName(file) }

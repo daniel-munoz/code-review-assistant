@@ -102,3 +102,11 @@ type DependencyAnalyzer interface {
 	// imports marked.
 	DependencyGraph(files []*parser.FileMetrics) (*dependencies.Graph, error)
 }
+
+// CoverageLocator is implemented by languages whose coverage results are for
+// packages. In the others, results are for files, named by their path.
+type CoverageLocator interface {
+	// CoverageName returns the PackagePath of the coverage result that covers the
+	// file, or "" if it can't be told.
+	CoverageName(file *parser.FileMetrics) string
+}

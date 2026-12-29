@@ -146,15 +146,21 @@ func declaredPackages(files []*parser.FileMetrics) map[string]bool {
 	return declared
 }
 
+// PackageName returns the declared package of a file, or RootPackage. JaCoCo
+// results have the same names.
+func PackageName(file *parser.FileMetrics) string {
+	if file.PackageName == "" {
+		return RootPackage
+	}
+	return file.PackageName
+}
+
 // groupByPackage groups files by declared package, with undeclared files
 // under RootPackage.
 func groupByPackage(files []*parser.FileMetrics) map[string][]*parser.FileMetrics {
 	groups := make(map[string][]*parser.FileMetrics)
 	for _, file := range files {
-		name := file.PackageName
-		if name == "" {
-			name = RootPackage
-		}
+		name := PackageName(file)
 		groups[name] = append(groups[name], file)
 	}
 	return groups

@@ -64,3 +64,6 @@ func (j *JavaLanguage) CoverageRunner(cfg *config.AnalysisConfig, statusReporter
 func (j *JavaLanguage) DependencyAnalyzer(projectPath string) (language.DependencyAnalyzer, error) {
 	return jvm.NewDependencyAnalyzer("java.", "javax.", "jdk.", "org.w3c.dom.", "org.xml.sax."), nil
 }
+
+// CoverageName implements language.CoverageLocator.
+func (j *JavaLanguage) CoverageName(file *parser.FileMetrics) string { return jvm.PackageName(file) }

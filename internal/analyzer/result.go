@@ -56,6 +56,10 @@ type AnalysisResult struct {
 
 	Duplicates *DuplicateReport `json:"duplicates,omitempty"` // Nil if duplicates were not looked for
 
+	// CustomMetrics are those that the configuration defines, in its order. They
+	// are calculated for the merged result of a run over several languages.
+	CustomMetrics []*CustomMetric `json:"custom_metrics,omitempty"`
+
 	// Languages has the numbers of each language, by name. It is nil, and absent
 	// from JSON, unless the run was over several languages (--language all). The
 	// fields above are then over all of them.
@@ -159,6 +163,10 @@ type FileAnalysis struct {
 	DuplicatedLines int `json:"duplicated_lines,omitempty"` // Code lines that are also elsewhere
 
 	Maintainability *float64 `json:"maintainability,omitempty"` // Average index of the functions, nil without any
+
+	// Coverage is the result that covers this file, which can be that of its
+	// package. It is set only for custom metrics that use it.
+	Coverage *PackageCoverage `json:"-"`
 }
 
 // CoverageReport contains test coverage analysis results.

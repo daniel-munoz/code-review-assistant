@@ -40,6 +40,7 @@ A comprehensive CLI tool that analyzes codebases to provide actionable insights 
 - **Hotspots**: Ranks the files that change often and are complex, with a recommendation for each ([details](#hotspots))
 - **Duplicate Code**: Finds code that is in more than one place, also when names, strings or numbers differ ([details](#duplicate-code))
 - **Refactoring Suggestions**: Says which lines to extract, which parameters to group and which conditions to invert, on request ([details](#refactoring-suggestions))
+- **Custom Metrics**: Combines these numbers into your own with a formula, per file, package or project, with thresholds ([details](#custom-metrics))
 - **Blame**: Shows who introduced and last changed each issue, on request ([details](#blame))
 - **Author Metrics**: Shows what each author changed and who owns each file, on request, with or without names ([details](#author-metrics))
 
@@ -913,6 +914,7 @@ In JSON, each file has its `owners` and `result.authors` has the authors. In SAR
 - **Hotspots**: a chart of the files that changed, by commits and total complexity. The ones in the list are red. Hover over a dot for its numbers.
 - **Maintainability**: the functions with the lowest [index](#maintainability-index), and the index of every package and file, in tables that you can sort.
 - **Duplicate code**: the 10 largest groups of [duplicates](#duplicate-code), with every place.
+- **Custom metrics**: the 10 worst values of each of [your metrics](#custom-metrics), and a card for each number about the whole project.
 - **Dependency graph**: checkboxes show or hide internal, external and standard library packages. It starts with internal ones only. Click a package to highlight what it imports and what imports it. Circular dependencies are red, and the layout is the same every time. These choices are not part of the link.
 - **Historical trends**: with storage on (`--save-report`) and at least one earlier run, each metric has its own chart, with this report as the latest run. See below.
 
@@ -1397,6 +1399,7 @@ comparison:
 | `comparison.stable_threshold` | `5` | a number, 0 or more | 0 to 50 | Percentage change still counted as stable |
 | `custom_rules.regex` | `[]` | a list of rules |  | Your own rules (see [Custom Rules](#custom-rules)) |
 | `custom_rules.ast` | `[]` | a list of rules |  | Your own rules that match code by its structure (see [AST rules](#ast-rules)) |
+| `custom_metrics` | `[]` | a list of metrics |  | Your own metrics, from formulas (see [Custom Metrics](#custom-metrics)) |
 
 ### Checking the configuration
 
@@ -1434,7 +1437,7 @@ CRA_ANALYSIS_COMPLEXITY_THRESHOLD=15 code-review-assistant analyze .
 CRA_ANALYSIS_EXCLUDE_PATTERNS="generated/**,**/*.pb.go" code-review-assistant analyze .
 ```
 
-An environment variable overrides the config file, and a CLI flag overrides both. See [Presets](#presets) for how presets rank. Lists are comma-separated and replace the configured list. Empty variables are ignored. Custom rules can only be set in a config file.
+An environment variable overrides the config file, and a CLI flag overrides both. See [Presets](#presets) for how presets rank. Lists are comma-separated and replace the configured list. Empty variables are ignored. Custom rules and custom metrics can only be set in a config file.
 
 ## Custom Rules
 
@@ -1524,6 +1527,123 @@ custom_rules:
 - Names are shared with the regex rules, so each must be unique.
 - A mistake in a query, such as a node type that the language doesn't have, stops the run like a mistake in a regex rule.
 - Files are parsed once more for these rules, only when a rule applies to them. That takes time in a large project: about 10 more seconds for the 4,800 files of Go's source on 4 cores, for 1 or 10 rules alike.
+
+## Custom Metrics
+
+Custom metrics combine the numbers that CRA measures into new ones, with a formula. Define them under `custom_metrics` in the config file:
+
+```yaml
+custom_metrics:
+  - name: untested_complexity     # Issue type in reports, too
+    description: Complexity that no test runs
+    formula: sum(complexity) * (100 - coverage) / 100
+    threshold: 30                 # Optional: report files above this
+    severity: warning             # info, warning or error
+
+  - name: package_maintainability
+    description: Average maintainability index
+    formula: maintainability
+    level: package                # file (default), package or project
+    threshold: 85
+    flag_when: below              # above (default) or below
+    severity: info
+
+  - name: complex_functions
+    description: Percentage of functions with a complexity over 10
+    formula: count(complexity > 10) / functions * 100
+    level: project                # No threshold: reports only show it
+```
+
+Every report then has a section with the metrics:
+
+```
+CUSTOM METRICS
+------------------------------------------------------------
+untested_complexity (per file): Complexity that no test runs
+Reported above 30 (warning)
+  1.  31.4  internal/language/javascript/parser.go
+  2.  28.9  cmd/analyze.go
+...
+And 221 more. No value for 8 files.
+
+complex_functions (project): Percentage of functions with a complexity over 10
+0.52
+```
+
+[examples/custom-metrics.yaml](examples/custom-metrics.yaml) has more to copy, such as a risk score. The settings of a metric are:
+
+| Setting | Required | Description |
+|---|---|---|
+| `name` | yes | Type of its issues, in snake_case. It can't be the name of a built-in issue type, a custom rule or another metric |
+| `description` | yes | What the number means |
+| `formula` | yes | How to calculate it |
+| `level` | no | What there is a value for: each `file` (default), each `package`, which is a directory without those inside it, or the `project` |
+| `threshold` | no | Report an issue for a value above this number. A value equal to it is fine |
+| `flag_when` | no | `above` (default), or `below` to report low values instead |
+| `severity` | with a threshold | `info`, `warning` or `error`, which also counts for `--fail-on` |
+| `enabled` | no | `false` turns the metric off |
+
+### Names in formulas
+
+| Name | What it is | Measured for |
+|---|---|---|
+| `complexity` | Cyclomatic complexity | functions |
+| `parameters`, `return_values` | How many a function has | functions |
+| `function_lines` | Lines of a function | functions |
+| `halstead_volume` | Size by the number of [tokens](#maintainability-index) | functions |
+| `maintainability` | [Maintainability index](#maintainability-index), 0 to 100 | functions, with an average for files, packages and the project |
+| `lines`, `loc`, `comment_lines`, `blank_lines` | All lines, lines of code, and the others | files, added up for packages and the project |
+| `functions`, `imports` | How many there are | files, added up |
+| `duplicated_lines` | Lines of code that are also [elsewhere](#duplicate-code) | files, added up |
+| `changed_lines` | Lines added and removed in the [churn](#code-churn) period | files, added up |
+| `commits`, `churn` | Commits that changed the file, and its changed lines as a percentage of its lines | files |
+| `hotspot` | [Hotspot](#hotspots) score, 0 to 100 | files |
+| `coverage` | Percentage of the code that tests run | packages in Go, Kotlin and Java, where a file has that of its package, and files in Python and JavaScript/TypeScript. On average for the project |
+
+### Formulas
+
+- **Arithmetic**: `+`, `-`, `*`, `/`, `%` for the remainder, and parentheses.
+- **Aggregations**: `avg()`, `min()`, `max()` and `sum()` of a number, and `count()` of what a comparison is true for. They go over functions if one of the names inside is measured for functions, and over files or coverage results otherwise. `sum(complexity * loc)` multiplies the complexity of each function by the lines of its file.
+- **Conditions**: `if(coverage < 50, 1, 0)` gives the second value if the comparison is true, and the third if not. The comparisons are `<`, `<=`, `>`, `>=`, `==` and `!=`, which `and`, `or` and `not` combine.
+
+A name that has several values at the level of the metric needs an aggregation. For a file, `loc` works as it is, but `complexity` doesn't, because every function has its own:
+
+```
+config.yaml:4: custom_metrics[0].formula: complexity is a number per function; use avg(complexity), max(complexity) or sum(complexity)
+config.yaml:9: custom_metrics[1].formula: unknown name "covrage" (did you mean coverage?)
+```
+
+Such mistakes stop every run, and [`config validate`](#config-validate) finds them without one.
+
+### Good to know
+
+- **No value**: a number can be missing, such as the coverage with `--quick` or of a package whose tests fail, or the index of a file without functions. Reports then show `n/a`, JSON has `null`, and there is no issue. The same goes for a division by zero. Aggregations leave out what has no number.
+- **Diff runs** only calculate the metrics of files, since they don't see whole packages. They have no churn, and coverage and duplicates only with `--with-coverage` and `--with-duplicates`.
+- **Several projects**: with `--project all`, a metric with `level: project` has a value for each project. With `--language all`, it is over all languages together.
+- **Issues**: those about a file work like any other. Those about a package or the project have no file, so SARIF leaves them out, and [`.cra-ignore`](#reviewing-issues) covers them by their message.
+- **Reports** list the 10 worst values of each metric: the highest, or the lowest with `flag_when: below`. JSON has them all, in `result.custom_metrics`:
+
+```json
+{
+  "custom_metrics": [
+    {
+      "name": "untested_complexity",
+      "description": "Complexity that no test runs",
+      "formula": "sum(complexity) * (100 - coverage) / 100",
+      "level": "file",
+      "threshold": 30,
+      "flag_when": "above",
+      "severity": "warning",
+      "values": [
+        { "path": "internal/language/javascript/parser.go", "value": 31.36 },
+        { "path": "internal/coverage/runner.go", "value": null }
+      ]
+    }
+  ]
+}
+```
+
+`not_measured` lists the names in the formula that the whole run has no numbers for. Issues cut the decimals off in `value` and `threshold`, and have them in `exact_value` and `exact_threshold`.
 
 ## Presets
 
@@ -1989,6 +2109,7 @@ CLI (Cobra) → Orchestrator → Language Provider → Parser → Analyzer → R
 - **Storage**: Persists reports for historical tracking (file or SQLite backend)
 - **Comparator**: Compares current and previous reports, detects trends
 - **Custom Rules**: Runs the config file's regular expressions and tree-sitter queries next to the detectors
+- **Custom Metrics**: Calculates the config file's formulas once everything else is measured
 - **Orchestrator**: Coordinates the complete analysis pipeline
 - **Config**: Multi-level configuration (defaults → file → env → CLI flags)
 
@@ -2057,6 +2178,7 @@ code-review-assistant/
 │   ├── duplicates/               # Finds code that is in more than one place
 │   ├── comparison/               # Historical comparison logic
 │   ├── reporter/                 # Report formatting
+│   ├── formula/                  # Reads and calculates the formulas of custom metrics
 │   ├── ignore/                   # The list of ignored issues, .cra-ignore
 │   ├── review/                   # Interactive review of the issues
 │   ├── maintainability/          # Maintainability index and its categories
@@ -2073,7 +2195,7 @@ code-review-assistant/
 │   └── constants/                # Shared constants
 ├── docs/
 │   └── ast-rules.md              # How to write AST rules
-├── examples/                     # Sample reports, workflows and AST rules
+├── examples/                     # Sample reports, workflows, AST rules and custom metrics
 ├── testdata/
 │   ├── sample/                   # Go test fixtures
 │   ├── python/                   # Python test fixtures

@@ -101,7 +101,7 @@ func formatIssueType(issueType string) string {
 // hasValue reports whether the issue compares a value with a threshold. Some
 // detectors and all custom rules only say that something was found.
 func hasValue(issue *analyzer.Issue) bool {
-	return issue.Value != 0 || issue.Threshold != 0
+	return issue.Value != 0 || issue.Threshold != 0 || issue.ExactValue != nil
 }
 
 // formatDependencyCycle formats a dependency cycle for display
