@@ -130,3 +130,54 @@ func TestSparkline(t *testing.T) {
 		assert.Equal(t, float64(sparkWidth)/2, s.Points[0].X)
 	})
 }
+
+func commitHistory(regressions ...comparison.Regression) *comparison.History {
+	h := sampleHistory()
+	h.Source = comparison.SourceCommits
+	h.Regressions = regressions
+	for i := range h.Runs {
+		h.Runs[i].GitBranch, h.Runs[i].Author, h.Runs[i].Subject = "", "Ann, <b>", `=SUM(1) "x"`
+	}
+	h.Runs[2].Subject = strings.Repeat("é", 60)
+	return h
+}
+
+func TestWriteTrends_Commits(t *testing.T) {
+	h := commitHistory(
+		comparison.Regression{GitCommit: "bbbbbbbbbbbb", Author: "Ann", Subject: "worse", Metric: comparison.MetricComplexity, Before: 4, After: 5, PercentChange: value(25)},
+		comparison.Regression{GitCommit: "cccccccccccc", Author: "Bo", Subject: "first issue", Metric: comparison.MetricIssueDensity, After: 0.5},
+	)
+
+	out := renderTrends(t, "console", h)
+	assert.Contains(t, out, "Commits, oldest first (3)")
+	assert.Contains(t, lineWith(t, out, "aaaaaaa"), `| aaaaaaa | Ann, <b> | =SUM(1) "x" | 5.00 | 7`)
+	assert.Contains(t, out, "| "+strings.Repeat("é", 49)+"… |")
+	assert.Contains(t, out, "Regressions, more than 5% worse than the commit before (2)")
+	assert.Contains(t, lineWith(t, out, "worse |"), "| bbbbbbb | Ann | worse | Avg Complexity | 4.00 → 5.00 (+25.0%)")
+	assert.True(t, strings.HasSuffix(lineWith(t, out, "first issue"), "| Issues per 1,000 lines | 0.00 → 0.50"))
+
+	page := renderTrends(t, "html", h)
+	assert.Contains(t, page, "<h2>Commits</h2>")
+	assert.Contains(t, page, `<td class="about">Ann, &lt;b&gt;</td>`)
+	assert.Contains(t, page, "<td>Avg Complexity</td><td class=\"num\">4.00 → 5.00 (&#43;25.0%)</td>")
+	assert.NotContains(t, page, "Branch")
+}
+
+func TestWriteTrends_CommitsWithoutRegressions(t *testing.T) {
+	for _, format := range []string{"console", "html"} {
+		assert.Contains(t, renderTrends(t, format, commitHistory()), "no commit was found that made complexity", format)
+		assert.NotContains(t, renderTrends(t, format, sampleHistory()), "egressions", format)
+	}
+}
+
+func TestWriteTrends_CSV(t *testing.T) {
+	assert.Equal(t, `timestamp,git_commit,git_branch,preset,coverage_incomplete,average_complexity,issue_count,coverage,total_lines,total_functions
+2026-03-01T10:00:00Z,aaaaaaaaaaaa,feature/<b>,,false,5,7,40,12345,80
+2026-03-02T10:00:00Z,bbbbbbbbbbbb,feature/<b>,,false,4,7,,12345,80
+2026-03-03T10:00:00Z,cccccccccccc,feature/<b>,,true,3,7,60.25,12345,80
+`, renderTrends(t, "csv", sampleHistory()))
+
+	lines := strings.Split(renderTrends(t, "csv", commitHistory()), "\n")
+	assert.Equal(t, "timestamp,git_commit,author,subject,average_complexity,issue_count,coverage,total_lines,total_functions", lines[0])
+	assert.Equal(t, `2026-03-01T10:00:00Z,aaaaaaaaaaaa,"Ann, <b>","'=SUM(1) ""x""",5,7,40,12345,80`, lines[1])
+}
