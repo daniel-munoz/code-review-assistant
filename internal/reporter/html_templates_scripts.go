@@ -16,7 +16,7 @@ const htmlTemplateScripts = `
 
         // chartView returns the charts of the chosen language or project
         function chartView() {
-            return (chartData.views || {})[document.body.dataset.view] || chartData;
+            return (chartData.views || {})[document.body.dataset.shownView] || chartData;
         }
         const charts = {};
 

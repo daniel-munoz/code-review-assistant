@@ -144,7 +144,7 @@ func buildTreemapData(result *analyzer.AnalysisResult, scale *ComplexityScale) *
 	}
 	root := newTreemapDir(projectDirName(result.ProjectPath), "")
 	for _, file := range result.Files {
-		parts := strings.Split(pathInProject(result.ProjectPath, file.Path), "/")
+		parts := strings.Split(pathInProject(result, file.Path), "/")
 		dir, last := root, len(parts)-1
 		for _, name := range parts[:last] {
 			dir = dir.child(name)
@@ -164,10 +164,14 @@ func projectDirName(projectPath string) string {
 }
 
 // pathInProject returns a path relative to the project, with slashes. The
-// paths of the files start with the project path, as it was given.
-func pathInProject(projectPath, path string) string {
-	if rel, err := filepath.Rel(projectPath, path); err == nil && filepath.IsLocal(rel) {
-		path = rel
+// paths of the files start with the project path, as it was given. Those of
+// shared directories outside the project are relative to the root instead.
+func pathInProject(result *analyzer.AnalysisResult, path string) string {
+	for _, base := range []string{result.ProjectPath, result.RootPath} {
+		if rel, err := filepath.Rel(base, path); base != "" && err == nil && filepath.IsLocal(rel) {
+			path = rel
+			break
+		}
 	}
 	return strings.TrimLeft(filepath.ToSlash(path), "/")
 }

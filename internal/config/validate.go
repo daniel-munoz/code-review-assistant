@@ -109,21 +109,17 @@ func (f *findings) checkFile(file *viper.Viper) {
 		}
 		reported[key] = true
 		p := Problem{File: path, Line: lines[key], Name: key}
-		if s := findSetting(key); s != nil && s.kind == kindRules && value != nil {
-			f.checkRules(p, value, lines)
-			continue
-		}
-		if key == "projects" && value != nil {
-			f.checkProjects(p, value, lines)
-			continue
-		}
-		f.checkKey(p, key, value)
+		f.checkKey(p, key, value, lines)
 	}
 }
 
-func (f *findings) checkKey(p Problem, key string, value any) {
+func (f *findings) checkKey(p Problem, key string, value any, lines map[string]int) {
 	s := findSetting(key)
 	switch {
+	case s != nil && s.kind == kindRules && value != nil:
+		f.checkRules(p, value, lines)
+	case s != nil && s.kind == kindProjects && value != nil:
+		f.checkProjects(p, value, lines)
 	case s != nil && value != nil:
 		f.add(p, s, value)
 	case s != nil:

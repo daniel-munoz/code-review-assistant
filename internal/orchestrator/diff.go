@@ -31,6 +31,7 @@ func (o *Orchestrator) runDiff(targetPath string) error {
 	if err != nil {
 		return fmt.Errorf("analysis failed: %w", err)
 	}
+	o.describe(result, targetPath)
 	if err = o.report(result); err != nil {
 		err = fmt.Errorf("failed to generate report: %w", err)
 	}
@@ -72,7 +73,6 @@ func (o *Orchestrator) analyzeChanges(targetPath string, changes *git.ChangeSet)
 		return nil, err
 	}
 	result.Scope = scope
-	result.Preset = o.config.Preset
 	if diff.ChangedLines {
 		filterToChangedLines(result, targetPath, changes)
 	}
@@ -99,7 +99,6 @@ func (o *Orchestrator) analyzeChangesByRun(targetPath string, changes *git.Chang
 			result.Projects = []*analyzer.ProjectSummary{}
 		}
 	}
-	result.Preset = o.config.Preset
 	return result, nil
 }
 
@@ -213,7 +212,6 @@ func (o *Orchestrator) emptyResult(targetPath string, scope *analyzer.Scope) *an
 		Files:  []*analyzer.FileAnalysis{},
 		Issues: []*analyzer.Issue{},
 		Scope:  scope,
-		Preset: o.config.Preset,
 	}
 }
 

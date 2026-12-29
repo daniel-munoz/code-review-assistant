@@ -284,9 +284,7 @@ func (o *Orchestrator) Run(targetPath string) error {
 		return o.runDiff(targetPath)
 	}
 	o.noteHistorySkipped()
-	o.noteOtherLanguages(targetPath)
-	o.noteProjects(nil)
-	o.noteProjectsBelow(targetPath)
+	o.noteScope(targetPath)
 
 	ctx := context.Background()
 
@@ -308,8 +306,7 @@ func (o *Orchestrator) Run(targetPath string) error {
 	if result == nil {
 		return o.noFilesError(targetPath)
 	}
-	result.Preset = o.config.Preset
-	o.noteEmptyProjects(result)
+	o.describe(result, targetPath)
 
 	// Stage 4: Run comparison if enabled
 	if previousReport != nil {

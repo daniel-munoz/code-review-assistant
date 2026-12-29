@@ -49,6 +49,10 @@ type AnalysisResult struct {
 	// unless the run was over several projects (--project all). Then Languages
 	// is set too, and everything above is over all of them.
 	Projects []*ProjectSummary `json:"projects,omitzero"`
+
+	// RootPath is the analyzed directory when ProjectPath is one project in it
+	// (--project <name>), whose files can also be in shared directories.
+	RootPath string `json:"-"`
 }
 
 // Scope describes the subset of the project a diff-based run analyzed.

@@ -106,7 +106,7 @@ projects:
 	assert.Equal(t, 1, res.exitCode, "the shared file has a function with too many parameters")
 	assert.Contains(t, res.stdout, "PROJECTS")
 	assert.Equal(t, 0, runCRA(t, dir, "--quick", "--fail-on", "warning", "--project", "worker").exitCode, "the flag wins over the config file")
-	assert.Equal(t, 0, runCRA(t, dir, "--quick", "--fail-on", "warning", "--max-parameters", "9").exitCode)
+	assert.Equal(t, 0, runCRA(t, dir, "--quick", "--fail-on", "warning", "--exclude", "libs/**").exitCode)
 }
 
 func TestProjectsCLI_Errors(t *testing.T) {
@@ -120,4 +120,14 @@ func TestProjectsCLI_Errors(t *testing.T) {
 	assert.Equal(t, 3, res.exitCode)
 	assert.Contains(t, res.stderr, `no project named "nope" (projects: services/api, services/broken, worker)`)
 	assert.Equal(t, 1, strings.Count(res.stderr, "Error:"))
+}
+
+func TestProjectsCLI_SharedFilesOfOneProject(t *testing.T) {
+	dir := writeMonorepo(t)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("projects:\n  - path: services/api\n    shared: [libs/common]\n"), 0o644))
+
+	sarif := runCRA(t, dir, "--project", "services/api", "--quick", "-f", "sarif")
+	assert.Contains(t, sarif.stdout, `"uri": "libs/common/common.go"`)
+	html := runCRA(t, dir, "--project", "services/api", "--quick", "-f", "html")
+	assert.Contains(t, html.stdout, `"name":"libs"`, "the treemap has the path from the root")
 }

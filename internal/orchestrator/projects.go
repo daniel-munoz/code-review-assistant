@@ -160,6 +160,24 @@ func (o *Orchestrator) combineProjects(targetPath string, results []*analyzer.An
 	return analyzer.CombineProjects(targetPath, projects)
 }
 
+// noteScope says what a full run leaves out, and how to include it.
+func (o *Orchestrator) noteScope(targetPath string) {
+	o.noteOtherLanguages(targetPath)
+	o.noteProjects(nil)
+	o.noteProjectsBelow(targetPath)
+}
+
+// describe completes a result with what is the same for the whole run.
+func (o *Orchestrator) describe(result *analyzer.AnalysisResult, targetPath string) {
+	result.Preset = o.config.Preset
+	if o.project != nil {
+		result.RootPath = targetPath
+	}
+	if !o.config.Analysis.Diff.Enabled() {
+		o.noteEmptyProjects(result)
+	}
+}
+
 // noteProjects says what a run over projects leaves out. files are the changed
 // files in a diff-based run, relative to the target, and nil in others.
 func (o *Orchestrator) noteProjects(files []string) {

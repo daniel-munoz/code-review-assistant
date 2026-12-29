@@ -106,9 +106,8 @@ Exit codes: 0 no issues at or above --fail-on (always 0 without it),
 func init() {
 	rootCmd.AddCommand(analyzeCmd)
 
-	// Language flag
-	analyzeCmd.Flags().StringVarP(&languageFlag, "language", "l", "auto", "language to analyze (auto, all, go, python, javascript, kotlin, java); all combines every language in the project")
-	analyzeCmd.Flags().StringVar(&projectFlag, "project", "", "project to analyze in a repository with several: its name, or all for one report over every project")
+	// What to analyze
+	addScopeFlags(analyzeCmd)
 
 	// Preset flag
 	analyzeCmd.Flags().StringVar(&presetFlag, "preset", "", "analysis preset: strict, standard, relaxed, or path to a preset YAML file")
@@ -153,6 +152,12 @@ func init() {
 	addDepGraphFlags(analyzeCmd)
 
 	addAnalyzeCompletions(analyzeCmd)
+}
+
+// addScopeFlags registers the flags that choose the language and the project.
+func addScopeFlags(cmd *cobra.Command) {
+	cmd.Flags().StringVarP(&languageFlag, "language", "l", "auto", "language to analyze (auto, all, go, python, javascript, kotlin, java); all combines every language in the project")
+	cmd.Flags().StringVar(&projectFlag, "project", "", "project to analyze in a repository with several: its name, or all for one report over every project")
 }
 
 // addDiffFlags registers the diff-based analysis flags.

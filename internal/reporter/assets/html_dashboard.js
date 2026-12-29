@@ -125,7 +125,7 @@ function showView() {
     const shown = viewOf(filters);
     if (shown === shownView) return;
     shownView = shown;
-    document.body.dataset.view = shown;
+    document.body.dataset.shownView = shown;
     languageTabs.forEach(tab => tab.setAttribute('aria-pressed', String(tab.dataset.languageTab === shown)));
     if (projectMenu) projectMenu.value = filters.project;
     views.forEach(view => { view.hidden = view.dataset.view !== shown; });
