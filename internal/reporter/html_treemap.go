@@ -4,6 +4,8 @@ import (
 	_ "embed"
 	"fmt"
 	"html/template"
+	"image/color"
+	"math"
 	"path/filepath"
 	"strings"
 
@@ -27,6 +29,16 @@ func treemapScript() template.JS {
 	return template.JS("(function () {\n'use strict';\n" + htmlTreemapJS + htmlTreemapPageJS + "})();\n")
 }
 
+// The colors of the complexity scale.
+var (
+	lowComplexityColor  = color.RGBA{R: 0x10, G: 0xb9, B: 0x81}
+	midComplexityColor  = color.RGBA{R: 0xfa, G: 0xcc, B: 0x15}
+	highComplexityColor = color.RGBA{R: 0xef, G: 0x44, B: 0x44}
+)
+
+// midComplexityShare is the part of the limit at which the scale is yellow.
+const midComplexityShare = 0.5
+
 // noComplexityColor marks files and directories without functions.
 const noComplexityColor = "#d1d5db"
 
@@ -42,7 +54,7 @@ type ComplexityScale struct {
 type ColorStop struct {
 	Value float64 `json:"value"`
 	Color string  `json:"color"`
-	rgb   [3]float64
+	rgb   color.RGBA
 }
 
 // newComplexityScale returns the scale for a limit, or for the default one.
@@ -52,19 +64,26 @@ func newComplexityScale(limit int) *ComplexityScale {
 	}
 	high := float64(limit)
 	return &ComplexityScale{Limit: high, Stops: []ColorStop{
-		newColorStop(0, 0x10, 0xb9, 0x81),
-		newColorStop(high/2, 0xfa, 0xcc, 0x15),
-		newColorStop(high, 0xef, 0x44, 0x44),
+		newColorStop(0, lowComplexityColor),
+		newColorStop(high*midComplexityShare, midComplexityColor),
+		newColorStop(high, highComplexityColor),
 	}}
 }
 
-func newColorStop(value, r, g, b float64) ColorStop {
-	rgb := [3]float64{r, g, b}
+func newColorStop(value float64, rgb color.RGBA) ColorStop {
 	return ColorStop{Value: value, Color: hexColor(rgb), rgb: rgb}
 }
 
-func hexColor(rgb [3]float64) string {
-	return fmt.Sprintf("#%02x%02x%02x", int(rgb[0]+0.5), int(rgb[1]+0.5), int(rgb[2]+0.5))
+func hexColor(c color.RGBA) string {
+	return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B)
+}
+
+// mixColors returns the color at a part of the way from one color to another.
+func mixColors(from, to color.RGBA, part float64) color.RGBA {
+	mix := func(a, b uint8) uint8 {
+		return uint8(math.Round(float64(a) + part*(float64(b)-float64(a))))
+	}
+	return color.RGBA{R: mix(from.R, to.R), G: mix(from.G, to.G), B: mix(from.B, to.B)}
 }
 
 // Color returns the color of an average complexity.
@@ -78,11 +97,7 @@ func (s *ComplexityScale) Color(complexity float64) string {
 		}
 		before := s.Stops[i-1]
 		part := (complexity - before.Value) / (stop.Value - before.Value)
-		mixed := before.rgb
-		for c := range mixed {
-			mixed[c] += part * (stop.rgb[c] - mixed[c])
-		}
-		return hexColor(mixed)
+		return hexColor(mixColors(before.rgb, stop.rgb, part))
 	}
 	return s.Stops[len(s.Stops)-1].Color
 }
