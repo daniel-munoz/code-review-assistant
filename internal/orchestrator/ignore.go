@@ -13,8 +13,11 @@ func (o *Orchestrator) useIgnoreList(list *ignore.List) {
 	}
 }
 
-// origin describes where the issues of this run come from.
-func (o *Orchestrator) origin(targetPath string) ignore.Origin {
+// IgnoreList returns the list of issues to leave out, nil with --no-ignore.
+func (o *Orchestrator) IgnoreList() *ignore.List { return o.ignore }
+
+// Origin describes where the issues of this run come from.
+func (o *Orchestrator) Origin(targetPath string) ignore.Origin {
 	at := ignore.Origin{Target: targetPath}
 	if o.project != nil {
 		at.Project = o.project.Name
@@ -31,7 +34,7 @@ func (o *Orchestrator) dropIgnored(result *analyzer.AnalysisResult, targetPath s
 	if result == nil {
 		return
 	}
-	kept, ignored := o.ignore.Filter(result.Issues, o.origin(targetPath))
+	kept, ignored := o.ignore.Filter(result.Issues, o.Origin(targetPath))
 	result.Issues = kept
 	result.Ignored = append(result.Ignored, ignored...)
 	result.IgnoredIssues = len(result.Ignored)

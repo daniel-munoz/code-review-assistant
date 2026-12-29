@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -54,6 +55,7 @@ type Orchestrator struct {
 	stderr      io.Writer                // Warnings and notes (stdout carries only the report)
 	fullMetrics []*parser.FileMetrics    // Diff mode with --with-deps: whole-project metrics for dependency analysis
 	history     *git.History             // What churn is measured from; nil without churn
+	parseErrors []error                  // Of the files that were left out
 	ignore      *ignore.List             // What not to report; nil with --no-ignore
 	result      *analyzer.AnalysisResult // Result of the last successful analysis, for exit-code decisions
 
@@ -309,17 +311,11 @@ func (o *Orchestrator) Run(targetPath string) error {
 	}
 	previousReport, previousTimestamp := o.loadPreviousReport(ctx, o.projectDir(targetPath))
 
-	o.readHistory(targetPath)
-
 	// Stages 2 and 3: Parse the files and analyze their metrics
-	result, err := o.analyzeProject(targetPath)
+	result, err := o.fullResult(targetPath)
 	if err != nil {
-		return fmt.Errorf("analysis failed: %w", err)
+		return err
 	}
-	if result == nil {
-		return o.noFilesError(targetPath)
-	}
-	o.describe(result, targetPath)
 
 	// Stage 4: Run comparison if enabled
 	if previousReport != nil {
@@ -339,6 +335,45 @@ func (o *Orchestrator) Run(targetPath string) error {
 	o.saveReportIfEnabled(ctx, o.projectDir(targetPath), result)
 
 	return nil
+}
+
+// fullResult analyzes everything that a run without a diff covers.
+func (o *Orchestrator) fullResult(targetPath string) (*analyzer.AnalysisResult, error) {
+	o.readHistory(targetPath)
+	result, err := o.analyzeProject(targetPath)
+	if err != nil {
+		return nil, fmt.Errorf("analysis failed: %w", err)
+	}
+	if result == nil {
+		return nil, o.noFilesError(targetPath)
+	}
+	o.describe(result, targetPath)
+	return result, nil
+}
+
+// Analyze is Run without the report and the history: it only returns the
+// result.
+func (o *Orchestrator) Analyze(targetPath string) (*analyzer.AnalysisResult, error) {
+	if o.config.Analysis.Diff.Enabled() {
+		return o.diffResult(targetPath)
+	}
+	o.noteScope(targetPath)
+	o.status.Start()
+	defer o.status.Stop()
+	defer o.status.Clear()
+	return o.fullResult(targetPath)
+}
+
+// Silence turns off the notes and warnings of this run.
+func (o *Orchestrator) Silence() { o.stderr = io.Discard }
+
+// ParseErrors returns why files were left out of the analysis.
+func (o *Orchestrator) ParseErrors() []error {
+	errs := slices.Clone(o.parseErrors)
+	for _, run := range o.runs {
+		errs = append(errs, run.ParseErrors()...)
+	}
+	return errs
 }
 
 // warnOfMismatch says so when the compared runs used different settings.
@@ -404,6 +439,7 @@ func (o *Orchestrator) parseAndValidate(targetPath string) ([]*parser.FileMetric
 
 // reportParseErrors reports parsing errors to the user (max 5 errors shown)
 func (o *Orchestrator) reportParseErrors(parseErrors []error) {
+	o.parseErrors = append(o.parseErrors, parseErrors...)
 	if len(parseErrors) == 0 {
 		return
 	}

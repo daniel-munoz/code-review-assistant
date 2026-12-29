@@ -123,7 +123,7 @@ func printIssueList(issues []*analyzer.Issue) {
 			fmt.Printf("  Function: %s\n", issue.Function)
 		}
 
-		if label, value := issueDetail(issue); label != "" {
+		if label, value := IssueDetail(issue); label != "" {
 			fmt.Printf("  %s: %s\n", label, value)
 		}
 

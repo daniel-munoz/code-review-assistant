@@ -15,6 +15,9 @@ const twoWarnings = `package a
 func F(a, b, c, d, e, f, g int) int { return a + b + c + d + e + f + g }
 
 func G(a, b, c, d, e, f, g int) int { return a + b + c + d + e + f + g }
+
+// Enough comments,
+// so that nothing else is reported.
 `
 
 const ignoreF = "ignore:\n  - type: too_many_parameters\n    file: a/a.go\n    function: F\n"

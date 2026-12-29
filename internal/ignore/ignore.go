@@ -185,7 +185,15 @@ func (l *List) covers(e Entry, issue *detectors.Issue, at Origin, text lines) bo
 
 // EntryFor returns the entry that covers the issue, and others only if they
 // can't be told apart.
-func (l *List) EntryFor(issue *detectors.Issue, at Origin) Entry {
+func (l *List) EntryFor(issue *detectors.Issue, at Origin) Entry { return l.Entries(at)(issue) }
+
+// Entries returns EntryFor for many issues, which reads each file only once.
+func (l *List) Entries(at Origin) func(*detectors.Issue) Entry {
+	text := lines{}
+	return func(issue *detectors.Issue) Entry { return l.entryFor(issue, at, text) }
+}
+
+func (l *List) entryFor(issue *detectors.Issue, at Origin, text lines) Entry {
 	e := Entry{Type: issue.Type, File: l.fileOf(issue, at), Function: issue.Function}
 	switch {
 	case issue.File == "":
@@ -194,7 +202,7 @@ func (l *List) EntryFor(issue *detectors.Issue, at Origin) Entry {
 	case issue.Function != "" && issue.EndLine > 0:
 		// About the whole function
 	case issue.Line > 0:
-		e.Code = lines{}.at(issue)
+		e.Code = text.at(issue)
 	}
 	return e
 }

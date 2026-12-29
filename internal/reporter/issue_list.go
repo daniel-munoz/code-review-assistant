@@ -7,10 +7,10 @@ import (
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer"
 )
 
-// issueDetail returns the line with the numbers of an issue, such as "Lines"
+// IssueDetail returns the line with the numbers of an issue, such as "Lines"
 // and "61 (threshold: 50)". The label is empty if there is nothing to add to
 // the message.
-func issueDetail(issue *analyzer.Issue) (label, value string) {
+func IssueDetail(issue *analyzer.Issue) (label, value string) {
 	value = fmt.Sprintf("%d (threshold: %d)", issue.Value, issue.Threshold)
 	switch {
 	case issue.Type == "magic_number":
@@ -72,7 +72,7 @@ func (mr *MarkdownReporter) writeIssueList(issues []*analyzer.Issue) {
 			fmt.Fprintf(mr.output, "  - **Function:** `%s`\n", issue.Function)
 		}
 
-		if label, value := issueDetail(issue); label != "" {
+		if label, value := IssueDetail(issue); label != "" {
 			fmt.Fprintf(mr.output, "  - **%s:** %s\n", label, value)
 		}
 
