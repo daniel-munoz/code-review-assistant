@@ -83,6 +83,16 @@ func TestBuildTreemapData_FileOutsideTheProject(t *testing.T) {
 	assert.Equal(t, "lib", root.Dirs[0].Path)
 }
 
+func TestBuildTreemapData_RelativeProjectPathIsNotPartOfTheTree(t *testing.T) {
+	for _, project := range []string{"internal/reporter", "./internal/reporter/", "../app/internal/reporter"} {
+		root := treemapOf(project, sourceFile(filepath.Join(project, "assets/x.go"), 5, 1), sourceFile(filepath.Join(project, "y.go"), 5, 1)).Root
+		assert.Equal(t, "reporter", root.Name, project)
+		assert.Equal(t, 1, root.Own.Files, project)
+		require.Len(t, root.Dirs, 1, project)
+		assert.Equal(t, "assets", root.Dirs[0].Path, project)
+	}
+}
+
 func TestBuildTreemapData_NoFiles(t *testing.T) {
 	assert.Nil(t, treemapOf("."))
 }

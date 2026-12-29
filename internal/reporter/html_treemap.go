@@ -163,13 +163,11 @@ func projectDirName(projectPath string) string {
 	return filepath.Base(projectPath)
 }
 
-// pathInProject returns a path relative to the project, with slashes. Paths are
-// absolute when the project was given as an absolute path.
+// pathInProject returns a path relative to the project, with slashes. The
+// paths of the files start with the project path, as it was given.
 func pathInProject(projectPath, path string) string {
-	if filepath.IsAbs(path) {
-		if rel, err := filepath.Rel(projectPath, path); err == nil && filepath.IsLocal(rel) {
-			path = rel
-		}
+	if rel, err := filepath.Rel(projectPath, path); err == nil && filepath.IsLocal(rel) {
+		path = rel
 	}
 	return strings.TrimLeft(filepath.ToSlash(path), "/")
 }
