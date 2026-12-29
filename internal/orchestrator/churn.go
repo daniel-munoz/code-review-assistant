@@ -18,10 +18,7 @@ const fetchHistory = "fetch the full history to measure it (with actions/checkou
 // gets a note otherwise.
 func (o *Orchestrator) readHistory(targetPath string) {
 	cfg := &o.config.Analysis
-	if !cfg.EnableChurn || partialRun(o.config) != "" {
-		return
-	}
-	if o.historyIsCurrent(targetPath) {
+	if !cfg.EnableChurn || partialRun(o.config) != "" || o.historyIsCurrent(targetPath) {
 		return
 	}
 	o.status.Update("[CHURN] Reading the git history...")

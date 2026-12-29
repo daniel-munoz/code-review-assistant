@@ -168,17 +168,18 @@ func (w *Watcher) addTree(root string) ([]string, error) {
 func (w *Watcher) add(dir string) error {
 	err := w.fs.Add(dir)
 	switch {
+	case err == nil:
+		w.mu.Lock()
+		w.dirs[dir] = true
+		w.mu.Unlock()
 	case errors.Is(err, fs.ErrNotExist), errors.Is(err, fs.ErrPermission):
-		return nil
+		err = nil // Nothing to watch there
 	case errors.Is(err, syscall.ENOSPC):
-		return errors.New("can't watch every directory: the system's limit is reached; raise fs.inotify.max_user_watches, or exclude directories")
-	case err != nil:
-		return fmt.Errorf("can't watch %s: %w", dir, err)
+		err = errors.New("can't watch every directory: the system's limit is reached; raise fs.inotify.max_user_watches, or exclude directories")
+	default:
+		err = fmt.Errorf("can't watch %s: %w", dir, err)
 	}
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.dirs[dir] = true
-	return nil
+	return err
 }
 
 // removeTree stops watching a directory and those below it. It returns false

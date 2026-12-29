@@ -49,14 +49,11 @@ func addWatchFlags(cmd *cobra.Command) {
 }
 
 func validateWatchFlags(cmd *cobra.Command) error {
-	if watchOptions.enabled {
-		if watchOptions.debounce <= 0 {
-			return errors.New("--debounce must be more than 0")
-		}
-		return nil
+	if watchOptions.enabled && watchOptions.debounce <= 0 {
+		return errors.New("--debounce must be more than 0")
 	}
 	for _, name := range []string{"debounce", "no-clear", "notify"} {
-		if cmd.Flags().Changed(name) {
+		if cmd.Flags().Changed(name) && !watchOptions.enabled {
 			return fmt.Errorf("--%s needs --watch", name)
 		}
 	}
@@ -72,20 +69,11 @@ func addWatchOverrides(overrides map[string]interface{}, cmd *cobra.Command) {
 }
 
 // runWatch analyzes the target now and after every change, until the user
-// interrupts it. Only a failure of the first run ends it early.
+// interrupts it.
 func runWatch(ctx context.Context, cfg *config.Config, targetPath string) error {
-	if watchOptions.notify {
-		if err := notify.Available(); err != nil {
-			return err
-		}
-	}
-	if cfg.Storage.Enabled || cfg.Comparison.Enabled {
-		cfg.Storage.Enabled, cfg.Comparison.Enabled = false, false
-		fmt.Fprintln(os.Stderr, "Note: watch runs are not saved or compared (storage/comparison skipped)")
-	}
-	orch, err := orchestrator.NewForWatch(cfg, targetPath)
+	orch, err := newWatchOrchestrator(cfg, targetPath)
 	if err != nil {
-		return fmt.Errorf("failed to create orchestrator: %w", err)
+		return err
 	}
 	defer orch.Close()
 
@@ -101,19 +89,25 @@ func runWatch(ctx context.Context, cfg *config.Config, targetPath string) error 
 		return err
 	}
 	defer watcher.Close()
-	batches := watch.Debounce(ctx, watcher.Changes(), watchOptions.debounce)
+	return newWatchSession(orch, targetPath).loop(watch.Debounce(ctx, watcher.Changes(), watchOptions.debounce))
+}
 
-	session := newWatchSession(orch, targetPath)
-	if err := session.run(nil); err != nil {
-		return err
-	}
-	for changed := range batches {
-		if err := session.run(changed); err != nil {
-			fmt.Fprintf(session.status, "Error: %v\nWaiting for changes. Press Ctrl+C to stop.\n", err)
+// newWatchOrchestrator prepares the analysis, without history.
+func newWatchOrchestrator(cfg *config.Config, targetPath string) (*orchestrator.Orchestrator, error) {
+	if watchOptions.notify {
+		if err := notify.Available(); err != nil {
+			return nil, err
 		}
 	}
-	fmt.Fprintln(session.status, "Stopped watching.")
-	return nil
+	if cfg.Storage.Enabled || cfg.Comparison.Enabled {
+		cfg.Storage.Enabled, cfg.Comparison.Enabled = false, false
+		fmt.Fprintln(os.Stderr, "Note: watch runs are not saved or compared (storage/comparison skipped)")
+	}
+	orch, err := orchestrator.NewForWatch(cfg, targetPath)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create orchestrator: %w", err)
+	}
+	return orch, nil
 }
 
 // watchSession prints the runs of analyze --watch.
@@ -151,6 +145,21 @@ func newWatchSession(orch *orchestrator.Orchestrator, targetPath string) *watchS
 		}
 	}
 	return s
+}
+
+// loop runs once, and then for every batch of changed files until there are no
+// more. Only a failure of the first run ends it early.
+func (s *watchSession) loop(batches <-chan []string) error {
+	if err := s.run(nil); err != nil {
+		return err
+	}
+	for changed := range batches {
+		if err := s.run(changed); err != nil {
+			fmt.Fprintf(s.status, "Error: %v\nWaiting for changes. Press Ctrl+C to stop.\n", err)
+		}
+	}
+	fmt.Fprintln(s.status, "Stopped watching.")
+	return nil
 }
 
 // run analyzes the target once. changed holds the files that caused it.

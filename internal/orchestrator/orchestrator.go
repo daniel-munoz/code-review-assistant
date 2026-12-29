@@ -91,29 +91,29 @@ func newOrchestrator(cfg *config.Config, targetPath string, reuse *reuse) (*Orch
 	}
 
 	o := &Orchestrator{config: cfg, status: status.NewReporter(&cfg.Output), stderr: os.Stderr, reuse: reuse}
-	if err := o.setUpLanguages(targetPath); err != nil {
-		return nil, err
+	err := o.setUpLanguages(targetPath)
+	if err == nil {
+		err = o.setUpReporter()
 	}
-
-	// Create reporter
-	r, err := reporter.NewReporter(&cfg.Output)
+	if err == nil && partial == "" { // Partial runs are kept out of history
+		err = o.setUpHistory()
+	}
 	if err != nil {
-		return nil, fmt.Errorf("failed to create reporter: %w", err)
-	}
-	if htmlReporter, ok := r.(*reporter.HTMLReporter); ok {
-		htmlReporter.WithComplexityLimit(cfg.Analysis.ComplexityThreshold)
-	}
-	o.reporter = r
-
-	// Partial runs are kept out of history: no storage, no comparison.
-	if partial != "" {
-		return o, nil
-	}
-
-	if err := o.setUpHistory(); err != nil {
 		return nil, err
 	}
 	return o, nil
+}
+
+func (o *Orchestrator) setUpReporter() error {
+	r, err := reporter.NewReporter(&o.config.Output)
+	if err != nil {
+		return fmt.Errorf("failed to create reporter: %w", err)
+	}
+	if htmlReporter, ok := r.(*reporter.HTMLReporter); ok {
+		htmlReporter.WithComplexityLimit(o.config.Analysis.ComplexityThreshold)
+	}
+	o.reporter = r
+	return nil
 }
 
 // setUpLanguages prepares the configured or detected language, or all of them, for
