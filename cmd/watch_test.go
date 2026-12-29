@@ -103,3 +103,20 @@ func TestWatchSession_GoesOnAfterAFailure(t *testing.T) {
 	require.NoError(t, s.run(nil))
 	assert.Contains(t, s.status.String(), "(no change)", "compared with the last run that worked")
 }
+
+func TestCompareIssues_MessagesWithNumbers(t *testing.T) {
+	hotspot := func(message string) *analyzer.Issue {
+		return &analyzer.Issue{Type: "hotspot", Severity: "info", File: "a.go", Message: message}
+	}
+	added, fixed := compareIssues([]*analyzer.Issue{hotspot("total complexity of 40")}, []*analyzer.Issue{hotspot("total complexity of 41")})
+	assert.Empty(t, added, "the same issue with another number is not new")
+	assert.Zero(t, fixed)
+
+	// Issues about a package have only the message to tell them apart
+	low := func(pkg string) *analyzer.Issue {
+		return &analyzer.Issue{Type: "low_coverage", Severity: "warning", Message: "Package " + pkg + " has low test coverage"}
+	}
+	added, fixed = compareIssues([]*analyzer.Issue{low("a")}, []*analyzer.Issue{low("b")})
+	assert.Len(t, added, 1)
+	assert.Equal(t, 1, fixed)
+}

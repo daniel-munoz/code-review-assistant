@@ -211,10 +211,16 @@ func (s *watchSession) notifyOf(added []*analyzer.Issue) {
 }
 
 // compareIssues returns the issues that are only in now, and how many are only
-// in before. Lines don't matter: an edit moves the issues below it.
+// in before. Lines and the numbers in messages don't matter: an edit can change
+// them for an issue that was there already.
 func compareIssues(before, now []*analyzer.Issue) (added []*analyzer.Issue, fixed int) {
 	type key struct{ kind, file, function, message string }
-	keyOf := func(i *analyzer.Issue) key { return key{i.Type, i.File, i.Function, i.Message} }
+	keyOf := func(i *analyzer.Issue) key {
+		if i.File == "" { // Only the message says which package it is about
+			return key{kind: i.Type, message: i.Message}
+		}
+		return key{kind: i.Type, file: i.File, function: i.Function}
+	}
 
 	left := make(map[key]int, len(before))
 	for _, issue := range before {
