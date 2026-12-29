@@ -17,6 +17,7 @@ import (
 type BlameCommit struct {
 	Hash   string
 	Author string    // As .mailmap has it
+	Email  string    // As .mailmap has it, never to show
 	Time   time.Time // When the author made it, in their time zone
 
 	// CutOff means that a shallow clone ends here. The line is at least this
@@ -178,6 +179,8 @@ func (c *BlameCommit) set(key, value string) error {
 	switch key {
 	case "author":
 		c.Author = value
+	case "author-mail":
+		c.Email = strings.Trim(value, "<>")
 	case "author-time":
 		seconds, err := strconv.Atoi(value)
 		if err != nil {

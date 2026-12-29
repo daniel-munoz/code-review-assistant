@@ -192,3 +192,30 @@ func appendFile(t *testing.T, path, text string) {
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(path, append(data, text...), 0o644))
 }
+
+// Blame is slow, so a run only asks for the files that changed.
+func TestRerun_RemembersOwnersUntilTheNextCommit(t *testing.T) {
+	dir := newWatchedProject(t)
+	gitT(t, dir, "init", "-q")
+	commit := func(author string) {
+		gitT(t, dir, "add", "-A")
+		gitT(t, dir, "-c", "user.name="+author, "-c", "user.email="+author+"@example.com", "commit", "-q", "-m", "change")
+	}
+	commit("Ana")
+	o := newWatched(t, dir, func(cfg *config.Config) { cfg.Analysis.IncludeAuthors = true })
+	rerun(t, o, dir)
+	require.NotNil(t, o.Result().Authors)
+	assert.Equal(t, 4, o.authors.blamer.asked)
+	assert.Zero(t, o.Result().Authors.UncommittedLines)
+
+	appendFile(t, filepath.Join(dir, "a.go"), "// edit\n")
+	rerun(t, o, dir)
+	assert.Equal(t, 5, o.authors.blamer.asked)
+	assert.Equal(t, 1, o.Result().Authors.UncommittedLines)
+	assert.Equal(t, 1, o.Result().Authors.Authors[0].Commits)
+
+	commit("Luis")
+	rerun(t, o, dir)
+	assert.Len(t, o.Result().Authors.Authors, 2)
+	assert.Equal(t, 4, o.authors.blamer.asked, "a new commit can change every file")
+}

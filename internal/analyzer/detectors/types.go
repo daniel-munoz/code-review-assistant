@@ -33,8 +33,9 @@ type Blame struct {
 
 // LineChange is a commit that changed lines, or an edit that isn't committed.
 type LineChange struct {
-	Commit      string    `json:"commit,omitempty"` // Full hash
+	Commit      string    `json:"commit,omitempty"` // Full hash, empty if authors are anonymous
 	Author      string    `json:"author,omitempty"`
+	Email       string    `json:"-"` // Only to find out who the author is, never to show
 	Date        time.Time `json:"date,omitzero"`
 	Uncommitted bool      `json:"uncommitted,omitempty"` // Then there is nothing else
 }

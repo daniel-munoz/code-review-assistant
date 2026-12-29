@@ -38,6 +38,7 @@ A comprehensive CLI tool that analyzes codebases to provide actionable insights 
 - **Code Churn**: Shows which files changed most in the git history, for their size ([details](#code-churn))
 - **Hotspots**: Ranks the files that change often and are complex, with a recommendation for each ([details](#hotspots))
 - **Blame**: Shows who introduced and last changed each issue, on request ([details](#blame))
+- **Author Metrics**: Shows what each author changed and who owns each file, on request, with or without names ([details](#author-metrics))
 
 ### Anti-Pattern Detection
 
@@ -294,7 +295,7 @@ projects:
 | `language` | no | As in the `language` setting. Default: detected |
 | `shared` | no | Directories whose files belong to this project too |
 | `exclude_patterns` | no | More patterns to skip, relative to the project |
-| `analysis` | no | Settings of the main `analysis` section for this project only, except `exclude_patterns`, `workers`, the [churn](#code-churn) settings other than `churn_threshold`, the [hotspot](#hotspots) settings other than `hotspot_threshold`, and `include_blame` |
+| `analysis` | no | Settings of the main `analysis` section for this project only, except `exclude_patterns`, `workers`, the [churn](#code-churn) settings other than `churn_threshold`, the [hotspot](#hotspots) settings other than `hotspot_threshold`, `include_blame`, `include_authors` and `anonymize_authors` |
 
 - Files in a `shared` directory are checked with the limits of each project that lists it. Totals count them once, and so does the list of issues. An issue that only one project's limits flag belongs to that project only.
 - Command-line flags win over the settings of a project. `analysis.exclude_patterns` applies to every project, relative to the analyzed directory.
@@ -671,6 +672,58 @@ In JSON, each issue has its commits and `result.blame` has the authors. In SARIF
 ```
 
 A change that isn't committed is `{ "uncommitted": true }`. `introduced` or the whole `blame` is absent when the history doesn't tell.
+
+### Author Metrics
+
+With `--include-authors`, the report shows what each author did to the analyzed files, and who owns each file. The numbers come from `git log` and `git blame`.
+
+```bash
+code-review-assistant analyze . --include-authors
+code-review-assistant analyze . --include-authors --anonymize-authors   # numbers instead of names
+```
+
+```
+AUTHORS (3)
+------------------------------------------------------------
+   AUTHOR     COMMITS  30D  90D  365D  ADDED   REMOVED  FILES  OWNS   AVG COMPLEXITY
+-------------+--------+----+----+-----+-------+--------+------+------+---------------
+  Ana Núñez   210      12   40   180   24,310  9,120    160    61.0%  3.4
+  Luis Vega   88       0    9    88    9,870   2,410    74     31.0%  4.1
+  Mei Tanaka  12       0    0    5     940     120      9      8.0%   2.8
+
+Active authors: 1 in the last 30 days, 2 in 90, 3 in 365
+```
+
+- **Commits, added, removed and files** cover the whole history, without merges. **30d, 90d and 365d** are the commits of those last days; JSON has all four numbers for each period. Only changes to files in the report count, so a lockfile makes nobody a top contributor, and neither does work on files that were deleted since. Renamed files keep their history.
+- **Owns** is the share of the current lines that the author last changed. As in [Blame](#blame), changes of whitespace don't count and moved lines keep their author. Lines that aren't committed belong to nobody.
+- **Avg complexity** is over the functions where the author wrote more of the current lines than anyone else.
+- Console and Markdown reports list the first 10 authors, and the owners of each file with `--verbose`. The HTML report has every author and file. `Co-authored-by` lines don't count.
+- **One person, several addresses**: identities are the same person if they share an email address, or a name of at least two words. Case doesn't matter, and both forms of GitHub's private addresses count as one. The latest name is shown. If two people have the same full name, give them different ones in a [`.mailmap`](https://git-scm.com/docs/gitmailmap).
+- Author metrics never create issues, and `--compare` and `trends` don't show them. With `--language all` and `--project all`, authors are counted once over all files.
+- `--quick`, the diff flags and `--dep-graph-format` leave them out, and CRA prints a note.
+- Git runs once for each analyzed file, several at a time. On CRA's own repository, with about 200 files, that takes about 2 seconds. With `--watch`, only changed files are read again until there is a new commit.
+- In a shallow clone, older commits are missing and older lines have no owner, and CRA prints a note. In CI, fetch the full history: with `actions/checkout`, set `fetch-depth: 0`.
+
+**Privacy.** Author metrics are off by default, and no report shows an email address. `--anonymize-authors` replaces names with "Author 1", "Author 2" and so on, numbered by first commit, so the numbers stay the same as the history grows. They can differ in a shallow clone. It works for [`--include-blame`](#blame) too, and leaves out its commit hashes, since a hash leads to the name. Reports stored with `--save-report` have only the numbers as well. Anyone who has the repository can still work out who is who. [`trends --commits`](#trends-over-past-commits) always shows the authors of commits.
+
+In JSON, each file has its `owners` and `result.authors` has the authors. In SARIF, the same `authors` are in the `properties` of the run:
+
+```json
+{
+  "files": [{ "path": "internal/app.go", "owners": [{ "author": "Ana Núñez", "lines": 180, "percent": 72 }] }],
+  "authors": {
+    "active": { "30": 1, "90": 2, "365": 3 },
+    "authors": [{
+      "author": "Ana Núñez", "commits": 210, "lines_added": 24310, "lines_removed": 9120, "files_touched": 160,
+      "lines_owned": 14200, "ownership_percent": 61, "functions": 410, "average_complexity": 3.4,
+      "periods": { "30": { "commits": 12, "lines_added": 610, "lines_removed": 200, "files_touched": 14 } }
+    }],
+    "uncommitted_lines": 12
+  }
+}
+```
+
+`periods` has 90 and 365 too. `unknown_lines` and `shallow_clone` appear only in a shallow clone.
 
 ### HTML Dashboard
 
@@ -1075,6 +1128,8 @@ analysis:
 
   # Blame, from git blame (reports then name the authors)
   include_blame: false           # Show who introduced and last changed each issue
+  include_authors: false         # Show what each author changed and owns
+  anonymize_authors: false       # Show numbers instead of names, for authors and blame
 
 output:
   format: "console"              # Output format: console, markdown, json, html
@@ -1133,6 +1188,8 @@ comparison:
 | `analysis.hotspot_churn_weight` | `1` | a number, 0.1 to 10 | 0.1 to 10 | How much the commits count in the score |
 | `analysis.hotspot_complexity_weight` | `1` | a number, 0.1 to 10 | 0.1 to 10 | How much the complexity counts in the score |
 | `analysis.include_blame` | `false` | true or false |  | Show who introduced and last changed each issue ([blame](#blame)) |
+| `analysis.include_authors` | `false` | true or false |  | Show what each author changed and owns ([author metrics](#author-metrics)) |
+| `analysis.anonymize_authors` | `false` | true or false |  | Show numbers instead of names, for authors and blame |
 | `analysis.workers` | `0` | a whole number, 0 or more | 0 to 256 | Files analyzed at once (0 = one per CPU, 1 = sequential) |
 | `output.format` | `console` | `console`, `markdown`, `md`, `json`, `html`, `sarif` |  | Report format |
 | `output.verbose` | `false` | true or false |  | Show per-file details |
@@ -1389,6 +1446,10 @@ code-review-assistant analyze [path] [flags]
 
 **Blame Flag** (see [Blame](#blame)):
 - `--include-blame` - Show who introduced and last changed each issue, from git blame (default: false)
+
+**Author Flags** (see [Author Metrics](#author-metrics)):
+- `--include-authors` - Show what each author changed and owns, from the git history (default: false)
+- `--anonymize-authors` - With `--include-authors` or `--include-blame`: show numbers instead of names (default: false)
 
 **Output & Storage Flags:**
 - `--format, -f` - Output format: console, markdown, json, html, sarif (default: console)

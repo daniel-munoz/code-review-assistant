@@ -64,7 +64,7 @@ func (mr *MarkdownReporter) Report(result *analyzer.AnalysisResult, comp *compar
 	mr.writeCoverageReport(result.Coverage)
 	mr.writeDependencyReport(result.Dependencies)
 	mr.writeIssues(result)
-	mr.writeAuthors(result.Blame)
+	mr.writePeople(result)
 
 	// Phase 3: Add detailed comparison if available and verbose
 	if comp != nil && mr.config.Verbose {
@@ -330,6 +330,9 @@ func (mr *MarkdownReporter) writeFileDetails(files []*analyzer.FileAnalysis) {
 		}
 		if file.Hotspot != nil {
 			fmt.Fprintf(mr.output, "- **Hotspot Score:** %s\n", describeHotspot(file.Hotspot))
+		}
+		if owners := describeOwners(file); owners != "" {
+			fmt.Fprintf(mr.output, "- **Owners:** %s\n", escapeMarkdown(owners))
 		}
 
 		if file.LargeFile {

@@ -162,6 +162,8 @@ analysis:
 
   # Blame settings (from git blame; reports then name the authors)
   # include_blame: false            # Show who introduced and last changed each issue
+  # include_authors: false          # Show what each author changed and owns
+  # anonymize_authors: false        # Show numbers instead of names, for authors and blame
 
   # Parallel processing
   # workers: 0                      # Files analyzed at once (0 = one per CPU, 1 = sequential)

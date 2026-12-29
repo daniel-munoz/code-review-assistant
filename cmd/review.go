@@ -81,6 +81,7 @@ func runReview(cmd *cobra.Command, args []string) error {
 	}
 	cfg.Analysis.EnableCoverage = reviewCoverage
 	cfg.Analysis.Diff.WithCoverage = reviewCoverage
+	cfg.Analysis.IncludeAuthors = false // A review shows issues only
 	cfg.Storage.Enabled, cfg.Comparison.Enabled = false, false
 	cfg.Output = config.OutputConfig{Format: "console"} // The settings of the file are for analyze
 

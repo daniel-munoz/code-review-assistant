@@ -16,6 +16,7 @@ import (
 type HistoryOptions struct {
 	Since      time.Time // Leaves out older commits; zero for no limit
 	MaxCommits int       // Looks at the latest ones only; 0 for no limit
+	ByCommit   bool      // Fills in History.ByCommit
 }
 
 // FileChanges adds up what commits did to one file.
@@ -30,9 +31,17 @@ type History struct {
 	// Files has the changes by path, relative to the directory passed to
 	// ReadHistory. A renamed file has those under its earlier names too.
 	Files map[string]FileChanges
+	// ByCommit has the changes of each commit, newest first, if asked for.
+	ByCommit []CommitChanges
 	// Shallow means that the window reaches back further than a shallow clone,
 	// so that commits are missing.
 	Shallow bool
+}
+
+// CommitChanges is what one commit changed.
+type CommitChanges struct {
+	Signature
+	Files map[string]FileChanges // Like History.Files
 }
 
 // ReadHistory adds up the changes to the files under dir in the commits that
@@ -45,18 +54,24 @@ func ReadHistory(dir string, opts HistoryOptions) (*History, error) {
 		return nil, err
 	}
 	reader := &historyReader{
-		prefix:  prefix,
-		history: &History{Files: map[string]FileChanges{}},
-		names:   map[string]string{},
+		prefix:   prefix,
+		byCommit: opts.ByCommit,
+		history:  &History{Files: map[string]FileChanges{}},
+		names:    map[string]string{},
 	}
-	if _, err := runGit(dir, "rev-parse", "--verify", "--quiet", "HEAD"); err != nil {
-		return reader.history, nil // no commits yet
+	if !hasCommits(dir) {
+		return reader.history, nil
 	}
 	reader.cutOff, err = shallowCommits(dir)
 	if err == nil {
 		err = reader.readLog(dir, opts)
 	}
 	return reader.history, err
+}
+
+func hasCommits(dir string) bool {
+	_, err := runGit(dir, "rev-parse", "--verify", "--quiet", "HEAD")
+	return err == nil
 }
 
 // repoPrefix returns the path of dir from the root of its work tree, with a
@@ -84,7 +99,7 @@ const commitMark = "commit "
 func historyArgs(opts HistoryOptions) []string {
 	args := []string{"-c", "log.showSignature=false", "-c", "log.showRoot=true", "-c", "diff.relative=false",
 		"log", "--no-merges", "--full-history", "--full-diff", "--numstat", "-M", "-z",
-		"--no-color", "--no-ext-diff", "--no-textconv", "--format=tformat:" + commitMark + "%H"}
+		"--no-color", "--no-ext-diff", "--no-textconv", "--encoding=UTF-8", "--format=tformat:" + commitMark + "%H%x1f" + signatureFormat}
 	if !opts.Since.IsZero() {
 		args = append(args, "--since="+opts.Since.Format(time.RFC3339))
 	}
@@ -114,9 +129,10 @@ func shallowCommits(dir string) ([]string, error) {
 
 // historyReader adds up the output of git log, which has the newest commit first.
 type historyReader struct {
-	prefix  string   // Of the directory, from the root of the work tree
-	cutOff  []string // See shallowCommits
-	history *History
+	prefix   string   // Of the directory, from the root of the work tree
+	cutOff   []string // See shallowCommits
+	byCommit bool
+	history  *History
 
 	// names has the current name of a file by an earlier one, or "" for a name
 	// that an unrelated file had before.
@@ -140,12 +156,16 @@ func (r *historyReader) readLog(dir string, opts HistoryOptions) error {
 func (r *historyReader) read(out string) error {
 	fields := strings.Split(strings.TrimSuffix(out, "\x00"), "\x00")
 	for len(fields) > 0 && fields[0] != "" {
-		hash, ok := strings.CutPrefix(fields[0], commitMark)
+		commit, ok := strings.CutPrefix(fields[0], commitMark)
 		if !ok {
 			return fmt.Errorf("cannot parse git log output: %q", fields[0])
 		}
+		hash, signed, _ := strings.Cut(commit, "\x1f")
+		signature, err := parseSignature(signed)
+		if err != nil {
+			return err
+		}
 		var changes []fileChange
-		var err error
 		if changes, fields, err = readChanges(fields[1:]); err != nil {
 			return err
 		}
@@ -153,7 +173,10 @@ func (r *historyReader) read(out string) error {
 			r.history.Shallow = true
 			continue
 		}
-		r.add(changes)
+		files := r.add(changes)
+		if r.byCommit {
+			r.history.ByCommit = append(r.history.ByCommit, CommitChanges{Signature: signature, Files: files})
+		}
 	}
 	return nil
 }
@@ -189,9 +212,10 @@ func lineCount(s string) int {
 	return n
 }
 
-// add counts the changes of one commit.
-func (r *historyReader) add(changes []fileChange) {
+// add counts the changes of one commit, and returns them by file.
+func (r *historyReader) add(changes []fileChange) map[string]FileChanges {
 	r.history.Commits++
+	files := map[string]FileChanges{}
 	earlier := map[string]string{}
 	for _, c := range changes {
 		current, renamed := r.names[c.path]
@@ -209,13 +233,16 @@ func (r *historyReader) add(changes []fileChange) {
 			continue
 		}
 		rel = filepath.FromSlash(rel)
-		file := r.history.Files[rel]
-		file.Commits++
-		file.Added += c.added
-		file.Removed += c.removed
-		r.history.Files[rel] = file
+		change := FileChanges{Commits: 1, Added: c.added, Removed: c.removed}
+		files[rel] = files[rel].plus(change)
+		r.history.Files[rel] = r.history.Files[rel].plus(change)
 	}
 	for name, current := range earlier {
 		r.names[name] = current
 	}
+	return files
+}
+
+func (f FileChanges) plus(other FileChanges) FileChanges {
+	return FileChanges{Commits: f.Commits + other.Commits, Added: f.Added + other.Added, Removed: f.Removed + other.Removed}
 }

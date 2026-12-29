@@ -81,7 +81,7 @@ func TestAddBlame_FindsBothCommits(t *testing.T) {
 			issue := tc.issue
 			issue.File = filepath.Join(dir, "a.go")
 			result := &AnalysisResult{Issues: []*Issue{&issue}}
-			require.Empty(t, AddBlame(result, blame, 1, nil))
+			require.Empty(t, AddBlame(result, blame, nil, 1, nil))
 			assert.Equal(t, tc.want, issue.Blame)
 			for _, r := range blame.calls[issue.File] {
 				assert.LessOrEqual(t, r.End, 10, "git refuses lines that the file doesn't have")
@@ -97,7 +97,7 @@ func TestAddBlame_AsksOncePerFile(t *testing.T) {
 		{File: a, Line: 1}, {File: a, Line: 4, EndLine: 5}, {File: b, Line: 2}, {File: b}, {Type: "low_coverage"},
 	}}
 	files := 0
-	require.Empty(t, AddBlame(result, blame, 4, func(done, total int) {
+	require.Empty(t, AddBlame(result, blame, nil, 4, func(done, total int) {
 		files++
 		assert.Equal(t, []int{files, 2}, []int{done, total})
 	}))
@@ -114,7 +114,7 @@ func TestAddBlame_KeepsGoingAfterAnError(t *testing.T) {
 	result := &AnalysisResult{Issues: []*Issue{
 		{File: filepath.Join(dir, "a.go"), Line: 1, Blame: stale}, {File: filepath.Join(dir, "b.go"), Line: 1}, {File: filepath.Join(dir, "gone.go"), Line: 1},
 	}}
-	errs := AddBlame(result, blame, 2, nil)
+	errs := AddBlame(result, blame, nil, 2, nil)
 	require.Len(t, errs, 2)
 	err := errors.Join(errs...)
 	assert.ErrorContains(t, err, "broken object")

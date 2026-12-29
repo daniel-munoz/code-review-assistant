@@ -5,10 +5,8 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"sync"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/git"
-	"github.com/daniel-munoz/code-review-assistant/internal/parallel"
 	"github.com/daniel-munoz/code-review-assistant/internal/source"
 )
 
@@ -37,9 +35,10 @@ type LineBlamer interface {
 
 // AddBlame finds out who introduced and last changed what each issue is about.
 // It reads the history of a file once for all issues in it, and of several
-// files at a time. progress, if any, is called after each file. It returns an
-// error for each file that it can't do; the others are done.
-func AddBlame(result *AnalysisResult, blamer LineBlamer, workers int, progress func(done, total int)) []error {
+// files at a time. people, if any, gives the authors their names. progress, if
+// any, is called after each file. It returns an error for each file that it
+// can't do; the others are done.
+func AddBlame(result *AnalysisResult, blamer LineBlamer, people *git.People, workers int, progress func(done, total int)) []error {
 	byFile := map[string][]*Issue{}
 	var files []string
 	for _, issue := range result.Issues {
@@ -53,20 +52,34 @@ func AddBlame(result *AnalysisResult, blamer LineBlamer, workers int, progress f
 		byFile[issue.File] = append(byFile[issue.File], issue)
 	}
 
-	var lock sync.Mutex
-	done := 0
-	errs := parallel.ProcessAll(workers, files, func(file string) error {
-		err := blameFile(file, byFile[file], blamer)
-		lock.Lock()
-		defer lock.Unlock()
-		done++
-		if progress != nil {
-			progress(done, len(files))
-		}
-		return err
+	errs := processFiles(workers, len(files), progress, func(i int) error {
+		return blameFile(files[i], byFile[files[i]], blamer)
 	})
+	if people != nil {
+		nameAuthors(result.Issues, people)
+	}
 	result.Blame = newBlameReport(result.Issues)
-	return slices.DeleteFunc(errs, func(err error) bool { return err == nil })
+	return errs
+}
+
+// nameAuthors gives the people behind the issues their names. The commits of
+// anonymous people are left out, because they lead to the author.
+func nameAuthors(issues []*Issue, people *git.People) {
+	for _, issue := range issues {
+		if issue.Blame == nil {
+			continue
+		}
+		for _, change := range []*LineChange{issue.Blame.Introduced, issue.Blame.LastChanged} {
+			if change == nil || change.Uncommitted {
+				continue
+			}
+			change.Author = people.Of(change.Author, change.Email).Name
+			if people.Anonymous {
+				change.Commit = ""
+			}
+			change.Email = ""
+		}
+	}
 }
 
 // blameFile adds the blame to the issues, which are all in the file.
@@ -141,7 +154,7 @@ func byAge(a, b *git.BlameCommit) int {
 }
 
 func lineChange(commit *git.BlameCommit) *LineChange {
-	return &LineChange{Commit: commit.Hash, Author: commit.Author, Date: commit.Time, Uncommitted: commit.Hash == ""}
+	return &LineChange{Commit: commit.Hash, Author: commit.Author, Email: commit.Email, Date: commit.Time, Uncommitted: commit.Hash == ""}
 }
 
 func newBlameReport(issues []*Issue) *BlameReport {
