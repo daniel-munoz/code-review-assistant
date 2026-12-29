@@ -2,6 +2,7 @@ package reporter
 
 import (
 	"encoding/json"
+	"path"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer"
 	"github.com/daniel-munoz/code-review-assistant/internal/dependencies"
@@ -272,20 +273,9 @@ func buildHeatmapData(result *analyzer.AnalysisResult, scale *ComplexityScale) [
 		// Determine relative size (1-5) based on LOC
 		size := getRelativeSize(file.Metrics.TotalLines)
 
-		// Extract filename from path
-		fileName := file.Path
-		if idx := len(file.Path) - 1; idx >= 0 {
-			for i := idx; i >= 0; i-- {
-				if file.Path[i] == '/' {
-					fileName = file.Path[i+1:]
-					break
-				}
-			}
-		}
-
 		cell := &HeatmapCell{
 			FilePath:   file.Path,
-			FileName:   fileName,
+			FileName:   path.Base(file.Path),
 			Complexity: avgComplexity,
 			LOC:        file.Metrics.TotalLines,
 			Functions:  len(file.Metrics.Functions),
