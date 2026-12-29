@@ -164,7 +164,7 @@ func functionsOver(file *FileAnalysis, limit int) (count int, worst *parser.Func
 // the file also has to have changed several times and to have a function over
 // the complexity limit. A threshold of 0 turns the check off.
 func hotspotIssue(file *FileAnalysis, cfg *config.AnalysisConfig) *Issue {
-	score := int(file.Hotspot.Score)
+	score := int(math.Ceil(file.Hotspot.Score)) // Up, so that 50.6 is over 50 and the issue says so
 	if cfg.HotspotThreshold <= 0 || score <= cfg.HotspotThreshold || file.Churn.Commits < constants.MinHighChurnCommits {
 		return nil
 	}

@@ -86,6 +86,7 @@ func TestAddHotspots_Issues(t *testing.T) {
 		want                bool
 	}{
 		"over the threshold":                {5, 40, 49, true}, // score 50
+		"over it by a fraction":             {5, 41, 50, true}, // score 50.6
 		"at the threshold":                  {5, 40, 50, false},
 		"changed too few times":             {2, 80, 50, false},
 		"no function over the limit":        {10, 10, 30, false}, // score 35.4
