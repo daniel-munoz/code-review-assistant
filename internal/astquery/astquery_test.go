@@ -31,6 +31,7 @@ func TestMatches_EveryLanguage(t *testing.T) {
 		{"javascript", `(jsx_attribute (property_identifier) @attr)`, "a.tsx", "\n\nconst x = <a href='b' />\n", "attr", "href"},
 		{"javascript", `(jsx_attribute (property_identifier) @attr)`, "a.jsx", "\n\nconst x = <a href='b' />\n", "attr", "href"},
 		{"kotlin", `(call_expression (identifier) @fn)`, "a.kt", "\n\nval x = println(1)\n", "fn", "println"},
+		{"java", `(method_invocation name: (identifier) @fn)`, "A.java", "class A {\n int x =\n  f(1); }\n", "fn", "f"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.language+" "+tt.path, func(t *testing.T) {

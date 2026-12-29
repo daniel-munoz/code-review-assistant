@@ -166,7 +166,7 @@ func TestFunctionIssuesHaveEndLine(t *testing.T) {
 		"deep_nesting": true, "too_many_returns": true, "duplicate_error_handling": true,
 	}
 	for lang, target := range map[string]string{
-		"go": "sample", "python": "python", "javascript": "javascript", "kotlin": "kotlin",
+		"go": "sample", "python": "python", "javascript": "javascript", "kotlin": "kotlin", "java": "java",
 	} {
 		t.Run(lang, func(t *testing.T) {
 			for _, workers := range []int{1, 2} {

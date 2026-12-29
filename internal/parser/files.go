@@ -30,14 +30,14 @@ type FileFilter struct {
 // they are found.
 func ParseTree(p Parser, rootPath string, filter FileFilter, workers int, statusReporter status.Reporter) ([]*FileMetrics, []error) {
 	statusReporter.Update("[PARSE] Discovering files...")
-	paths, errs := findFiles(rootPath, filter)
+	paths, errs := FindFiles(rootPath, filter)
 	metrics, parseErrs := parseAll(p, paths, workers, "[PARSE] Parsing files", statusReporter)
 	return metrics, append(errs, parseErrs...)
 }
 
-// findFiles lists the files to parse under rootPath. Paths that can't be read
+// FindFiles lists the files to parse under rootPath. Paths that can't be read
 // are reported and skipped.
-func findFiles(rootPath string, filter FileFilter) ([]string, []error) {
+func FindFiles(rootPath string, filter FileFilter) ([]string, []error) {
 	var paths []string
 	var errs []error
 

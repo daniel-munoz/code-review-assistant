@@ -95,7 +95,7 @@ const defaultConfigYAML = `# Code Review Assistant Configuration
 # preset: standard
 
 # Language to analyze
-# Options: auto, all, go, python, javascript, kotlin
+# Options: auto, all, go, python, javascript, kotlin, java
 # "auto" will detect the language from project files (go.mod, package.json, etc.)
 # "all" analyzes every language in the project and combines the results
 # language: auto
@@ -128,7 +128,7 @@ analysis:
   # Test coverage settings
   # enable_coverage: true           # Run test coverage analysis
   # min_coverage_threshold: 50.0    # Minimum required coverage percentage (0 = no minimum)
-  # coverage_timeout_seconds: 30    # coverage timeout in seconds (per package for Go; whole run for Python, JS and Kotlin/Gradle; Python defaults to 300)
+  # coverage_timeout_seconds: 30    # coverage timeout in seconds (per package for Go; whole run for Python, JS, Kotlin and Java; Python defaults to 300)
 
   # Dependency analysis settings
   # max_imports: 10                 # Max imports per file before warning

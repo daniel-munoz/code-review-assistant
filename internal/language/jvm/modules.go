@@ -9,7 +9,7 @@ import (
 	"github.com/daniel-munoz/code-review-assistant/internal/coverage"
 )
 
-// Modules are identified by directory name, which is also their Gradle path
+// Modules are identified by their directory, which for Gradle is also their path
 // in the usual layout. The root project is the empty string.
 const (
 	rootModule     = ""
@@ -28,15 +28,6 @@ var sharedConfigRe = regexp.MustCompile(`\b(subprojects|allprojects)\b`)
 
 // moduleSet is a set of module names.
 type moduleSet map[string]bool
-
-// reportModules returns the modules that the given reports belong to.
-func reportModules(projectPath string, reports []string) moduleSet {
-	modules := moduleSet{}
-	for _, report := range reports {
-		modules[moduleOf(projectPath, report)] = true
-	}
-	return modules
-}
 
 // moduleOf returns the module a report path belongs to: the directory above
 // the report's build directory.

@@ -61,6 +61,16 @@ fun f(x: Any) {
     val b = x as String                   // want kt_unsafe_cast
 }
 `},
+	"java": {"pom.xml", "A.java", `
+class A {
+    boolean f(String s, int n) {
+        try { g(); } catch (IOException e) { }
+        try { g(); } catch (Exception e) { }  // want java_broad_catch
+        if (s.equals("a") || n == 1) return true;
+        return s == "a";                      // want java_string_identity
+    }
+}
+`},
 }
 
 func TestASTRulesCLI_Examples(t *testing.T) {
@@ -113,7 +123,7 @@ func exampleRuleIssues(t *testing.T, dir string) []string {
 	require.NoError(t, json.Unmarshal([]byte(res.stdout), &doc))
 	var issues []string
 	for _, issue := range doc.Result.Issues {
-		if regexp.MustCompile(`^(go|py|js|ts|react|kt)_`).MatchString(issue.Type) {
+		if regexp.MustCompile(`^(go|py|js|ts|react|kt|java)_`).MatchString(issue.Type) {
 			issues = append(issues, fmt.Sprintf("%d %s", issue.Line, issue.Type))
 		}
 	}

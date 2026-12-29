@@ -11,6 +11,7 @@ import (
 	kotlinlang "github.com/tree-sitter-grammars/tree-sitter-kotlin/bindings/go"
 	sitter "github.com/tree-sitter/go-tree-sitter"
 	golang "github.com/tree-sitter/tree-sitter-go/bindings/go"
+	javalang "github.com/tree-sitter/tree-sitter-java/bindings/go"
 	pythonlang "github.com/tree-sitter/tree-sitter-python/bindings/go"
 	tslang "github.com/tree-sitter/tree-sitter-typescript/bindings/go"
 )
@@ -38,11 +39,12 @@ var grammars = map[string][]*grammar{
 		newGrammar(tslang.LanguageTypescript),
 	},
 	"kotlin": {newGrammar(kotlinlang.Language)},
+	"java":   {newGrammar(javalang.Language)},
 }
 
 // Languages returns the languages that queries can be written for.
 func Languages() []string {
-	return []string{"go", "python", "javascript", "kotlin"}
+	return []string{"go", "python", "javascript", "kotlin", "java"}
 }
 
 func grammarsOf(language string) ([]*grammar, error) {

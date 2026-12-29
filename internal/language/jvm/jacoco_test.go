@@ -23,7 +23,7 @@ func findCoverage(t *testing.T, results []*coverage.PackageCoverage, pkg string)
 }
 
 func TestParseReports_SingleModule(t *testing.T) {
-	results, err := parseReports([]string{"../../../testdata/kotlin/coverage/jacoco-single.xml"})
+	results, err := parseReports(".kt", []string{"../../../testdata/kotlin/coverage/jacoco-single.xml"})
 	require.NoError(t, err)
 	require.Len(t, results, 3)
 
@@ -39,7 +39,7 @@ func TestParseReports_SingleModule(t *testing.T) {
 }
 
 func TestParseReports_MultiModuleMergesBySummingCounters(t *testing.T) {
-	results, err := parseReports([]string{
+	results, err := parseReports(".kt", []string{
 		"../../../testdata/kotlin/coverage/jacoco-module-a.xml",
 		"../../../testdata/kotlin/coverage/jacoco-module-b.xml",
 	})
@@ -51,12 +51,12 @@ func TestParseReports_MultiModuleMergesBySummingCounters(t *testing.T) {
 }
 
 func TestParseReports_MissingFile(t *testing.T) {
-	_, err := parseReports([]string{"../../../testdata/kotlin/coverage/does-not-exist.xml"})
+	_, err := parseReports(".kt", []string{"../../../testdata/kotlin/coverage/does-not-exist.xml"})
 	assert.Error(t, err)
 }
 
 func TestParseReports_GroupedAggregateReport(t *testing.T) {
-	results, err := parseReports([]string{"../../../testdata/kotlin/coverage/jacoco-grouped.xml"})
+	results, err := parseReports(".kt", []string{"../../../testdata/kotlin/coverage/jacoco-grouped.xml"})
 	require.NoError(t, err)
 	require.Len(t, results, 2)
 
@@ -71,7 +71,7 @@ func TestParseReports_MalformedXML(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "bad.xml")
 	require.NoError(t, os.WriteFile(path, []byte("not xml at all"), 0o644))
 
-	_, err := parseReports([]string{path})
+	_, err := parseReports(".kt", []string{path})
 	assert.Error(t, err)
 }
 
@@ -79,7 +79,7 @@ func TestParseReports_WrongRootElementRejected(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "other.xml")
 	require.NoError(t, os.WriteFile(path, []byte(`<coverage><package name="x"><counter type="LINE" missed="1" covered="1"/></package></coverage>`), 0o644))
 
-	_, err := parseReports([]string{path})
+	_, err := parseReports(".kt", []string{path})
 	assert.Error(t, err, "non-JaCoCo XML swept up by future globbing must fail loudly")
 }
 
@@ -87,7 +87,7 @@ func TestParseReports_NoPackagesAnywhereErrors(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "empty.xml")
 	require.NoError(t, os.WriteFile(path, []byte(`<?xml version="1.0"?><report name="empty"></report>`), 0o644))
 
-	_, err := parseReports([]string{path})
+	_, err := parseReports(".kt", []string{path})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "no coverage packages")
 }
@@ -96,10 +96,30 @@ func TestParseReports_EmptyReportMergedWithRealOneSucceeds(t *testing.T) {
 	empty := filepath.Join(t.TempDir(), "empty.xml")
 	require.NoError(t, os.WriteFile(empty, []byte(`<?xml version="1.0"?><report name="empty"></report>`), 0o644))
 
-	results, err := parseReports([]string{
+	results, err := parseReports(".kt", []string{
 		"../../../testdata/kotlin/coverage/jacoco-module-a.xml",
 		empty,
 	})
 	require.NoError(t, err, "an empty module report alongside a real one is fine")
 	require.Len(t, results, 1)
+}
+
+// A report covers every JVM language, so in a mixed project each language must
+// take only its own files. Otherwise --language all counts packages twice.
+func TestParseReports_CountsOnlyFilesOfTheLanguage(t *testing.T) {
+	report := []string{"../../../testdata/java/coverage/jacoco-mixed.xml"}
+
+	java, err := parseReports(".java", report)
+	require.NoError(t, err)
+	require.Len(t, java, 1, "com.example.ui has no Java")
+	assert.InDelta(t, 50.0, java[0].Coverage, 0.001)
+
+	kotlin, err := parseReports(".kt", report)
+	require.NoError(t, err)
+	require.Len(t, kotlin, 2)
+	assert.InDelta(t, 100.0, findCoverage(t, kotlin, "com.example.shop").Coverage, 0.001)
+	assert.InDelta(t, 50.0, findCoverage(t, kotlin, "com.example.ui").Coverage, 0.001)
+
+	_, err = parseReports(".scala", report)
+	assert.ErrorContains(t, err, "no coverage of .scala files")
 }

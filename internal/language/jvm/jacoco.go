@@ -12,8 +12,8 @@ import (
 
 // jacocoReport models the subset of the JaCoCo XML format we need. Kover's
 // XML report uses the same format, so one parser serves both tools.
-// Only counters that are DIRECT children of <package> are package totals;
-// <class>/<sourcefile> children carry their own counters and are ignored.
+// Counters that are DIRECT children of <package> are package totals, over the
+// files of every language. <class> children carry their own and are ignored.
 //
 // The XMLName tag pins the expected root element so that non-JaCoCo XML
 // (e.g. accidentally swept up by a future glob) fails loudly instead of
@@ -32,6 +32,28 @@ type jacocoGroup struct {
 }
 
 type jacocoPackage struct {
+	Name     string          `xml:"name,attr"`
+	Files    []jacocoFile    `xml:"sourcefile"`
+	Counters []jacocoCounter `xml:"counter"`
+}
+
+// countersFor returns the counters of the source files with the extension. ok is
+// false if the package has none. A package that doesn't list its files is
+// counted as a whole.
+func (p *jacocoPackage) countersFor(extension string) (counters []jacocoCounter, ok bool) {
+	if len(p.Files) == 0 {
+		return p.Counters, true
+	}
+	for _, file := range p.Files {
+		if strings.HasSuffix(file.Name, extension) {
+			counters = append(counters, file.Counters...)
+			ok = true
+		}
+	}
+	return counters, ok
+}
+
+type jacocoFile struct {
 	Name     string          `xml:"name,attr"`
 	Counters []jacocoCounter `xml:"counter"`
 }
@@ -61,10 +83,11 @@ func collectPackages(groups []jacocoGroup, packages []jacocoPackage) []jacocoPac
 }
 
 // parseReports reads JaCoCo/Kover XML reports and produces per-package
-// coverage. Duplicate packages across reports are merged by summing their
+// coverage of the source files with the given extension. Duplicate packages across reports are merged by summing their
 // LINE counters before computing the percentage.
-func parseReports(paths []string) ([]*coverage.PackageCoverage, error) {
+func parseReports(extension string, paths []string) ([]*coverage.PackageCoverage, error) {
 	tallies := make(map[string]*lineTally)
+	otherFiles := false
 
 	for _, path := range paths {
 		data, err := os.ReadFile(path)
@@ -78,6 +101,11 @@ func parseReports(paths []string) ([]*coverage.PackageCoverage, error) {
 		}
 
 		for _, pkg := range collectPackages(report.Groups, report.Packages) {
+			counters, ok := pkg.countersFor(extension)
+			if !ok {
+				otherFiles = true
+				continue
+			}
 			// JaCoCo names packages with slashes: com/example/alpha
 			name := strings.ReplaceAll(pkg.Name, "/", ".")
 			if name == "" {
@@ -88,7 +116,7 @@ func parseReports(paths []string) ([]*coverage.PackageCoverage, error) {
 				tally = &lineTally{}
 				tallies[name] = tally
 			}
-			for _, counter := range pkg.Counters {
+			for _, counter := range counters {
 				if counter.Type == "LINE" {
 					tally.covered += counter.Covered
 					tally.missed += counter.Missed
@@ -98,6 +126,9 @@ func parseReports(paths []string) ([]*coverage.PackageCoverage, error) {
 		}
 	}
 
+	if len(tallies) == 0 && otherFiles {
+		return nil, fmt.Errorf("no coverage of %s files in reports: %s", extension, strings.Join(paths, ", "))
+	}
 	if len(tallies) == 0 {
 		return nil, fmt.Errorf("no coverage packages found in reports: %s", strings.Join(paths, ", "))
 	}

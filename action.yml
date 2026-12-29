@@ -20,7 +20,7 @@ inputs:
     description: Directory to analyze, relative to the workspace.
     default: .
   language:
-    description: Language to analyze (auto, all, go, python, javascript, kotlin). auto picks one language, all analyzes every language in the project.
+    description: Language to analyze (auto, all, go, python, javascript, kotlin, java). auto picks one language, all analyzes every language in the project.
     default: auto
   preset:
     description: Analysis preset (strict, standard, relaxed) or a path to a preset YAML file. Empty uses the config file or CRA defaults.

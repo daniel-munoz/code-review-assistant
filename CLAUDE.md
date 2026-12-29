@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Code Review Assistant (CRA) is a Go CLI that analyzes a codebase and reports on size, complexity, anti-patterns, test coverage and dependencies. It supports Go, Python, JavaScript/TypeScript and Kotlin, and writes console, Markdown, JSON, HTML or SARIF reports. It can also save reports and compare runs, or analyze only the files a git diff touches. See `README.md` for flags and configuration.
+Code Review Assistant (CRA) is a Go CLI that analyzes a codebase and reports on size, complexity, anti-patterns, test coverage and dependencies. It supports Go, Python, JavaScript/TypeScript, Kotlin and Java, and writes console, Markdown, JSON, HTML or SARIF reports. It can also save reports and compare runs, or analyze only the files a git diff touches. See `README.md` for flags and configuration.
 
 ## Build and test
 
@@ -26,7 +26,8 @@ A run goes `cmd` → `orchestrator` → language provider (parse) → `analyzer`
 | `main.go`, `cmd/` | Entry point, Cobra commands, flags, exit codes |
 | `internal/orchestrator/` | Runs the pipeline, including diff mode and `--language all` (`languages.go`) |
 | `internal/language/` | `Language` interface, registry, auto-detection |
-| `internal/language/{golang,python,javascript,kotlin}/` | One provider per language |
+| `internal/language/{golang,python,javascript,kotlin,java}/` | One provider per language |
+| `internal/language/jvm/` | What Java and Kotlin share: coverage with Gradle and Maven, JaCoCo reports, package dependencies |
 | `internal/parser/` | Shared file metrics and exclude patterns, plus the Go parser |
 | `internal/analyzer/` | Applies thresholds, aggregates metrics, collects issues |
 | `internal/analyzer/detectors/` | Shared `Issue` type and the Go detectors |
@@ -70,7 +71,7 @@ Detectors are written per language because each works on its own AST.
 1. Create `internal/language/<lang>/` and implement `language.Language` from `internal/language/language.go`. `CoverageRunner` and `DependencyAnalyzer` may return nil if unsupported. Read source files with `source.ReadFile`, not `os.ReadFile`, or `--staged` will analyze the wrong content.
 2. Call `language.Register` in the package's `init()`.
 3. Add a blank import in `internal/orchestrator/orchestrator.go`. Without it the language is never registered.
-4. Add its manifest files to `DetectLanguage` in `internal/language/registry.go`. Order is priority: the first match wins.
+4. Add its manifest files to `DetectLanguage` in `internal/language/registry.go`. Order is priority: the first match wins. Java and Kotlin share their manifest files, so `detectJVMLanguages` counts source files.
 5. Add the name to the lists in `internal/config/settings.go`, `cmd/analyze.go`, `cmd/init.go`, `config/config.yaml`, `action.yml` and `README.md`.
 6. Add its tree-sitter grammar to `grammars` and `Languages` in `internal/astquery/grammar.go`, for the custom AST rules, and its extensions to `docs/ast-rules.md`.
 7. Add fixtures under `testdata/<lang>/` and tests for the parser, detectors and detection.
