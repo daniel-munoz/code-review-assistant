@@ -164,6 +164,7 @@ func TestFunctionIssuesHaveEndLine(t *testing.T) {
 	functionTypes := map[string]bool{
 		"long_function": true, "high_complexity": true, "too_many_parameters": true,
 		"deep_nesting": true, "too_many_returns": true, "duplicate_error_handling": true,
+		"low_maintainability": true,
 	}
 	for lang, target := range map[string]string{
 		"go": "sample", "python": "python", "javascript": "javascript", "kotlin": "kotlin", "java": "java",
@@ -182,6 +183,7 @@ func TestFunctionIssuesHaveEndLine(t *testing.T) {
 				cfg.Analysis.MaxParameters = 1
 				cfg.Analysis.MaxNestingDepth = 1
 				cfg.Analysis.MaxReturnStatements = 1
+				cfg.Analysis.MinMaintainability = 100
 				path := filepath.Join("..", "..", "testdata", target)
 				orch, err := New(cfg, path)
 				require.NoError(t, err)
@@ -196,7 +198,7 @@ func TestFunctionIssuesHaveEndLine(t *testing.T) {
 						assert.Zero(t, i.EndLine, "%s is not about a function", i.Type)
 					}
 				}
-				for _, typ := range []string{"long_function", "high_complexity", "too_many_parameters", "deep_nesting", "too_many_returns"} {
+				for _, typ := range []string{"long_function", "high_complexity", "too_many_parameters", "deep_nesting", "too_many_returns", "low_maintainability"} {
 					assert.True(t, seen[typ], "fixture has no %s", typ)
 				}
 			}

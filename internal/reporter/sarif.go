@@ -35,6 +35,7 @@ var sarifRuleCatalog = map[string]struct {
 	"large_file":               {"File exceeds the configured size threshold", "note"},
 	"long_function":            {"Function exceeds the configured length threshold", "warning"},
 	"high_complexity":          {"Function exceeds the configured cyclomatic complexity threshold", "warning"},
+	"low_maintainability":      {"Function has a maintainability index below the configured minimum", "warning"},
 	"high_churn":               {"File changed a lot for its size in the measured period", "note"},
 	"hotspot":                  {"Complex file that changes often, compared with the other files", "note"},
 	"too_many_parameters":      {"Function has more parameters than the configured maximum", "warning"},
@@ -261,6 +262,8 @@ func sarifMessageText(issue *analyzer.Issue) string {
 		text += ": " + issue.Function
 	}
 	switch {
+	case issue.Type == lowMaintainability:
+		text += fmt.Sprintf(" (%d < %d)", issue.Value, issue.Threshold)
 	case issue.Type == highChurn:
 		text += fmt.Sprintf(" (%d%% > %d%%)", issue.Value, issue.Threshold)
 	case hasValue(issue):

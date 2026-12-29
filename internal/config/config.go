@@ -47,6 +47,7 @@ type AnalysisConfig struct {
 	LongFunctionThreshold int      `mapstructure:"long_function_threshold"`
 	MinCommentRatio       float64  `mapstructure:"min_comment_ratio"`
 	ComplexityThreshold   int      `mapstructure:"complexity_threshold"`
+	MinMaintainability    int      `mapstructure:"min_maintainability"` // Index from 0 to 100; 0 reports nothing
 
 	// Anti-pattern detection
 	MaxParameters           int  `mapstructure:"max_parameters"`
@@ -193,6 +194,7 @@ func Default() *Config {
 			LongFunctionThreshold: constants.DefaultLongFunctionThreshold,
 			MinCommentRatio:       constants.DefaultMinCommentRatio,
 			ComplexityThreshold:   constants.DefaultComplexityThreshold,
+			MinMaintainability:    constants.DefaultMinMaintainability,
 
 			// Anti-pattern detection defaults
 			MaxParameters:           constants.DefaultMaxParameters,
@@ -358,6 +360,7 @@ func registerHistoryDefaults(v *viper.Viper, defaults *Config) {
 	v.SetDefault("analysis.churn_max_commits", defaults.Analysis.ChurnMaxCommits)
 	v.SetDefault("analysis.churn_threshold", defaults.Analysis.ChurnThreshold)
 	v.SetDefault("analysis.churn_exclude_patterns", defaults.Analysis.ChurnExcludePatterns)
+	v.SetDefault("analysis.min_maintainability", defaults.Analysis.MinMaintainability)
 	v.SetDefault("analysis.hotspot_threshold", defaults.Analysis.HotspotThreshold)
 	v.SetDefault("analysis.hotspot_count", defaults.Analysis.HotspotCount)
 	v.SetDefault("analysis.hotspot_churn_weight", defaults.Analysis.HotspotChurnWeight)
@@ -416,6 +419,7 @@ func (c *Config) mergeAnalysisThresholds(overrides map[string]interface{}) {
 	mergeIntIfPositive(&c.Analysis.LargeFileThreshold, overrides, "large_file_threshold")
 	mergeIntIfPositive(&c.Analysis.LongFunctionThreshold, overrides, "long_function_threshold")
 	mergeIntIfPositive(&c.Analysis.ComplexityThreshold, overrides, "complexity_threshold")
+	mergeIntIfNotNegative(&c.Analysis.MinMaintainability, overrides, "min_maintainability")
 }
 
 // mergeAntiPatternSettings merges Phase 2.2 anti-pattern detection settings

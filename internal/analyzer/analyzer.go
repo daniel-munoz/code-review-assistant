@@ -118,6 +118,7 @@ func NewAnalyzer(
 //   - Calculates aggregate metrics (averages, percentiles)
 //   - Identifies outliers (largest files, most complex functions)
 //   - Computes overall comment ratio
+//   - Averages the maintainability index per package and over the project
 //
 // 4. Coverage Analysis (optional):
 //   - Runs go test -cover if enabled
@@ -148,6 +149,7 @@ func (ma *MetricsAnalyzer) Analyze(projectPath string, metrics []*parserPkg.File
 	// Calculate aggregate metrics
 	ma.status.Update("[ANALYZE] Calculating metrics...")
 	result.Metrics = calculateAggregateMetrics(metrics, allFunctions)
+	result.Maintainability = maintainabilityOf(result.Files)
 
 	// Check overall code quality
 	ma.checkOverallQuality(result)
@@ -274,6 +276,8 @@ func (ma *MetricsAnalyzer) createFileAnalysis(fileMetrics *parserPkg.FileMetrics
 		Path:      fileMetrics.FilePath,
 		Metrics:   fileMetrics,
 		LargeFile: fileMetrics.TotalLines > ma.config.LargeFileThreshold,
+
+		Maintainability: fileMaintainability(fileMetrics),
 	}
 }
 
@@ -293,7 +297,8 @@ func (ma *MetricsAnalyzer) fileIssues(file *FileAnalysis) []*Issue {
 	}}
 }
 
-// functionIssues checks a function against the length and complexity thresholds
+// functionIssues checks a function against the length, complexity and
+// maintainability thresholds
 func (ma *MetricsAnalyzer) functionIssues(file *parserPkg.FileMetrics, fn *parserPkg.FunctionMetrics) []*Issue {
 	var issues []*Issue
 	add := func(typ, message string, value, threshold int) {
@@ -313,6 +318,9 @@ func (ma *MetricsAnalyzer) functionIssues(file *parserPkg.FileMetrics, fn *parse
 	}
 	add("long_function", "Function exceeds length threshold", fn.Lines, ma.config.LongFunctionThreshold)
 	add("high_complexity", "Function has high cyclomatic complexity", fn.Complexity, ma.config.ComplexityThreshold)
+	if issue := maintainabilityIssue(file, fn, ma.config.MinMaintainability); issue != nil {
+		issues = append(issues, issue)
+	}
 	return issues
 }
 

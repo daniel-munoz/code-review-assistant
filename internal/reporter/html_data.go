@@ -240,6 +240,7 @@ func formatIssueTypeForChart(issueType string) string {
 		"deep_nesting":             "Deep Nesting",
 		"too_many_returns":         "Too Many Returns",
 		"low_coverage":             "Low Coverage",
+		"low_maintainability":      "Low Maintainability",
 		"too_many_imports":         "Too Many Imports",
 		"too_many_external_deps":   "Too Many External Deps",
 		"magic_number":             "Magic Number",

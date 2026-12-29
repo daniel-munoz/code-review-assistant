@@ -12,6 +12,7 @@ import (
 	javalang "github.com/tree-sitter/tree-sitter-java/bindings/go"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/language/jvm"
+	"github.com/daniel-munoz/code-review-assistant/internal/language/treescore"
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
 	"github.com/daniel-munoz/code-review-assistant/internal/source"
 	"github.com/daniel-munoz/code-review-assistant/internal/status"
@@ -108,6 +109,7 @@ func newFunction(node *sitter.Node, content []byte, typeName string) *parser.Fun
 	if body := node.ChildByFieldName("body"); body != nil { // Abstract methods have none
 		fm.Complexity += countDecisions(body, content)
 	}
+	treescore.Score(fm, node, content)
 	return fm
 }
 

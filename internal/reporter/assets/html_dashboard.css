@@ -315,6 +315,26 @@ details.section > summary .section-title {
     background: var(--danger);
 }
 
+/* Maintainability index, by category */
+.maintainability-low,
+.maintainability-medium,
+.maintainability-high {
+    white-space: nowrap;
+}
+
+.maintainability-low {
+    font-weight: 600;
+    color: #991b1b;
+}
+
+.maintainability-medium {
+    color: #92400e;
+}
+
+.maintainability-high {
+    color: #065f46;
+}
+
 /* Trend charts */
 #trends {
     margin-top: 2rem;

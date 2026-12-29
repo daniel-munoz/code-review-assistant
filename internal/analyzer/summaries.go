@@ -132,6 +132,7 @@ func (r *AnalysisResult) partOf(summary Summary, has func(tags) bool) *AnalysisR
 	}
 	part.Ignored = filter(r.Ignored, func(i *Issue) bool { return has(tags{i.Language, i.Projects}) })
 	part.IgnoredIssues = len(part.Ignored)
+	part.Maintainability = maintainabilityOf(part.Files)
 	part.Churn = r.Churn.over(part.Files)
 	part.Hotspots = r.Hotspots.over(part.Files)
 	part.Blame = r.Blame.over(part.Issues)

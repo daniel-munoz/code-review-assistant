@@ -41,6 +41,7 @@ type ImportStatement struct {
 //   - Size: line count and location within file
 //   - Signature: parameter count, return value count
 //   - Complexity: cyclomatic complexity using McCabe's method
+//   - Maintainability: an index of the size, complexity and comments
 //
 // Methods can be identified by checking IsMethod() or examining ReceiverType.
 // The FullName() method provides a consistent naming scheme for both functions
@@ -54,6 +55,9 @@ type FunctionMetrics struct {
 	Parameters   int    // Number of parameters
 	ReturnValues int    // Number of return values
 	Complexity   int    // Simple cyclomatic complexity (Phase 1: basic count)
+
+	HalsteadVolume  float64  // Size by the number of tokens, and of different ones
+	Maintainability *float64 `json:",omitempty"` // Maintainability index from 0 to 100, higher is better; nil if not measured
 }
 
 // IsMethod returns true if this function is a method (has a receiver).

@@ -136,6 +136,7 @@ var numberRules = map[string]numberRule{
 	"analysis.long_function_threshold":   {min: 0, max: noLimit, low: 5, high: 500},
 	"analysis.min_comment_ratio":         {min: 0, max: 1, low: 0, high: 0.5},
 	"analysis.complexity_threshold":      {min: 0, max: noLimit, low: 2, high: 50},
+	"analysis.min_maintainability":       {min: 0, max: 100, low: 0, high: 100},
 	"analysis.max_parameters":            {min: 0, max: noLimit, low: 0, high: 20},
 	"analysis.max_nesting_depth":         {min: 0, max: noLimit, low: 0, high: 15},
 	"analysis.max_return_statements":     {min: 0, max: noLimit, low: 0, high: 20},

@@ -25,6 +25,9 @@ func (cr *ConsoleReporter) printSummary(result *analyzer.AnalysisResult) {
 		{"Blank Lines", fmt.Sprintf("%d (%.1f%%)", result.TotalLines-result.TotalCodeLines-sumCommentLines(result), percentage(result.TotalLines-result.TotalCodeLines-sumCommentLines(result), result.TotalLines))},
 		{"Total Functions", formatNumber(result.TotalFunctions)},
 	}
+	if m := result.Maintainability; m != nil {
+		data = append(data, []string{"Maintainability Index", describeScore(m.Score)})
+	}
 
 	table := tablewriter.NewWriter(os.Stdout)
 	table.SetHeader([]string{"Metric", "Value"})
@@ -357,6 +360,9 @@ func (cr *ConsoleReporter) printFileDetails(files []*analyzer.FileAnalysis) {
 			file.Metrics.BlankLines)
 		fmt.Printf("  Functions: %d\n", len(file.Metrics.Functions))
 		fmt.Printf("  Comment Ratio: %.1f%%\n", file.Metrics.CommentRatio()*100)
+		if file.Maintainability != nil {
+			fmt.Printf("  Maintainability: %s\n", describeScore(*file.Maintainability))
+		}
 		if file.Churn != nil {
 			fmt.Printf("  Churn: %s\n", describeChurn(file.Churn))
 		}

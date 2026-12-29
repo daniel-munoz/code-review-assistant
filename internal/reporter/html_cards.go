@@ -19,6 +19,7 @@ const (
 	anchorDependencyGraph  = "dependency-graph"
 	anchorDeclaredDeps     = "declared-dependencies"
 	anchorCircularDeps     = "circular-dependencies"
+	anchorMaintainability  = "maintainability"
 )
 
 // StatCard is one number at the top of a dashboard section.
@@ -42,6 +43,8 @@ type StatCards struct {
 	Coverage     []StatCard
 	Dependencies []StatCard
 	Issues       []StatCard
+
+	Maintainability []StatCard
 }
 
 // buildStatCards creates the stat cards. It links each one only to an element
@@ -55,11 +58,13 @@ func buildStatCards(data *TemplateData) StatCards {
 		Coverage:     coverageCards(data),
 		Dependencies: dependencyCards(data),
 		Issues:       issueCards(data),
+
+		Maintainability: maintainabilityCards(data),
 	}
 }
 
 func summaryCards(data *TemplateData) []StatCard {
-	return []StatCard{
+	cards := []StatCard{
 		{Label: "Total Files", Value: formatNumber(data.TotalFiles), Target: largestFilesAnchor(data)},
 		{
 			Label:     "Total Lines",
@@ -75,6 +80,7 @@ func summaryCards(data *TemplateData) []StatCard {
 		},
 		{Label: "Total Functions", Value: formatNumber(data.TotalFunctions), Target: complexFunctionsAnchor(data)},
 	}
+	return append(cards, maintainabilityCard(data)...)
 }
 
 func metricsCards(data *TemplateData) []StatCard {

@@ -13,6 +13,7 @@ var BuiltinIssueTypes = []string{
 	"long_function",
 	"low_comment_ratio",
 	"low_coverage",
+	"low_maintainability",
 	"magic_number",
 	"non_null_assertion",
 	"run_blocking",

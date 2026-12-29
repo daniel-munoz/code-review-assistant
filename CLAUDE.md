@@ -28,6 +28,8 @@ A run goes `cmd` → `orchestrator` → language provider (parse) → `analyzer`
 | `internal/language/` | `Language` interface, registry, auto-detection |
 | `internal/language/{golang,python,javascript,kotlin,java}/` | One provider per language |
 | `internal/language/jvm/` | What Java and Kotlin share: coverage with Gradle and Maven, JaCoCo reports, package dependencies |
+| `internal/language/treescore/` | Scores tree-sitter functions for the maintainability index. The Go parser has its own version |
+| `internal/maintainability/` | The index's formula, token counter and categories |
 | `internal/parser/` | Shared file metrics and exclude patterns, plus the Go parser |
 | `internal/monorepo/` | Finds the projects of a repository for `--project`, and rebases exclude patterns to them |
 | `internal/analyzer/` | Applies thresholds, aggregates metrics, collects issues |
@@ -72,7 +74,7 @@ Detectors are written per language because each works on its own AST.
 
 `internal/language/kotlin/` is the most complete tree-sitter example to copy.
 
-1. Create `internal/language/<lang>/` and implement `language.Language` from `internal/language/language.go`. `CoverageRunner` and `DependencyAnalyzer` may return nil if unsupported. Read source files with `source.ReadFile`, not `os.ReadFile`, or `--staged` will analyze the wrong content.
+1. Create `internal/language/<lang>/` and implement `language.Language` from `internal/language/language.go`. `CoverageRunner` and `DependencyAnalyzer` may return nil if unsupported. Read source files with `source.ReadFile`, not `os.ReadFile`, or `--staged` will analyze the wrong content. Call `treescore.Score` once the other metrics of a function are set, or it has no maintainability index.
 2. Call `language.Register` in the package's `init()`.
 3. Add a blank import in `internal/orchestrator/orchestrator.go`. Without it the language is never registered.
 4. Add its manifest files to `DetectLanguage` in `internal/language/registry.go`, and to `manifests` in `internal/monorepo/finder.go` if one makes a directory a project. Order is priority: the first match wins. Java and Kotlin share their manifest files, so `detectJVMLanguages` counts source files.

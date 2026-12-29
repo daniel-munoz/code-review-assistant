@@ -43,6 +43,7 @@ type PresetAnalysis struct {
 	LongFunctionThreshold   *int     `yaml:"long_function_threshold"`
 	MinCommentRatio         *float64 `yaml:"min_comment_ratio"`
 	ComplexityThreshold     *int     `yaml:"complexity_threshold"`
+	MinMaintainability      *int     `yaml:"min_maintainability"`
 	MaxParameters           *int     `yaml:"max_parameters"`
 	MaxNestingDepth         *int     `yaml:"max_nesting_depth"`
 	MaxReturnStatements     *int     `yaml:"max_return_statements"`
@@ -93,6 +94,7 @@ var presetFields = []presetField{
 	field("long_function_threshold", func(p *PresetAnalysis) *int { return p.LongFunctionThreshold }, func(a *AnalysisConfig) *int { return &a.LongFunctionThreshold }),
 	field("min_comment_ratio", func(p *PresetAnalysis) *float64 { return p.MinCommentRatio }, func(a *AnalysisConfig) *float64 { return &a.MinCommentRatio }),
 	field("complexity_threshold", func(p *PresetAnalysis) *int { return p.ComplexityThreshold }, func(a *AnalysisConfig) *int { return &a.ComplexityThreshold }),
+	field("min_maintainability", func(p *PresetAnalysis) *int { return p.MinMaintainability }, func(a *AnalysisConfig) *int { return &a.MinMaintainability }),
 	field("max_parameters", func(p *PresetAnalysis) *int { return p.MaxParameters }, func(a *AnalysisConfig) *int { return &a.MaxParameters }),
 	field("max_nesting_depth", func(p *PresetAnalysis) *int { return p.MaxNestingDepth }, func(a *AnalysisConfig) *int { return &a.MaxNestingDepth }),
 	field("max_return_statements", func(p *PresetAnalysis) *int { return p.MaxReturnStatements }, func(a *AnalysisConfig) *int { return &a.MaxReturnStatements }),

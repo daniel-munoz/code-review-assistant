@@ -121,6 +121,7 @@ func init() {
 	analyzeCmd.Flags().IntVar(&largeFileThreshold, "large-file-threshold", 0, "override large file threshold (lines)")
 	analyzeCmd.Flags().IntVar(&longFunctionThreshold, "long-function-threshold", 0, "override long function threshold (lines)")
 	analyzeCmd.Flags().IntVar(&complexityThreshold, "complexity-threshold", 0, "override cyclomatic complexity threshold")
+	addMaintainabilityFlags(analyzeCmd)
 	analyzeCmd.Flags().StringVarP(&outputFormat, "format", "f", "", "output format (console, markdown, json, html, sarif)")
 	analyzeCmd.Flags().StringVarP(&outputFile, "output-file", "o", "", "write output to file (default: stdout)")
 	analyzeCmd.Flags().BoolVar(&jsonPretty, "json-pretty", true, "pretty-print JSON output")
@@ -195,7 +196,7 @@ func runAnalyze(cmd *cobra.Command, args []string) error {
 	if err := validatePath(targetPath); err != nil {
 		return err
 	}
-	if err := errors.Join(validateDiffFlags(cmd), validateDepGraphFlags(cmd), validateChurnFlags(), validateHotspotFlags(), validateWatchFlags(cmd)); err != nil {
+	if err := errors.Join(validateDiffFlags(cmd), validateDepGraphFlags(cmd), validateMaintainabilityFlags(), validateChurnFlags(), validateHotspotFlags(), validateWatchFlags(cmd)); err != nil {
 		return err
 	}
 	if err := validateFailOn(failOn); err != nil {
@@ -254,6 +255,7 @@ func buildOverridesMap(cmd *cobra.Command) map[string]interface{} {
 
 	addLanguageOverrides(overrides, cmd)
 	addAnalysisOverrides(overrides, cmd)
+	addMaintainabilityOverrides(overrides, cmd)
 	addCoverageOverrides(overrides, cmd)
 	addDependencyOverrides(overrides, cmd)
 	addChurnOverrides(overrides, cmd)

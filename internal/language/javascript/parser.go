@@ -10,6 +10,7 @@ import (
 	sitter "github.com/tree-sitter/go-tree-sitter"
 	tsts "github.com/tree-sitter/tree-sitter-typescript/bindings/go"
 
+	"github.com/daniel-munoz/code-review-assistant/internal/language/treescore"
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
 	"github.com/daniel-munoz/code-review-assistant/internal/source"
 	"github.com/daniel-munoz/code-review-assistant/internal/status"
@@ -207,6 +208,7 @@ func (p *JavaScriptParser) extractFunctionDeclaration(node *sitter.Node, content
 		fm.Complexity = 1
 	}
 
+	treescore.Score(fm, node, content)
 	return fm
 }
 
@@ -241,6 +243,7 @@ func (p *JavaScriptParser) extractMethodDefinition(node *sitter.Node, content []
 		fm.Complexity = 1
 	}
 
+	treescore.Score(fm, node, content)
 	return fm
 }
 
@@ -334,6 +337,7 @@ func (p *JavaScriptParser) extractArrowOrFunctionExpression(node *sitter.Node, c
 		fm.Complexity = 1
 	}
 
+	treescore.Score(fm, node, content)
 	return fm
 }
 
