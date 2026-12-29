@@ -85,21 +85,26 @@ func findExecutable(projectPath, tool, binary, wrapper, windowsWrapper string) (
 		wrappers = []string{windowsWrapper, wrapper}
 	}
 	for _, name := range wrappers {
-		path := filepath.Join(root, name)
-		info, err := os.Stat(path)
-		if err != nil || info.IsDir() {
-			continue
+		if path := filepath.Join(root, name); isFile(path) {
+			return path, checkExecutable(path)
 		}
-		if runtime.GOOS != "windows" && info.Mode()&anyExecutable == 0 {
-			return "", fmt.Errorf("found %s but it is not executable; run: chmod +x %s", path, path)
-		}
-		return path, nil
 	}
-	if path, err := exec.LookPath(binary); err == nil {
-		return path, nil
+	path, err := exec.LookPath(binary)
+	if err != nil {
+		err = &coverage.UnavailableError{Reason: fmt.Sprintf("no %s wrapper (%s) in %s and no %s binary on PATH; add the wrapper or install %s",
+			tool, wrapper, projectPath, binary, tool)}
 	}
-	return "", &coverage.UnavailableError{Reason: fmt.Sprintf("no %s wrapper (%s) in %s and no %s binary on PATH; add the wrapper or install %s",
-		tool, wrapper, projectPath, binary, tool)}
+	return path, err
+}
+
+// checkExecutable returns an error if path has no permission to run. Windows has
+// no such permission.
+func checkExecutable(path string) error {
+	info, err := os.Stat(path)
+	if err == nil && runtime.GOOS != "windows" && info.Mode()&anyExecutable == 0 {
+		err = fmt.Errorf("found %s but it is not executable; run: chmod +x %s", path, path)
+	}
+	return err
 }
 
 // anyExecutable has the permission bits that let someone run a file.
@@ -159,6 +164,11 @@ func (r *CoverageRunner) RunCoverage(projectPath string, excludePatterns []strin
 	}
 
 	r.status.Update("[COVERAGE] Parsing coverage reports...")
+	return r.readReports(tool, start)
+}
+
+// readReports returns the coverage of a successful run that began at start.
+func (r *CoverageRunner) readReports(tool buildTool, start time.Time) ([]*coverage.PackageCoverage, error) {
 	reports := tool.findReports()
 	if !tool.keepsReports() {
 		reports = reportsWrittenBy(reports, start)
@@ -239,13 +249,10 @@ func (r *CoverageRunner) run(projectPath string, tool buildTool) (string, error)
 
 	combined, err := cmd.CombinedOutput()
 	out := string(combined)
-	if err == nil {
-		return out, nil
-	}
-	if errors.Is(err, exec.ErrWaitDelay) && ctx.Err() == nil {
-		// The build tool itself exited successfully; only an orphaned child
-		// (e.g. the Gradle daemon) held our pipe past the drain delay. Output
-		// may be truncated, but we only need the report files.
+	// With ErrWaitDelay, the build tool itself exited successfully; only an
+	// orphaned child (e.g. the Gradle daemon) held our pipe past the drain delay.
+	// Output may be truncated, but we only need the report files.
+	if err == nil || errors.Is(err, exec.ErrWaitDelay) && ctx.Err() == nil {
 		return out, nil
 	}
 	if ctx.Err() == context.DeadlineExceeded {
