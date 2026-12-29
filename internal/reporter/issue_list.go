@@ -11,20 +11,19 @@ import (
 // and "61 (threshold: 50)". The label is empty if there is nothing to add to
 // the message.
 func issueDetail(issue *analyzer.Issue) (label, value string) {
-	switch issue.Type {
-	case "magic_number":
-		return "", "" // Already in the message
-	case "duplicate_error_handling":
+	value = fmt.Sprintf("%d (threshold: %d)", issue.Value, issue.Threshold)
+	switch {
+	case issue.Type == "magic_number":
+		// Already in the message
+	case issue.Type == "duplicate_error_handling":
 		label = "Error checks"
-	case "low_comment_ratio":
-		return "Current", fmt.Sprintf("%d%% (recommended: >%d%%)", issue.Value, issue.Threshold)
-	default:
-		if !hasValue(issue) {
-			return "", ""
-		}
+	case issue.Type == "low_comment_ratio":
+		label = "Current"
+		value = fmt.Sprintf("%d%% (recommended: >%d%%)", issue.Value, issue.Threshold)
+	case hasValue(issue):
 		label = formatIssueType(issue.Type)
 	}
-	return label, fmt.Sprintf("%d (threshold: %d)", issue.Value, issue.Threshold)
+	return label, value
 }
 
 // writeIssues writes the issues, grouped by language if there are several.

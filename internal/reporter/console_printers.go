@@ -15,7 +15,7 @@ import (
 // printSummary prints the summary statistics
 func (cr *ConsoleReporter) printSummary(result *analyzer.AnalysisResult) {
 	fmt.Println("SUMMARY")
-	fmt.Println(strings.Repeat("-", 60))
+	fmt.Println(strings.Repeat("-", ruleWidth))
 
 	data := [][]string{
 		{"Total Files", formatNumber(result.TotalFiles)},
@@ -38,7 +38,7 @@ func (cr *ConsoleReporter) printSummary(result *analyzer.AnalysisResult) {
 // printLanguages prints the numbers of each language side by side.
 func (cr *ConsoleReporter) printLanguages(rows [][]string) {
 	fmt.Println("LANGUAGES")
-	fmt.Println(strings.Repeat("-", 60))
+	fmt.Println(strings.Repeat("-", ruleWidth))
 
 	table := tablewriter.NewWriter(os.Stdout)
 	table.SetHeader(languageColumns)
@@ -53,7 +53,7 @@ func (cr *ConsoleReporter) printLanguages(rows [][]string) {
 // printAggregateMetrics prints aggregate code quality metrics
 func (cr *ConsoleReporter) printAggregateMetrics(metrics *analyzer.AggregateMetrics) {
 	fmt.Println("AGGREGATE METRICS")
-	fmt.Println(strings.Repeat("-", 60))
+	fmt.Println(strings.Repeat("-", ruleWidth))
 
 	data := [][]string{
 		{"Average Function Length", fmt.Sprintf("%.1f lines", metrics.AverageFunctionLength)},
@@ -86,7 +86,7 @@ func (cr *ConsoleReporter) printAggregateMetrics(metrics *analyzer.AggregateMetr
 // relevant information for each category.
 func (cr *ConsoleReporter) printIssues(result *analyzer.AnalysisResult) {
 	fmt.Printf("ISSUES FOUND (%d)\n", len(result.Issues))
-	fmt.Println(strings.Repeat("-", 60))
+	fmt.Println(strings.Repeat("-", ruleWidth))
 
 	for _, group := range groupIssues(result) {
 		if group.Title != "" {
@@ -134,7 +134,7 @@ func printIssueList(issues []*analyzer.Issue) {
 // printLargestFiles prints the largest files by line count
 func (cr *ConsoleReporter) printLargestFiles(files []*analyzer.FileSize) {
 	fmt.Println("LARGEST FILES")
-	fmt.Println(strings.Repeat("-", 60))
+	fmt.Println(strings.Repeat("-", ruleWidth))
 
 	data := make([][]string, 0, len(files))
 	for i, file := range files {
@@ -156,7 +156,7 @@ func (cr *ConsoleReporter) printLargestFiles(files []*analyzer.FileSize) {
 // printMostComplexFunctions prints functions with highest cyclomatic complexity
 func (cr *ConsoleReporter) printMostComplexFunctions(functions []*analyzer.FunctionInfo) {
 	fmt.Println("MOST COMPLEX FUNCTIONS")
-	fmt.Println(strings.Repeat("-", 60))
+	fmt.Println(strings.Repeat("-", ruleWidth))
 
 	data := make([][]string, 0, len(functions))
 	for i, fn := range functions {
@@ -180,7 +180,7 @@ func (cr *ConsoleReporter) printMostComplexFunctions(functions []*analyzer.Funct
 // printCoverageReport prints test coverage statistics
 func (cr *ConsoleReporter) printCoverageReport(coverage *analyzer.CoverageReport) {
 	fmt.Println("TEST COVERAGE")
-	fmt.Println(strings.Repeat("-", 60))
+	fmt.Println(strings.Repeat("-", ruleWidth))
 
 	// Summary
 	data := [][]string{
@@ -271,7 +271,7 @@ func (cr *ConsoleReporter) printIncompleteCoverageReminder(coverage *analyzer.Co
 // as dependency chains (A -> B -> C -> A) for easy identification.
 func (cr *ConsoleReporter) printDependencyReport(dependencies *analyzer.DependencyReport) {
 	fmt.Println("DEPENDENCIES")
-	fmt.Println(strings.Repeat("-", 60))
+	fmt.Println(strings.Repeat("-", ruleWidth))
 
 	// Summary
 	data := [][]string{
@@ -343,7 +343,7 @@ func printPackageDependencies(packages []*analyzer.PackageDependencies) {
 // printFileDetails prints detailed per-file metrics (verbose mode)
 func (cr *ConsoleReporter) printFileDetails(files []*analyzer.FileAnalysis) {
 	fmt.Println("FILE DETAILS")
-	fmt.Println(strings.Repeat("-", 60))
+	fmt.Println(strings.Repeat("-", ruleWidth))
 
 	for _, file := range files {
 		fmt.Printf("\n%s\n", formatPath(file.Path))
@@ -364,7 +364,7 @@ func (cr *ConsoleReporter) printFileDetails(files []*analyzer.FileAnalysis) {
 // printComparisonSummary prints a summary of changes compared to the previous report
 func (cr *ConsoleReporter) printComparisonSummary(comp *comparison.ComparisonResult) {
 	fmt.Println("COMPARISON WITH PREVIOUS REPORT")
-	fmt.Println(strings.Repeat("-", 60))
+	fmt.Println(strings.Repeat("-", ruleWidth))
 	fmt.Printf("Previous: %s\n", comp.PreviousTimestamp.Format("2006-01-02 15:04:05"))
 	for _, note := range []string{comp.PresetMismatchNote(), comp.LanguageMismatchNote(), comp.CoverageIncompleteNote()} {
 		if note != "" {
@@ -429,7 +429,7 @@ func (cr *ConsoleReporter) printDetailedComparison(comp *comparison.ComparisonRe
 	// New Issues
 	if len(comp.NewIssues) > 0 {
 		fmt.Println("NEW ISSUES")
-		fmt.Println(strings.Repeat("-", 60))
+		fmt.Println(strings.Repeat("-", ruleWidth))
 		fmt.Printf("Found %d new issue(s) since last analysis:\n\n", len(comp.NewIssues))
 
 		table := tablewriter.NewWriter(os.Stdout)
@@ -453,7 +453,7 @@ func (cr *ConsoleReporter) printDetailedComparison(comp *comparison.ComparisonRe
 	// Fixed Issues
 	if len(comp.FixedIssues) > 0 {
 		fmt.Println("FIXED ISSUES")
-		fmt.Println(strings.Repeat("-", 60))
+		fmt.Println(strings.Repeat("-", ruleWidth))
 		fmt.Printf("Fixed %d issue(s) since last analysis:\n\n", len(comp.FixedIssues))
 
 		table := tablewriter.NewWriter(os.Stdout)

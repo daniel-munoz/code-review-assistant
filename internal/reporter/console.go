@@ -10,6 +10,9 @@ import (
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
 )
 
+// ruleWidth is the length of the lines under titles.
+const ruleWidth = 60
+
 // ConsoleReporter implements Reporter for console output.
 //
 // This reporter formats analysis results for terminal display with:
@@ -133,7 +136,7 @@ func (cr *ConsoleReporter) Report(result *analyzer.AnalysisResult, comp *compari
 // printHeader prints the title and what was analyzed, and when.
 func printHeader(result *analyzer.AnalysisResult) {
 	fmt.Println("Code Review Assistant - Analysis Report")
-	fmt.Println(strings.Repeat("=", 60))
+	fmt.Println(strings.Repeat("=", ruleWidth))
 	fmt.Println()
 	fmt.Printf("Project: %s\n", result.ProjectPath)
 	if scope := formatScope(result.Scope); scope != "" {

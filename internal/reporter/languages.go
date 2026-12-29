@@ -14,6 +14,9 @@ var languageColumns = []string{"Language", "Files", "Lines", "Functions", "Avg C
 // notMeasured fills a cell without a value.
 const notMeasured = "-"
 
+// float64Bits is the size that strconv takes for a float64.
+const float64Bits = 64
+
 // languageRows returns a row for each language of the run and one for the
 // total, or nil if the run was not over several languages.
 func languageRows(result *analyzer.AnalysisResult) [][]string {
@@ -72,7 +75,7 @@ func sortValue(cell string) string {
 	}
 	first, _, _ := strings.Cut(cell, " ") // "80.0% (INCOMPLETE ..."
 	number := strings.TrimSuffix(strings.ReplaceAll(first, ",", ""), "%")
-	if _, err := strconv.ParseFloat(number, 64); err != nil {
+	if _, err := strconv.ParseFloat(number, float64Bits); err != nil {
 		return cell
 	}
 	return number
