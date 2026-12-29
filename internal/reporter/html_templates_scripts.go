@@ -14,9 +14,9 @@ const htmlTemplateScripts = `
         // Chart.js initialization
         const chartData = {{.ChartDataJSON}};
 
-        // chartView returns the charts of the open language tab
+        // chartView returns the charts of the chosen language or project
         function chartView() {
-            return (chartData.languages || {})[document.body.dataset.language] || chartData;
+            return (chartData.views || {})[document.body.dataset.view] || chartData;
         }
         const charts = {};
 
@@ -186,22 +186,22 @@ const htmlTemplateScripts = `
         }
         {{end}}
 
-        {{if .ChartData.Languages}}
-{{languageChartsScript}}
+        {{if .ChartData.Views}}
+{{viewChartsScript}}
         {{end}}
 
         // Dependency Graph Visualization
         {{if .ChartData.DependencyGraph}}
 {{graphScript}}
         const showGraph = drawDependencyGraph(chartView().dependencyGraph || chartData.dependencyGraph);
-        {{if .ChartData.Languages}}
-        const showLanguageGraph = () => {
+        {{if .ChartData.Views}}
+        const showViewGraph = () => {
             const graph = chartView().dependencyGraph;
             document.getElementById('dependency-graph').hidden = !graph;
             if (graph) showGraph(graph);
         };
-        document.addEventListener('languagechange:report', showLanguageGraph);
-        showLanguageGraph();
+        document.addEventListener('viewchange:report', showViewGraph);
+        showViewGraph();
         {{end}}
         {{end}}
     </script>

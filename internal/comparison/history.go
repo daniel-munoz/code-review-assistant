@@ -73,7 +73,8 @@ type Run struct {
 	GitCommit          string     `json:"git_commit"`
 	GitBranch          string     `json:"git_branch"`
 	Preset             string     `json:"preset"`
-	Languages          []string   `json:"languages,omitempty"` // Set only for --language all
+	Languages          []string   `json:"languages,omitempty"` // Set only for --language all and --project all
+	Projects           []string   `json:"projects,omitempty"`  // Set only for --project all
 	CoverageIncomplete bool       `json:"coverage_incomplete"`
 	Metrics            RunMetrics `json:"metrics"`
 }
@@ -217,6 +218,7 @@ func NewRun(report *storage.StoredReport) Run {
 
 	run.Preset = result.Preset
 	run.Languages = languageNames(result)
+	run.Projects = projectNames(result)
 	run.Metrics.IssueCount = number(len(result.Issues))
 	run.Metrics.TotalLines = number(result.TotalLines)
 	run.Metrics.TotalFunctions = number(result.TotalFunctions)
@@ -266,6 +268,7 @@ func (h *History) notes() []string {
 
 	presets := h.distinct(func(run Run) string { return cmp.Or(run.Preset, "none") })
 	languages := h.distinct(func(run Run) string { return cmp.Or(strings.Join(run.Languages, ", "), oneLanguage) })
+	projects := h.distinct(func(run Run) string { return cmp.Or(strings.Join(run.Projects, ", "), oneProject) })
 	incomplete := 0
 	for _, run := range h.Runs {
 		if run.CoverageIncomplete {
@@ -275,7 +278,10 @@ func (h *History) notes() []string {
 	if len(presets) > 1 {
 		notes = append(notes, fmt.Sprintf("the runs used different presets (%s); the issue trend includes rule changes", strings.Join(presets, ", ")))
 	}
-	if len(languages) > 1 {
+	switch {
+	case len(projects) > 1:
+		notes = append(notes, fmt.Sprintf("the runs cover different projects (%s); the trends include the added or removed files", strings.Join(projects, "; ")))
+	case len(languages) > 1:
 		notes = append(notes, fmt.Sprintf("the runs cover different languages (%s); the trends include the added or removed files", strings.Join(languages, "; ")))
 	}
 	if incomplete > 0 {

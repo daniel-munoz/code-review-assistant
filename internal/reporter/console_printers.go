@@ -35,18 +35,18 @@ func (cr *ConsoleReporter) printSummary(result *analyzer.AnalysisResult) {
 	table.Render()
 }
 
-// printLanguages prints the numbers of each language side by side.
-func (cr *ConsoleReporter) printLanguages(rows [][]string) {
-	fmt.Println("LANGUAGES")
+// printBreakdown prints the numbers of each language or project side by side.
+func (cr *ConsoleReporter) printBreakdown(b breakdown) {
+	fmt.Println(strings.ToUpper(b.Title))
 	fmt.Println(strings.Repeat("-", ruleWidth))
 
 	table := tablewriter.NewWriter(os.Stdout)
-	table.SetHeader(languageColumns)
+	table.SetHeader(b.Columns)
 	table.SetAutoWrapText(false)
 	table.SetBorder(false)
 	table.SetColumnSeparator("")
 	table.SetAlignment(tablewriter.ALIGN_LEFT)
-	table.AppendBulk(rows)
+	table.AppendBulk(b.Rows)
 	table.Render()
 }
 

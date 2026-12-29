@@ -1,6 +1,6 @@
-// Switches the Chart.js charts to the open language tab.
+// Switches the Chart.js charts to the chosen language or project.
 
-function showLanguageCharts() {
+function showViewCharts() {
     const view = chartView();
     const update = (chart, container, data, apply) => {
         if (!chart) return;
@@ -22,5 +22,5 @@ function showLanguageCharts() {
         [data.errorCount, data.warnCount, data.infoCount].forEach((counts, i) => { chart.datasets[i].data = counts; });
     });
 }
-document.addEventListener('languagechange:report', showLanguageCharts);
-showLanguageCharts();
+document.addEventListener('viewchange:report', showViewCharts);
+showViewCharts();

@@ -151,7 +151,7 @@ new ResizeObserver(() => {
     open(view);
 }).observe(canvas);
 
-document.addEventListener('languagechange:report', () => {
+document.addEventListener('viewchange:report', () => {
     root = view = chartView().treemap.root;
     if (width > 0) open(root);
 });

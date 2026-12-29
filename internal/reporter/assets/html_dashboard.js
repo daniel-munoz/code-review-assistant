@@ -12,6 +12,7 @@ const severityBoxes = all('input[name="severity"]');
 const chips = byId('active-filters');
 const clearButton = byId('clear-filters');
 const languageTabs = all('[data-language-tab]');
+const projectMenu = byId('project-menu');
 const views = all('[data-view]');
 
 const issues = all('#issue-list [data-item]').map(element => ({
@@ -20,6 +21,7 @@ const issues = all('#issue-list [data-item]').map(element => ({
     detector: element.dataset.detector,
     file: element.dataset.file,
     language: element.dataset.language,
+    projects: projectsOf(element),
     text: searchText(element)
 }));
 
@@ -28,7 +30,10 @@ const entries = all('[data-item]')
     .filter(element => !element.closest('#issue-list'))
     .map(element => {
         const view = element.closest('[data-view]');
-        return { element, text: searchText(element), language: element.dataset.language, view: view ? view.dataset.view : undefined };
+        return {
+            element, text: searchText(element), language: element.dataset.language, projects: projectsOf(element),
+            view: view ? view.dataset.view : undefined
+        };
     });
 
 const groups = all('[data-group]').map(element => {
@@ -41,10 +46,14 @@ const groups = all('[data-group]').map(element => {
 });
 
 let filters = emptyFilters();
-let shownLanguage = '';
+let shownView = '';
 
 function searchText(element) {
     return (element.textContent + ' ' + (element.dataset.text || '')).replace(/\s+/g, ' ').toLowerCase();
+}
+
+function projectsOf(element) {
+    return element.dataset.projects && JSON.parse(element.dataset.projects);
 }
 
 // Filtering
@@ -57,7 +66,7 @@ function setFilters(next) {
 }
 
 function applyFilters() {
-    showLanguage(filters.language);
+    showView();
     const matches = issueMatcher(filters);
     const words = searchWords(filters.q);
     let shownIssues = 0, shownEntries = 0;
@@ -67,7 +76,7 @@ function applyFilters() {
         if (show) shownIssues++;
     });
     entries.forEach(entry => {
-        const show = inLanguage(entry, filters.language) && matchesWords(entry.text, words);
+        const show = inView(entry, filters) && matchesWords(entry.text, words);
         entry.element.hidden = !show;
         if (show) shownEntries++;
     });
@@ -75,11 +84,11 @@ function applyFilters() {
     const active = isNarrowed(filters);
     groups.forEach(group => {
         const matched = group.items.some(item => !item.element.hidden);
-        const available = group.items.some(item => inLanguage(item, filters.language));
+        const available = group.items.some(item => inView(item, filters));
         group.element.hidden = !matched;
-        // The section itself says so when a language has no results.
+        // The section itself says so when a language or project has no results.
         group.note.hidden = matched || (!available && group.saysEmpty);
-        group.note.textContent = available ? 'Nothing here matches the active filters.' : 'Nothing to list for this language.';
+        group.note.textContent = available ? 'Nothing here matches the active filters.' : 'Nothing to list for this ' + (filters.project ? 'project.' : 'language.');
         // Open what the filters narrowed, or the result would stay out of sight.
         if (active && (group.element.id === 'issue-list' || (matched && words.length > 0))) {
             openAround(group.element);
@@ -92,7 +101,7 @@ function applyFilters() {
 
 function showStatus(shownIssues, shownEntries, searching) {
     const count = (shown, total, noun) => shown.toLocaleString('en-US') + ' of ' + total.toLocaleString('en-US') + ' ' + noun;
-    const available = items => items.filter(item => inLanguage(item, filters.language)).length;
+    const available = items => items.filter(item => inView(item, filters)).length;
     const parts = [];
     if (issues.length > 0) parts.push(count(shownIssues, available(issues), 'issues'));
     if (searching && entries.length > 0) parts.push(count(shownEntries, available(entries), 'table rows, files and packages'));
@@ -109,20 +118,22 @@ function showChips(active) {
     clearButton.hidden = !active;
 }
 
-// showLanguage switches everything outside the filtered lists to a language tab.
-// The scripts of the charts listen for the event, and read the language from the
-// body when they start.
-function showLanguage(language) {
-    if (language === shownLanguage) return;
-    shownLanguage = language;
-    document.body.dataset.language = language;
-    languageTabs.forEach(tab => tab.setAttribute('aria-pressed', String(tab.dataset.languageTab === language)));
-    views.forEach(view => { view.hidden = view.dataset.view !== language; });
+// showView switches everything outside the filtered lists to the chosen language
+// or project. The scripts of the charts listen for the event, and read the view
+// from the body when they start.
+function showView() {
+    const shown = viewOf(filters);
+    if (shown === shownView) return;
+    shownView = shown;
+    document.body.dataset.view = shown;
+    languageTabs.forEach(tab => tab.setAttribute('aria-pressed', String(tab.dataset.languageTab === shown)));
+    if (projectMenu) projectMenu.value = filters.project;
+    views.forEach(view => { view.hidden = view.dataset.view !== shown; });
     Array.from(detectorSelect ? detectorSelect.options : []).filter(option => option.value).forEach(option => {
-        const count = issues.filter(issue => issue.detector === option.value && inLanguage(issue, language)).length;
+        const count = issues.filter(issue => issue.detector === option.value && inView(issue, filters)).length;
         option.textContent = option.textContent.replace(/ \(\d+\)$/, '') + ' (' + count + ')';
     });
-    document.dispatchEvent(new Event('languagechange:report'));
+    document.dispatchEvent(new Event('viewchange:report'));
 }
 
 function addChip(name, value, change) {
@@ -165,7 +176,8 @@ function readControls() {
         severity: severityBoxes.filter(box => box.checked).map(box => box.value),
         detector: detectorSelect ? detectorSelect.value : filters.detector,
         file: fileBox ? fileBox.value.trim() : filters.file,
-        language: filters.language
+        language: filters.language,
+        project: filters.project
     };
     applyFilters();
     updateHash();
@@ -178,12 +190,17 @@ let applyTimer;
 }));
 severityBoxes.concat(detectorSelect || []).forEach(control => control.addEventListener('change', readControls));
 clearButton.addEventListener('click', () => {
-    setFilters(Object.assign(emptyFilters(), { language: filters.language }));
+    setFilters(Object.assign(emptyFilters(), { language: filters.language, project: filters.project }));
     searchBox.focus();
 });
 languageTabs.forEach(tab => tab.addEventListener('click', () => {
-    setFilters(Object.assign({}, filters, { language: tab.dataset.languageTab }));
+    setFilters(Object.assign({}, filters, { language: tab.dataset.languageTab, project: '' }));
 }));
+if (projectMenu) {
+    projectMenu.addEventListener('change', () => {
+        setFilters(Object.assign({}, filters, { language: '', project: projectMenu.value }));
+    });
+}
 
 // URL hash
 
@@ -201,8 +218,9 @@ function updateHash() {
 function followHash() {
     if (location.hash === '' || hasFilterParams(location.hash)) {
         filters = parseFilterHash(location.hash);
-        // A shared link can name a language that this report doesn't have.
+        // A shared link can name a language or project that this report doesn't have.
         if (!languageTabs.some(tab => tab.dataset.languageTab === filters.language)) filters.language = '';
+        if (!projectMenu || !Array.from(projectMenu.options).some(o => o.value === filters.project)) filters.project = '';
         showInControls();
         applyFilters();
         if (filters.severity.length > 0 || filters.detector || filters.file) reveal('issues');
@@ -236,7 +254,7 @@ all('a.stat-card').forEach(card => card.addEventListener('click', event => {
     // Show exactly the issues that the card counts, so drop the other filters.
     if (severity || detector) {
         setFilters(Object.assign(emptyFilters(), {
-            severity: severity ? [severity] : [], detector: detector || '', language: filters.language
+            severity: severity ? [severity] : [], detector: detector || '', language: filters.language, project: filters.project
         }));
     }
     reveal(card.hash.slice(1));

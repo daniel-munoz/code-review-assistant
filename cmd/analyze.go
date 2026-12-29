@@ -15,6 +15,7 @@ var (
 	// Flags for analyze command
 	targetPath              string
 	languageFlag            string // Language to analyze
+	projectFlag             string // Project to analyze
 	presetFlag              string // Preset name or path
 	excludePatterns         []string
 	largeFileThreshold      int
@@ -72,6 +73,10 @@ Language is auto-detected by default. Currently supports Go, Python,
 JavaScript/TypeScript, Kotlin and Java. A project with several languages gets one
 report over all of them with --language all.
 
+A repository with several projects, such as services with a go.mod or
+package.json each, gets one report over all of them with --project all, and a
+report on one of them with --project <name>.
+
 Example usage:
   code-review-assistant analyze .
   code-review-assistant analyze /path/to/project
@@ -79,6 +84,8 @@ Example usage:
   code-review-assistant analyze . --language kotlin
   code-review-assistant analyze . --language java
   code-review-assistant analyze . --language all
+  code-review-assistant analyze . --project all
+  code-review-assistant analyze . --project services/api
   code-review-assistant analyze . --large-file-threshold 1000
   code-review-assistant analyze . --exclude "generated/**" --verbose
   code-review-assistant analyze . --quick
@@ -101,6 +108,7 @@ func init() {
 
 	// Language flag
 	analyzeCmd.Flags().StringVarP(&languageFlag, "language", "l", "auto", "language to analyze (auto, all, go, python, javascript, kotlin, java); all combines every language in the project")
+	analyzeCmd.Flags().StringVar(&projectFlag, "project", "", "project to analyze in a repository with several: its name, or all for one report over every project")
 
 	// Preset flag
 	analyzeCmd.Flags().StringVar(&presetFlag, "preset", "", "analysis preset: strict, standard, relaxed, or path to a preset YAML file")
@@ -234,11 +242,12 @@ func buildOverridesMap(cmd *cobra.Command) map[string]interface{} {
 	return overrides
 }
 
-// addLanguageOverrides adds language setting overrides
+// addLanguageOverrides adds language and project setting overrides
 func addLanguageOverrides(overrides map[string]interface{}, cmd *cobra.Command) {
 	if cmd.Flags().Changed("language") {
 		overrides["language"] = languageFlag
 	}
+	overrides["project"] = projectFlag
 }
 
 // addAnalysisOverrides adds Phase 1 analysis threshold overrides

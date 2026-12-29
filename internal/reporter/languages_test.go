@@ -18,6 +18,7 @@ import (
 // polyglotResult has Go with coverage and dependencies, and Python without.
 func polyglotResult() *analyzer.AnalysisResult {
 	golang := dashboardResult()
+	golang.TotalFiles, golang.TotalLines = 1, 1200 // As in Files
 	golang.Dependencies.CircularDependencies = []*analyzer.CircularDependency{{Cycle: []string{"a", "b", "a"}}}
 	golang.Dependencies.Graph = &dependencies.Graph{Nodes: []dependencies.GraphNode{{ID: "a", Name: "a", Label: "a", Kind: dependencies.KindInternal}}}
 	python := &analyzer.AnalysisResult{
@@ -36,12 +37,15 @@ func polyglotResult() *analyzer.AnalysisResult {
 }
 
 func TestLanguageRows(t *testing.T) {
+	tables := breakdowns(polyglotResult())
+	require.Len(t, tables, 1)
+	assert.Equal(t, "Languages", tables[0].Title)
 	assert.Equal(t, [][]string{
-		{"Go", "2", "1,300", "1", "0.0", "40.0%", "4"},
+		{"Go", "1", "1,200", "1", "0.0", "40.0%", "4"},
 		{"Python", "1", "50", "1", "2.0", "-", "1"},
-		{"Total", "3", "1,350", "2", "7.0", "40.0%", "5"},
-	}, languageRows(polyglotResult()))
-	assert.Nil(t, languageRows(dashboardResult()))
+		{"Total", "2", "1,250", "2", "7.0", "40.0%", "5"},
+	}, tables[0].Rows)
+	assert.Empty(t, breakdowns(dashboardResult()))
 }
 
 func TestMarkdownReporter_Languages(t *testing.T) {
@@ -116,12 +120,12 @@ func TestHTMLReporter_ChartDataPerLanguage(t *testing.T) {
 	require.NotNil(t, m)
 	var data ChartData
 	require.NoError(t, json.Unmarshal([]byte(m[1]), &data))
-	require.Len(t, data.Languages, 2)
+	require.Len(t, data.Views, 2)
 	assert.Equal(t, 2, data.Treemap.Root.Total.Files)
-	assert.Equal(t, 1, data.Languages["python"].Treemap.Root.Total.Files)
-	assert.Nil(t, data.Languages["python"].CoverageBreakdown)
-	assert.Nil(t, data.Languages["python"].DependencyGraph)
-	assert.NotNil(t, data.Languages["go"].DependencyGraph)
+	assert.Equal(t, 1, data.Views["python"].Treemap.Root.Total.Files)
+	assert.Nil(t, data.Views["python"].CoverageBreakdown)
+	assert.Nil(t, data.Views["python"].DependencyGraph)
+	assert.NotNil(t, data.Views["go"].DependencyGraph)
 }
 
 func TestHTMLReporter_LanguageCardsLinkToWhatTheLanguageHas(t *testing.T) {

@@ -26,7 +26,7 @@ type Project struct {
 // Layout holds the projects of a repository.
 type Layout struct {
 	Projects []*Project
-	Outside  int // source files that belong to no project
+	Outside  []string // source files that belong to no project, relative to the root
 }
 
 // Find lists the projects below root: the configured ones, or else the ones
@@ -48,7 +48,7 @@ func Find(cfg *config.Config, root string) (*Layout, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Layout{Projects: projects, Outside: f.countOutside(projects)}, nil
+	return &Layout{Projects: projects, Outside: f.outside(projects)}, nil
 }
 
 // Select returns every project for config.AllProjects, or the one with the

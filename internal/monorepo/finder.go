@@ -157,20 +157,20 @@ func (f *finder) hasSources(p *Project) bool {
 	})
 }
 
-// countOutside counts the source files that belong to no project.
-func (f *finder) countOutside(projects []*Project) int {
+// outside returns the source files that belong to no project.
+func (f *finder) outside(projects []*Project) []string {
 	var dirs []string
 	for _, p := range projects {
 		dirs = append(append(dirs, p.Path), p.Config.Shared...)
 	}
-	count := 0
+	var files []string
 	for _, file := range f.sources {
 		if f.wants(file.lang) && !parser.ShouldExclude(file.path, ".", file.lang.DefaultExcludePatterns()) &&
 			!slices.ContainsFunc(dirs, func(dir string) bool { _, inside := below(dir, file.path); return inside }) {
-			count++
+			files = append(files, file.path)
 		}
 	}
-	return count
+	return files
 }
 
 // wants reports whether --language covers lang in some project.

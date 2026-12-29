@@ -24,10 +24,10 @@ var htmlDashboardJS string
 //go:embed assets/html_graph.js
 var htmlGraphJS string
 
-// htmlLanguageChartsJS switches the charts between languages.
+// htmlViewChartsJS switches the charts between languages and projects.
 //
-//go:embed assets/html_language_charts.js
-var htmlLanguageChartsJS string
+//go:embed assets/html_view_charts.js
+var htmlViewChartsJS string
 
 //go:embed assets/html_dashboard.css
 var htmlDashboardCSS string
@@ -48,9 +48,9 @@ func graphScript() template.JS {
 	return template.JS(htmlGraphJS)
 }
 
-// languageChartsScript returns the JavaScript that follows the language tabs.
-func languageChartsScript() template.JS {
-	return template.JS(htmlLanguageChartsJS)
+// viewChartsScript returns the JavaScript that follows the language tabs and the project menu.
+func viewChartsScript() template.JS {
+	return template.JS(htmlViewChartsJS)
 }
 
 // detectorOption is one entry in the detector filter.

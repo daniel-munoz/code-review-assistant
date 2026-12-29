@@ -48,7 +48,7 @@ func find(t *testing.T, root string, cfg *config.Config) (projects []string, out
 		}
 		projects = append(projects, text)
 	}
-	return projects, layout.Outside
+	return projects, len(layout.Outside)
 }
 
 func TestFind_Manifests(t *testing.T) {
@@ -163,7 +163,7 @@ func TestFind_ConfiguredProjects(t *testing.T) {
 	assert.Equal(t, []string{"sub"}, layout.Projects[0].Nested)
 	assert.Equal(t, []string{"common"}, layout.Projects[0].Config.Shared)
 	assert.Equal(t, "python", layout.Projects[1].Languages[0].Name())
-	assert.Equal(t, 1, layout.Outside, "ignored/i.go")
+	assert.Equal(t, []string{"ignored/i.go"}, layout.Outside)
 }
 
 func TestFind_ConfiguredProjectProblems(t *testing.T) {
