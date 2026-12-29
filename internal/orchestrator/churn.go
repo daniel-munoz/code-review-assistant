@@ -68,3 +68,22 @@ func (o *Orchestrator) addChurn(result *analyzer.AnalysisResult, targetPath stri
 		analyzer.AddChurn(result, targetPath, &o.config.Analysis, o.history)
 	}
 }
+
+// addHotspots scores the files of all results against each other, if there is a
+// history. The results are those of o.runs, in the same order, or the only one.
+func (o *Orchestrator) addHotspots(results ...*analyzer.AnalysisResult) {
+	if o.history == nil {
+		return
+	}
+	var parts []analyzer.HotspotPart
+	for i, result := range results {
+		cfg := &o.config.Analysis
+		if o.runs != nil {
+			cfg = &o.runs[i].config.Analysis
+		}
+		if result != nil {
+			parts = append(parts, analyzer.HotspotPart{Result: result, Config: cfg})
+		}
+	}
+	analyzer.AddHotspots(parts, &o.config.Analysis)
+}

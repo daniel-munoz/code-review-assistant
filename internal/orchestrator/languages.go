@@ -105,6 +105,7 @@ func (o *Orchestrator) analyzeRuns(targetPath string, analyze func(*Orchestrator
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
+	o.addHotspots(results...)
 	if o.allProjects() {
 		return o.combineProjects(targetPath, results), nil
 	}

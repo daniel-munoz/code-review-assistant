@@ -75,6 +75,12 @@ type AnalysisConfig struct {
 	ChurnThreshold       int      `mapstructure:"churn_threshold"`   // Percentage of the file's lines; 0 reports nothing
 	ChurnExcludePatterns []string `mapstructure:"churn_exclude_patterns"`
 
+	// Hotspots: files with high churn and high complexity. They need churn.
+	HotspotThreshold        int     `mapstructure:"hotspot_threshold"` // Score from 0 to 100; 0 reports nothing
+	HotspotCount            int     `mapstructure:"hotspot_count"`     // Files listed in the report
+	HotspotChurnWeight      float64 `mapstructure:"hotspot_churn_weight"`
+	HotspotComplexityWeight float64 `mapstructure:"hotspot_complexity_weight"`
+
 	// Parallel processing
 	Workers int `mapstructure:"workers"` // 0=auto (runtime.NumCPU), 1=sequential, N=parallel
 
@@ -204,6 +210,12 @@ func Default() *Config {
 			ChurnThreshold:       constants.DefaultChurnThreshold,
 			ChurnExcludePatterns: constants.DefaultChurnExcludePatterns,
 
+			// Hotspot defaults
+			HotspotThreshold:        constants.DefaultHotspotThreshold,
+			HotspotCount:            constants.DefaultHotspotCount,
+			HotspotChurnWeight:      constants.DefaultHotspotWeight,
+			HotspotComplexityWeight: constants.DefaultHotspotWeight,
+
 			// Parallel processing defaults
 			Workers: 0, // Auto-detect CPU count
 		},
@@ -310,6 +322,10 @@ func registerDefaults(v *viper.Viper) {
 	v.SetDefault("analysis.churn_max_commits", defaults.Analysis.ChurnMaxCommits)
 	v.SetDefault("analysis.churn_threshold", defaults.Analysis.ChurnThreshold)
 	v.SetDefault("analysis.churn_exclude_patterns", defaults.Analysis.ChurnExcludePatterns)
+	v.SetDefault("analysis.hotspot_threshold", defaults.Analysis.HotspotThreshold)
+	v.SetDefault("analysis.hotspot_count", defaults.Analysis.HotspotCount)
+	v.SetDefault("analysis.hotspot_churn_weight", defaults.Analysis.HotspotChurnWeight)
+	v.SetDefault("analysis.hotspot_complexity_weight", defaults.Analysis.HotspotComplexityWeight)
 	v.SetDefault("analysis.workers", defaults.Analysis.Workers)
 	v.SetDefault("output.format", defaults.Output.Format)
 	v.SetDefault("output.verbose", defaults.Output.Verbose)

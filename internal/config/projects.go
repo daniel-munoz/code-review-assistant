@@ -109,6 +109,10 @@ var (
 		"churn_days":             wholeRunOnly,
 		"churn_max_commits":      wholeRunOnly,
 		"churn_exclude_patterns": wholeRunOnly,
+
+		"hotspot_count":             wholeRunOnly,
+		"hotspot_churn_weight":      wholeRunOnly,
+		"hotspot_complexity_weight": wholeRunOnly,
 	}
 )
 

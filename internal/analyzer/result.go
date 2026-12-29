@@ -23,7 +23,7 @@ type Issue = detectors.Issue
 //   - All detected issues sorted by severity
 //   - Optional coverage report (if enabled)
 //   - Optional dependency analysis (if enabled)
-//   - Optional code churn (if enabled, in a git repository)
+//   - Optional code churn and hotspots (if enabled, in a git repository)
 //
 // The result is designed to be serializable to JSON for programmatic consumption
 // and can be passed to any Reporter implementation for output formatting.
@@ -39,6 +39,7 @@ type AnalysisResult struct {
 	Coverage       *CoverageReport   `json:"coverage,omitempty"`
 	Dependencies   *DependencyReport `json:"dependencies,omitempty"`
 	Churn          *ChurnReport      `json:"churn,omitempty"`
+	Hotspots       *HotspotReport    `json:"hotspots,omitempty"`
 	Scope          *Scope            `json:"scope,omitempty"`  // Set only for diff-based runs
 	Preset         string            `json:"preset,omitempty"` // Active preset label; empty when none
 
@@ -132,6 +133,7 @@ type FileAnalysis struct {
 	Metrics   *parser.FileMetrics `json:"metrics"`
 	LargeFile bool                `json:"large_file"`         // Exceeds threshold
 	Churn     *FileChurn          `json:"churn,omitempty"`    // Nil if it was not measured
+	Hotspot   *FileHotspot        `json:"hotspot,omitempty"`  // Nil without churn
 	Language  string              `json:"language,omitempty"` // Set only with --language all or --project all
 	Projects  []string            `json:"projects,omitempty"` // Set only with --project all; a shared file has several
 }

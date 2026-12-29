@@ -357,6 +357,9 @@ func (cr *ConsoleReporter) printFileDetails(files []*analyzer.FileAnalysis) {
 		if file.Churn != nil {
 			fmt.Printf("  Churn: %s\n", describeChurn(file.Churn))
 		}
+		if file.Hotspot != nil {
+			fmt.Printf("  Hotspot Score: %s\n", describeHotspot(file.Hotspot))
+		}
 
 		if file.LargeFile {
 			fmt.Println("  ⚠️  Large file")

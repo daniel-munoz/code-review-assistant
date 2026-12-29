@@ -146,6 +146,10 @@ var numberRules = map[string]numberRule{
 	"analysis.churn_days":                {min: 0, max: noLimit, low: 0, high: 3650},
 	"analysis.churn_max_commits":         {min: 0, max: noLimit, low: 0, high: 100000},
 	"analysis.churn_threshold":           {min: 0, max: noLimit, low: 0, high: 5000},
+	"analysis.hotspot_threshold":         {min: 0, max: 100, low: 0, high: 100},
+	"analysis.hotspot_count":             {min: 1, max: noLimit, low: 1, high: 100},
+	"analysis.hotspot_churn_weight":      {min: 0.1, max: 10, low: 0.1, high: 10},
+	"analysis.hotspot_complexity_weight": {min: 0.1, max: 10, low: 0.1, high: 10},
 	"analysis.workers":                   {min: 0, max: noLimit, low: 0, high: 256},
 	"comparison.stable_threshold":        {min: 0, max: noLimit, low: 0, high: 50},
 }

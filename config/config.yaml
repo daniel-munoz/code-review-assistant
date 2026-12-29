@@ -73,6 +73,12 @@ analysis:
     - "**/*.generated.*"
     - "**/*_pb2.py"
 
+  # Hotspots: files with high churn and high complexity
+  hotspot_threshold: 50          # Score from 0 to 100 before flagging (0 = off)
+  hotspot_count: 10              # Files to list
+  hotspot_churn_weight: 1        # How much the commits count in the score (0.1 to 10)
+  hotspot_complexity_weight: 1   # How much the complexity counts in the score (0.1 to 10)
+
 output:
   format: "console"               # Output format: console, markdown, json
   verbose: false                  # Show detailed per-file metrics

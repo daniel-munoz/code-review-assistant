@@ -1,11 +1,14 @@
 package config
 
-// mergeChurnSettings merges code churn settings. 0 is a valid choice for each number.
+// mergeChurnSettings merges the settings of code churn and of the hotspots that
+// are found with it. 0 is a valid choice for each number but the count.
 func (c *Config) mergeChurnSettings(overrides map[string]interface{}) {
 	mergeBool(&c.Analysis.EnableChurn, overrides, "enable_churn")
 	mergeIntIfNotNegative(&c.Analysis.ChurnDays, overrides, "churn_days")
 	mergeIntIfNotNegative(&c.Analysis.ChurnMaxCommits, overrides, "churn_max_commits")
 	mergeIntIfNotNegative(&c.Analysis.ChurnThreshold, overrides, "churn_threshold")
+	mergeIntIfNotNegative(&c.Analysis.HotspotThreshold, overrides, "hotspot_threshold")
+	mergeIntIfPositive(&c.Analysis.HotspotCount, overrides, "hotspot_count")
 }
 
 // mergeIntIfPositive updates target with override value if it exists and is positive
