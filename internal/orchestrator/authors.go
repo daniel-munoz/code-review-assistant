@@ -1,6 +1,7 @@
 package orchestrator
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"sync"
 	"time"
@@ -68,12 +69,9 @@ func (o *Orchestrator) readAuthorHistory(targetPath string) error {
 		return nil
 	}
 	o.authors = nil
-	history, err := git.ReadHistory(targetPath, git.HistoryOptions{ByCommit: true})
-	if err != nil {
-		return err
-	}
+	history, historyErr := git.ReadHistory(targetPath, git.HistoryOptions{ByCommit: true})
 	blamer, err := git.NewBlamer(targetPath)
-	if err != nil {
+	if err = cmp.Or(historyErr, err); err != nil {
 		return err
 	}
 	o.authors = &authorHistory{head: head, history: history, blamer: &rememberingBlamer{inner: blamer, files: map[string]blamedFile{}}}

@@ -33,11 +33,8 @@ func parseSignature(s string) (Signature, error) {
 // ReadSignatures returns who made each commit that leads to HEAD, newest first,
 // in the whole repository that dir is in. The errors are those of ReadHistory.
 func ReadSignatures(dir string) ([]Signature, error) {
-	if _, err := repoPrefix(dir); err != nil {
+	if _, err := repoPrefix(dir); err != nil || !hasCommits(dir) {
 		return nil, err
-	}
-	if !hasCommits(dir) {
-		return nil, nil
 	}
 	out, err := runGit(dir, "log", "--no-show-signature", "--no-color", "--encoding=UTF-8", "-z", "--format=tformat:"+signatureFormat, "HEAD", "--")
 	if err != nil {
