@@ -82,10 +82,10 @@ func blameFile(file string, issues []*Issue, blamer LineBlamer) error {
 			ranges = append(ranges, r)
 		}
 	}
-	if len(ranges) == 0 {
-		return nil
+	var lines []git.BlamedLines
+	if len(ranges) > 0 { // Without any, git would read the whole file
+		lines, err = blamer.Blame(file, content, ranges)
 	}
-	lines, err := blamer.Blame(file, content, ranges)
 	if err != nil {
 		return fmt.Errorf("%s: %w", file, err)
 	}

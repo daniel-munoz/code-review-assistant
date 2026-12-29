@@ -76,17 +76,23 @@ func joinRanges(ranges []LineRange) []LineRange {
 	return joined
 }
 
+// locate returns the directory to run git in, and the path of the file from
+// there. That is the file's own directory, so that a file in a submodule has
+// the submodule's history, unless it is gone from the disk.
+func (b *Blamer) locate(path string) (dir, name string) {
+	dir = filepath.Dir(path)
+	if _, err := os.Stat(dir); err != nil {
+		if name, err := filepath.Rel(b.dir, path); err == nil {
+			return b.dir, name
+		}
+	}
+	return dir, filepath.Base(path)
+}
+
 // Blame returns the commits behind the lines of a file, for the given content.
 // Without ranges it covers the whole file. Ranges must be inside the content.
 func (b *Blamer) Blame(path string, content []byte, ranges []LineRange) ([]BlamedLines, error) {
-	// From its own directory, a file in a submodule has the submodule's history.
-	dir, name := filepath.Dir(path), filepath.Base(path)
-	if _, err := os.Stat(dir); err != nil {
-		if name, err = filepath.Rel(b.dir, path); err != nil {
-			return nil, err
-		}
-		dir = b.dir
-	}
+	dir, name := b.locate(path)
 	env := append(gitEnv(os.Environ()), "LC_ALL=C") // The errors below are translated
 	out, err := runGitInput(dir, env, bytes.NewReader(content), blameArgs(filepath.ToSlash(name), ranges)...)
 	switch {

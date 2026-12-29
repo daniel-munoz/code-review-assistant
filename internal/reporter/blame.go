@@ -75,15 +75,17 @@ func newBlameDetail(label string, change *analyzer.LineChange) blameDetail {
 // introducedBy names who an issue counts for in the section with the authors.
 // It is empty for an issue without a file.
 func introducedBy(issue *analyzer.Issue) string {
+	name := ""
 	switch {
 	case issue.File == "":
-		return ""
 	case issue.Blame == nil || issue.Blame.Introduced == nil:
-		return unknownAuthor
+		name = unknownAuthor
 	case issue.Blame.Introduced.Uncommitted:
-		return notCommitted
+		name = notCommitted
+	default:
+		name = issue.Blame.Introduced.Author
 	}
-	return issue.Blame.Introduced.Author
+	return name
 }
 
 var authorColumns = []string{"Author", "Issues", "Errors", "Warnings", "Info"}
