@@ -64,9 +64,13 @@ type History struct {
 	Runs            []Run                  `json:"runs"` // Oldest first
 	Trends          map[string]MetricTrend `json:"trends"`
 	Notes           []string               `json:"notes"` // What to know before trusting the trends
+
+	// Set only by CommitHistory
+	Source      string       `json:"source,omitempty"`
+	Regressions []Regression `json:"regressions,omitzero"` // Oldest first; not nil, so that JSON has an empty list
 }
 
-// Run is one stored run of a History.
+// Run is one stored run of a History, or one of the commits analyzed for it.
 type Run struct {
 	ID                 string     `json:"id"`
 	Timestamp          time.Time  `json:"timestamp"`
@@ -77,6 +81,11 @@ type Run struct {
 	Projects           []string   `json:"projects,omitempty"`  // Set only for --project all
 	CoverageIncomplete bool       `json:"coverage_incomplete"`
 	Metrics            RunMetrics `json:"metrics"`
+
+	// Set only for commits
+	Author  string      `json:"author,omitempty"`
+	Subject string      `json:"subject,omitempty"`
+	Changes *RunMetrics `json:"changes,omitempty"` // Since the run before it; nil for the first one
 }
 
 // RunMetrics holds the metrics of a run. A nil value was not measured.
@@ -142,6 +151,12 @@ func (c *Comparator) History(ctx context.Context, store storage.Storage, project
 
 // NewHistory works out the trends of runs, which are ordered oldest first.
 func (c *Comparator) NewHistory(projectPath string, runs []Run) *History {
+	h := c.newHistory(projectPath, runs)
+	h.Notes = h.notes()
+	return h
+}
+
+func (c *Comparator) newHistory(projectPath string, runs []Run) *History {
 	h := &History{
 		ProjectPath:     projectPath,
 		StableThreshold: c.stableThreshold,
@@ -151,7 +166,6 @@ func (c *Comparator) NewHistory(projectPath string, runs []Run) *History {
 	for _, m := range historyMetrics {
 		h.Trends[m.key] = c.metricTrend(h.Values(m.key), m.goal)
 	}
-	h.Notes = h.notes()
 	return h
 }
 
@@ -266,6 +280,12 @@ func (h *History) notes() []string {
 		return append(notes, fmt.Sprintf("only 1 stored run for %s; a trend needs at least 2, so save another with analyze --save-report", h.ProjectPath))
 	}
 
+	return append(notes, h.mixedRunNotes()...)
+}
+
+// mixedRunNotes says where the runs differ in what they measured.
+func (h *History) mixedRunNotes() []string {
+	var notes []string
 	presets := h.distinct(func(run Run) string { return cmp.Or(run.Preset, "none") })
 	languages := h.distinct(func(run Run) string { return cmp.Or(strings.Join(run.Languages, ", "), oneLanguage) })
 	projects := h.distinct(func(run Run) string { return cmp.Or(strings.Join(run.Projects, ", "), oneProject) })

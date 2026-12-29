@@ -129,3 +129,115 @@ func TestAnalyzeCLI_HTMLHeatmapUsesTheComplexityLimit(t *testing.T) {
 	require.Equal(t, 0, res.exitCode, res.stderr)
 	assert.Contains(t, res.stdout, `"scale":{"limit":7,`)
 }
+
+// commitsRepo has five commits. The third makes the code more complex, and
+// there is work in progress on top of the last.
+func commitsRepo(t *testing.T) string {
+	t.Helper()
+	simple := "package m\n\nfunc F(a int) int {\n\treturn a\n}\n"
+	complex := "package m\n\nfunc F(a int) int {\n\tif a > 1 {\n\t\treturn 2\n\t}\n\tif a > 2 {\n\t\treturn 3\n\t}\n\treturn a\n}\n"
+	dir := writeProject(t, map[string]string{"go.mod": "module m\n", "a.go": simple})
+	gitCLI(t, dir, "init", "-q")
+	commit := func(message string) {
+		gitCLI(t, dir, "add", "-A")
+		gitCLI(t, dir, "commit", "-qm", message)
+	}
+	commit("start")
+	gitCLI(t, dir, "mv", "a.go", "b.go")
+	commit("rename")
+	write(t, dir, "b.go", complex)
+	commit("more branches")
+	write(t, dir, "NOTES", "x\n")
+	commit("notes")
+	write(t, dir, "NOTES", "y\n")
+	commit("more notes")
+	write(t, dir, "b.go", "package m // not committed\n")
+	return dir
+}
+
+type commitTrends struct {
+	Source string `json:"source"`
+	Runs   []struct {
+		Subject string             `json:"subject"`
+		Author  string             `json:"author"`
+		Metrics map[string]float64 `json:"metrics"`
+	} `json:"runs"`
+	Regressions []struct {
+		Subject string  `json:"subject"`
+		Metric  string  `json:"metric"`
+		Before  float64 `json:"before"`
+		After   float64 `json:"after"`
+	} `json:"regressions"`
+	Notes []string `json:"notes"`
+}
+
+func TestTrendsCLI_Commits(t *testing.T) {
+	dir := commitsRepo(t)
+	t.Setenv("TMPDIR", t.TempDir())
+	status := func() string {
+		out, _ := run(t, dir, "git", "status", "--porcelain", "--branch")
+		return out
+	}
+	before := status()
+
+	for name, tt := range map[string]struct {
+		args     []string
+		subjects []string
+	}{
+		"all":     {[]string{"--commits=all"}, []string{"start", "rename", "more branches", "notes", "more notes"}},
+		"some":    {[]string{"--commits=4"}, []string{"rename", "more branches", "notes", "more notes"}},
+		"sampled": {[]string{"--commits=all", "--every=4"}, []string{"start", "more notes"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := runTrends(t, dir, append(tt.args, "--format=json")...)
+			require.Equal(t, 0, res.exitCode, res.stderr)
+			var got commitTrends
+			require.NoError(t, json.Unmarshal([]byte(res.stdout), &got), res.stdout)
+			var subjects []string
+			for _, r := range got.Runs {
+				subjects = append(subjects, r.Subject)
+				assert.Equal(t, "Test", r.Author)
+			}
+			assert.Equal(t, "commits", got.Source)
+			assert.Equal(t, tt.subjects, subjects)
+			require.Len(t, got.Regressions, 2, "complexity, and an issue about it")
+			for _, r := range got.Regressions {
+				assert.Equal(t, "more branches", r.Subject)
+			}
+			assert.Equal(t, "average_complexity", got.Regressions[0].Metric)
+			assert.Equal(t, []float64{1, 3}, []float64{got.Regressions[0].Before, got.Regressions[0].After})
+		})
+	}
+
+	assert.Equal(t, before, status())
+	left, err := os.ReadDir(os.TempDir())
+	require.NoError(t, err)
+	assert.Empty(t, left)
+}
+
+func TestTrendsCLI_CommitFlags(t *testing.T) {
+	dir := commitsRepo(t)
+	for want, args := range map[string][]string{
+		"--commits must be 1 or more, or all":              {"--commits=0"},
+		"--every needs --commits":                          {"--every=10"},
+		"invalid --every: invalid interval":                {"--commits=5", "--every=2m"},
+		"--last is for stored runs, not for --commits":     {"--commits=5", "--last=3"},
+		"--storage-path is for stored runs, not for --com": {"--commits=5", "--storage-path=x"},
+	} {
+		res := runTrends(t, dir, args...)
+		assert.Equal(t, 3, res.exitCode, args)
+		assert.Contains(t, res.stderr, want)
+	}
+	res := runTrends(t, t.TempDir(), "--commits=5")
+	assert.Equal(t, 3, res.exitCode)
+	assert.Contains(t, res.stderr, "not a git repository")
+}
+
+func TestTrendsCLI_ShallowClone(t *testing.T) {
+	clone := filepath.Join(t.TempDir(), "clone")
+	gitCLI(t, commitsRepo(t), "clone", "-q", "--depth=2", "file://"+filepath.ToSlash(commitsRepo(t)), clone)
+	res := runTrends(t, clone, "--commits=10")
+	require.Equal(t, 0, res.exitCode, res.stderr)
+	assert.Contains(t, res.stdout, "Note: this is a shallow clone, so older commits are missing")
+	assert.NotContains(t, runTrends(t, clone, "--commits=1").stdout, "shallow")
+}

@@ -29,6 +29,12 @@ type Layout struct {
 	Outside  []string // source files that belong to no project, relative to the root
 }
 
+// Errors of Select; match with errors.Is.
+var (
+	ErrNoProjects     = errors.New("no projects found")
+	ErrUnknownProject = errors.New("no project named")
+)
+
 // Find lists the projects below root: the configured ones, or else the ones
 // that have a manifest file and source files. Excluded directories and those of
 // third-party code are skipped.
@@ -55,7 +61,7 @@ func Find(cfg *config.Config, root string) (*Layout, error) {
 // given name.
 func (l *Layout) Select(name string) ([]*Project, error) {
 	if len(l.Projects) == 0 {
-		return nil, errors.New(`no projects found: a project needs a manifest file, such as go.mod or package.json, and source files, or an entry under "projects" in the config file`)
+		return nil, fmt.Errorf(`%w: a project needs a manifest file, such as go.mod or package.json, and source files, or an entry under "projects" in the config file`, ErrNoProjects)
 	}
 	if name == config.AllProjects {
 		return l.Projects, nil
@@ -67,7 +73,7 @@ func (l *Layout) Select(name string) ([]*Project, error) {
 		}
 		names = append(names, p.Name)
 	}
-	return nil, fmt.Errorf("no project named %q (projects: %s)", name, strings.Join(names, ", "))
+	return nil, fmt.Errorf("%w %q (projects: %s)", ErrUnknownProject, name, strings.Join(names, ", "))
 }
 
 // Dir returns the directory of the project.

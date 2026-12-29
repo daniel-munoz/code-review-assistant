@@ -178,9 +178,14 @@ func gitEnv(env []string) []string {
 
 // runGit runs git with args in dir and returns stdout.
 func runGit(dir string, args ...string) (string, error) {
+	return runGitEnv(dir, gitEnv(os.Environ()), args...)
+}
+
+// runGitEnv is runGit with an environment of its own.
+func runGitEnv(dir string, env []string, args ...string) (string, error) {
 	cmd := exec.Command("git", args...)
 	cmd.Dir = dir
-	cmd.Env = gitEnv(os.Environ())
+	cmd.Env = env
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()

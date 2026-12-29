@@ -24,7 +24,7 @@ A run goes `cmd` → `orchestrator` → language provider (parse) → `analyzer`
 | Path | What it holds |
 |------|---------------|
 | `main.go`, `cmd/` | Entry point, Cobra commands, flags, exit codes |
-| `internal/orchestrator/` | Runs the pipeline, including diff mode, `--language all` (`languages.go`) and `--project` (`projects.go`) |
+| `internal/orchestrator/` | Runs the pipeline, including diff mode, `--language all` (`languages.go`), `--project` (`projects.go`) and past commits (`commits.go`) |
 | `internal/language/` | `Language` interface, registry, auto-detection |
 | `internal/language/{golang,python,javascript,kotlin,java}/` | One provider per language |
 | `internal/language/jvm/` | What Java and Kotlin share: coverage with Gradle and Maven, JaCoCo reports, package dependencies |
@@ -41,7 +41,7 @@ A run goes `cmd` → `orchestrator` → language provider (parse) → `analyzer`
 | `internal/storage/`, `internal/comparison/` | Report history (file or SQLite) and run-to-run comparison |
 | `internal/source/` | Reads the files to analyze, with staged content in place of the disk for `--staged` |
 | `internal/hooks/` | Git hook scripts and their installer |
-| `internal/git/`, `internal/parallel/`, `internal/status/` | Git diff and metadata, worker pool, live progress |
+| `internal/git/`, `internal/parallel/`, `internal/status/` | Git diff, metadata and past commits, worker pool, live progress |
 | `testdata/` | Fixtures per language (Go is in `sample/`, several languages together in `polyglot/`) |
 
 With `--language all` or `--project all`, each language of each project gets its own pipeline and `internal/analyzer/combine.go` merges the results. A new field in `AnalysisResult`, or in one of its reports, has to be merged there too.

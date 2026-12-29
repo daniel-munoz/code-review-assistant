@@ -92,8 +92,12 @@ type trendCard struct {
 }
 
 type trendRow struct {
-	Date, Commit, FullCommit, Branch string
-	Values                           []string
+	Date, Commit, FullCommit string
+	About, Values            []string // About goes under trendsPage.About
+}
+
+type regressionRow struct {
+	Date, Commit, FullCommit, Author, Subject, Metric, Change string
 }
 
 type trendsPage struct {
@@ -102,7 +106,12 @@ type trendsPage struct {
 	Width, Height      int
 	Notes, Labels      []string
 	Cards              []trendCard
+	RunsTitle          string
+	About              []string   // Columns that describe a run
 	Rows               []trendRow // Newest first
+
+	Regressions   []regressionRow // Newest first
+	NoRegressions string          // Shown when a check found none; empty for stored runs
 }
 
 func newTrendsPage(h *comparison.History) trendsPage {
@@ -110,6 +119,8 @@ func newTrendsPage(h *comparison.History) trendsPage {
 		Title: filepath.Base(h.ProjectPath), ProjectPath: h.ProjectPath,
 		Threshold: h.StableThreshold, Notes: h.Notes, Width: sparkWidth, Height: sparkHeight,
 	}
+	about := aboutRuns(h)
+	page.RunsTitle, page.About = about.title, about.columns
 	for _, key := range comparison.MetricKeys() {
 		page.Labels = append(page.Labels, metricLabels[key])
 		if len(h.Runs) > 0 {
@@ -120,8 +131,18 @@ func newTrendsPage(h *comparison.History) trendsPage {
 		run := h.Runs[i]
 		page.Rows = append(page.Rows, trendRow{
 			Date: run.Timestamp.Format(trendTimeLayout), Commit: shortCommit(run.GitCommit), FullCommit: run.GitCommit,
-			Branch: orNoValue(run.GitBranch), Values: runValues(run),
+			About: about.values(run), Values: runValues(run),
 		})
+	}
+	for i := len(h.Regressions) - 1; i >= 0; i-- {
+		r := h.Regressions[i]
+		page.Regressions = append(page.Regressions, regressionRow{
+			Date: r.Timestamp.Format(trendTimeLayout), Commit: shortCommit(r.GitCommit), FullCommit: r.GitCommit,
+			Author: orNoValue(r.Author), Subject: shorten(r.Subject), Metric: regressionLabels[r.Metric], Change: formatRegression(r),
+		})
+	}
+	if h.Source == comparison.SourceCommits && h.HasTrend() && len(h.Regressions) == 0 {
+		page.NoRegressions = noRegressions(h)
 	}
 	return page
 }
@@ -219,13 +240,28 @@ tbody td { border-top: 1px solid var(--border); }
 {{- end}}
 </div>
 <p class="muted">A trend compares the first and the latest run that measured the metric. Changes within {{.Threshold}}% are stable.</p>
-<h2>Stored runs</h2>
+{{if .Regressions}}<h2>Regressions</h2>
+<p class="muted">Commits that made a metric more than {{.Threshold}}% worse than the commit before.</p>
 <div class="scroll">
 <table>
-<thead><tr><th>Date</th><th>Commit</th><th>Branch</th>{{range .Labels}}<th class="num">{{.}}</th>{{end}}</tr></thead>
+<thead><tr><th>Date</th><th>Commit</th><th>Author</th><th>Subject</th><th>Metric</th><th class="num">Change</th></tr></thead>
+<tbody>
+{{- range .Regressions}}
+<tr><td>{{.Date}}</td><td title="{{.FullCommit}}">{{.Commit}}</td><td>{{.Author}}</td><td>{{.Subject}}</td><td>{{.Metric}}</td><td class="num">{{.Change}}</td></tr>
+{{- end}}
+</tbody>
+</table>
+</div>
+{{else if .NoRegressions}}<h2>Regressions</h2>
+<p>None: {{.NoRegressions}}.</p>
+{{end -}}
+<h2>{{.RunsTitle}}</h2>
+<div class="scroll">
+<table>
+<thead><tr><th>Date</th><th>Commit</th>{{range .About}}<th>{{.}}</th>{{end}}{{range .Labels}}<th class="num">{{.}}</th>{{end}}</tr></thead>
 <tbody>
 {{- range .Rows}}
-<tr><td>{{.Date}}</td><td title="{{.FullCommit}}">{{.Commit}}</td><td>{{.Branch}}</td>{{range .Values}}<td class="num">{{.}}</td>{{end}}</tr>
+<tr><td>{{.Date}}</td><td title="{{.FullCommit}}">{{.Commit}}</td>{{range .About}}<td>{{.}}</td>{{end}}{{range .Values}}<td class="num">{{.}}</td>{{end}}</tr>
 {{- end}}
 </tbody>
 </table>

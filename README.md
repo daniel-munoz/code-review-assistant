@@ -90,7 +90,8 @@ Modular detector system identifies common code smells:
 - New and fixed issues tracking
 - Configurable stable threshold (default: 5%)
 - Visual indicators for trends
-- Trends over the last stored runs, as a table, JSON or an HTML page (`trends`)
+- Trends over the last stored runs, as a table, JSON, CSV or an HTML page (`trends`)
+- Trends over past commits, with the commits that made the code worse (`trends --commits`)
 
 ### Flexible Configuration
 
@@ -354,6 +355,9 @@ code-review-assistant analyze . --save-report --compare
 
 # Show how the metrics changed over the last 10 stored runs
 code-review-assistant trends . --last 10
+
+# Analyze the last 50 commits, and list those that made the code worse
+code-review-assistant trends . --commits 50
 ```
 
 ### Diff Mode: Analyze Only What Changed
@@ -1125,7 +1129,7 @@ code-review-assistant analyze [path] [flags]
 
 ### trends
 
-Show how average complexity, issue count, coverage, lines and functions changed over the runs stored with `analyze --save-report`. Nothing is analyzed again.
+Show how average complexity, issue count, coverage, lines and functions changed over the runs stored with `analyze --save-report`. Nothing is analyzed again, except with `--commits`, which analyzes [past commits](#trends-over-past-commits) instead.
 
 ```bash
 code-review-assistant trends [path] [flags]
@@ -1133,7 +1137,9 @@ code-review-assistant trends [path] [flags]
 
 - `[path]` - The analyzed directory, the same one that was passed to `analyze` (default: current directory)
 - `--last, -n` - How many of the latest stored runs to show (default: 10)
-- `--format, -f` - Output format: console, json, html (default: console)
+- `--commits` - Analyze this many of the last commits, or `all`, instead of reading stored runs
+- `--every` - With `--commits`, analyze only one in this many commits (`10`), or the last one of each period (`7d`, `4w`)
+- `--format, -f` - Output format: console, json, html, csv (default: console)
 - `--output-file, -o` - Write output to file instead of stdout
 - `--storage-backend` - Storage backend: file or sqlite (default: file)
 - `--storage-path` - Custom storage path (default: ~/.cra)
@@ -1153,6 +1159,25 @@ code-review-assistant trends [path] [flags]
 - With fewer than two stored runs, the command says so and still exits with 0.
 - The `storage` settings of the config file apply. The `output` settings don't, so `trends` never overwrites the report file of `analyze`.
 - The HTML page is a single file without scripts or downloads.
+- CSV has one row for each run, with the names of the JSON fields as columns. A missing value is empty.
+
+#### Trends over past commits
+
+```bash
+code-review-assistant trends --commits 50                # every one of the last 50 commits
+code-review-assistant trends --commits 500 --every 10    # one commit in 10
+code-review-assistant trends --commits all --every 4w    # the last commit of each 4 weeks
+```
+
+Each commit is written to a temporary directory and analyzed there, so your files, index and branch stay as they are, and no git hooks run. The directory is removed at the end.
+
+- **Commits**: those of the current branch. Only the first parent of a merge is followed, so a merged pull request counts once. Uncommitted changes are not included.
+- **Settings**: the configuration of today applies to every commit, and so does the language it uses today. A change in the numbers comes from the code.
+- **Regressions**: a commit is listed when it makes the average complexity, or the number of issues per 1,000 lines, more than `comparison.stable_threshold` (default: 5%) worse than the commit before. One commit rarely moves an average that much in a large project, so a lower threshold may be needed there.
+- **Sampling** with `--every` can hide regressions, because a later commit can offset them before the next sample. When a sample is worse than the one before, the commits in between are searched for the one behind it, by halving the gap. That search can miss it, and the report then says so. The newest commit is always included.
+- **Coverage** is not measured, since that would run the tests of every old commit.
+- **Nothing is saved**, so the same command analyzes the commits again. `--last` and the storage flags can't be combined with `--commits`.
+- In CI, the history has to be there. With `actions/checkout`, set `fetch-depth: 0`.
 
 #### Trends JSON
 
@@ -1198,6 +1223,41 @@ New fields may be added, but these keep their names and meaning:
 - `trends` has the same five keys as `metrics`. `direction` is `improving`, `stable`, `worsening`, `increasing`, `decreasing` or `unknown`, and `runs` counts the runs that measured the metric.
 - `first` and `latest` are `null` when no run measured the metric, `change` when the direction is unknown, and `percent_change` also when the first value is 0.
 - `notes` holds messages for people, such as too few runs or runs made with different presets.
+
+With `--commits` there are more fields. Without it they are absent:
+
+```json
+{
+  "source": "commits",
+  "runs": [
+    {
+      "id": "dfe7e8f...",
+      "timestamp": "2025-12-20T10:00:00Z",
+      "git_commit": "dfe7e8f...",
+      "author": "Ann",
+      "subject": "Add storage",
+      "metrics": { "average_complexity": 3.66, "issue_count": 108 },
+      "changes": { "average_complexity": 0.27, "issue_count": 64 }
+    }
+  ],
+  "regressions": [
+    {
+      "git_commit": "dfe7e8f...",
+      "timestamp": "2025-12-20T10:00:00Z",
+      "author": "Ann",
+      "subject": "Add storage",
+      "metric": "issues_per_1000_lines",
+      "before": 11.06,
+      "after": 17.09,
+      "percent_change": 54.5
+    }
+  ]
+}
+```
+
+- The example leaves out some fields: `metrics` and `changes` have the same five keys as above. `changes` is the difference from the run before, and the first run has none.
+- `id` is the commit, `timestamp` is when it was committed, and `git_branch` is empty. The metrics of a commit without source files are `null`.
+- `metric` is `average_complexity` or `issues_per_1000_lines`. `percent_change` is `null` when the value before was 0. With `--every`, a regression can be in a commit that is not in `runs`.
 
 ### install-hooks
 
