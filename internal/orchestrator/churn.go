@@ -21,11 +21,8 @@ func (o *Orchestrator) readHistory(targetPath string) {
 	if !cfg.EnableChurn || partialRun(o.config) != "" {
 		return
 	}
-	head := ""
-	if o.reuse != nil {
-		if head = git.ExtractInfo(targetPath).Commit; head != "" && head == o.historyHead {
-			return // Only commits change it
-		}
+	if o.historyIsCurrent(targetPath) {
+		return
 	}
 	o.status.Update("[CHURN] Reading the git history...")
 	opts := git.HistoryOptions{MaxCommits: cfg.ChurnMaxCommits}
@@ -44,10 +41,21 @@ func (o *Orchestrator) readHistory(targetPath string) {
 		fmt.Fprintf(o.errOut(), "Note: code churn skipped: %v\n", err)
 		return
 	}
-	o.history, o.historyHead = history, head
+	o.history = history
 	for _, run := range o.runs {
 		run.history = history
 	}
+}
+
+// historyIsCurrent reports whether the history from the last run can be used
+// again, when watching: only commits change it. It also notes the commit.
+func (o *Orchestrator) historyIsCurrent(targetPath string) bool {
+	if o.reuse == nil {
+		return false
+	}
+	last := o.historyHead
+	o.historyHead = git.ExtractInfo(targetPath).Commit
+	return o.history != nil && last == o.historyHead
 }
 
 // checkShallow says so when a shallow clone lacks part of the period, and

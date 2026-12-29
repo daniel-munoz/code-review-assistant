@@ -144,9 +144,7 @@ func init() {
 	analyzeCmd.Flags().IntVar(&workerCount, "workers", -1, "number of parallel workers (-1=use config, 0=auto, 1=sequential)")
 
 	addDiffFlags(analyzeCmd)
-
 	addQuickFlag(analyzeCmd)
-
 	addWatchFlags(analyzeCmd)
 
 	// Exit status

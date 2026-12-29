@@ -152,6 +152,27 @@ func (o *Orchestrator) noteOtherLanguages(targetPath string) {
 	}
 }
 
+// mergeExcludePatterns merges language-specific patterns with config patterns,
+// avoiding duplicates.
+func mergeExcludePatterns(configPatterns, langPatterns []string) []string {
+	seen := make(map[string]bool)
+	for _, p := range configPatterns {
+		seen[p] = true
+	}
+
+	result := make([]string, len(configPatterns))
+	copy(result, configPatterns)
+
+	for _, p := range langPatterns {
+		if !seen[p] {
+			result = append(result, p)
+			seen[p] = true
+		}
+	}
+
+	return result
+}
+
 func isAuto(name string) bool { return name == "" || name == "auto" }
 
 // lockedWriter lets the runs write warnings at the same time.
