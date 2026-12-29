@@ -106,8 +106,11 @@ type statement struct {
 	exact     uint64 // Equal if nothing differs
 	line, end int
 	tokens    int
-	names     [2]int // Where its names are in Code.names
+	names     span
 }
+
+// span is a part of Code.names, without the one at to.
+type span struct{ from, to int }
 
 // token is a leaf of the syntax tree.
 type token struct {
@@ -141,7 +144,8 @@ func Read(language, path string, content []byte) (*Code, error) {
 	defer file.Close()
 
 	r := &reader{roles: rolesFor(file.Grammar()), content: content, last: map[uint64]int{}}
-	r.lines = make([]bool, bytes.Count(content, []byte("\n"))+2)
+	lines := bytes.Count(content, []byte("\n")) + 1
+	r.lines = make([]bool, lines+1) // There is no line 0
 	root := file.Root()
 	cursor := root.Walk()
 	defer cursor.Close()
@@ -161,14 +165,7 @@ func (r *reader) visit(cursor *sitter.TreeCursor, node *sitter.Node) {
 	case literal:
 		r.add(node, anyLiteral, r.hash(node))
 	case name:
-		text := r.hash(node)
-		r.add(node, anyName, text)
-		before, ok := r.last[text]
-		if !ok {
-			before = -1
-		}
-		r.last[text] = len(r.names)
-		r.names = append(r.names, before)
+		r.addName(node)
 	default:
 		if !cursor.GotoFirstChild() {
 			if text := r.hash(node); node.EndByte() > node.StartByte() {
@@ -176,15 +173,33 @@ func (r *reader) visit(cursor *sitter.TreeCursor, node *sitter.Node) {
 			}
 			return
 		}
-		if role == block || role == list {
-			r.visitBlock(cursor)
-		} else {
-			for more := true; more; more = cursor.GotoNextSibling() {
-				r.visit(cursor, cursor.Node())
-			}
-		}
+		r.visitChildren(cursor, role)
 		cursor.GotoParent()
 	}
+}
+
+// visitChildren reads the children of a node with the role, starting at the one
+// that the cursor is at.
+func (r *reader) visitChildren(cursor *sitter.TreeCursor, role role) {
+	if role == block || role == list {
+		r.visitBlock(cursor)
+		return
+	}
+	for more := true; more; more = cursor.GotoNextSibling() {
+		r.visit(cursor, cursor.Node())
+	}
+}
+
+// addName adds a name, and where it was last used.
+func (r *reader) addName(node *sitter.Node) {
+	text := r.hash(node)
+	r.add(node, anyName, text)
+	before, ok := r.last[text]
+	if !ok {
+		before = -1
+	}
+	r.last[text] = len(r.names)
+	r.names = append(r.names, before)
 }
 
 // visitBlock reads the children of a block, starting at the one that the cursor
@@ -199,23 +214,29 @@ func (r *reader) visitBlock(cursor *sitter.TreeCursor) {
 	}
 	for more := true; more; more = cursor.GotoNextSibling() {
 		node := cursor.Node()
-		firstToken, firstName := len(r.tokens), len(r.names)
+		firstToken := len(r.tokens)
+		names := span{from: len(r.names)}
 		r.visit(cursor, node)
 		tokens, role := r.tokens[firstToken:], r.roles.of(node)
+		names.to = len(r.names)
 		switch {
 		case !node.IsNamed() || len(tokens) == 0 || role == list:
-		case node.Kind() == "expression_statement" && len(tokens) == 1 && tokens[0].shape == anyLiteral:
+		case isDocstring(node, tokens):
 			r.tokens = r.tokens[:firstToken] // A docstring, which is a comment
 		case role == header || node.HasError() || cursor.FieldName() == "value":
 			split()
 		default:
-			statements = append(statements, newStatement(tokens, [2]int{firstName, len(r.names)}))
+			statements = append(statements, newStatement(tokens, names))
 		}
 	}
 	split()
 }
 
-func newStatement(tokens []token, names [2]int) statement {
+func isDocstring(node *sitter.Node, tokens []token) bool {
+	return node.Kind() == "expression_statement" && len(tokens) == 1 && tokens[0].shape == anyLiteral
+}
+
+func newStatement(tokens []token, names span) statement {
 	s := statement{names: names, tokens: len(tokens), line: tokens[0].line, end: tokens[len(tokens)-1].end}
 	for _, t := range tokens {
 		s.shape, s.exact = mix(s.shape, t.shape), mix(s.exact, t.exact)

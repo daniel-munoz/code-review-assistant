@@ -20,12 +20,13 @@ func describeDuplicates(report *analyzer.DuplicateReport) string {
 		formatFloat(report.Percent), formatNumber(report.DuplicatedLines), formatNumber(report.CodeLines))
 	switch groups := len(report.Groups); groups {
 	case 0: // The percentage has them all the same
-		return text + ", but every group is ignored or outside the changed lines"
+		text += ", but every group is ignored or outside the changed lines"
 	case 1:
-		return text + ", in 1 group"
+		text += ", in 1 group"
 	default:
-		return fmt.Sprintf("%s, in %s groups", text, formatNumber(groups))
+		text += fmt.Sprintf(", in %s groups", formatNumber(groups))
 	}
+	return text
 }
 
 func largestDuplicates(report *analyzer.DuplicateReport) []*analyzer.DuplicateGroup {

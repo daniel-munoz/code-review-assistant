@@ -17,10 +17,7 @@ var (
 
 // churnNumbers are the churn flags that take a number, with the setting each
 // one overrides. 0 is a choice for all of them, so only a given flag counts.
-var churnNumbers = []struct {
-	flag, setting string
-	value         *int
-}{
+var churnNumbers = []numberFlag{
 	{"churn-days", "churn_days", &churnDays},
 	{"churn-max-commits", "churn_max_commits", &churnMaxCommits},
 	{"churn-threshold", "churn_threshold", &churnThreshold},
@@ -34,19 +31,35 @@ func addChurnFlags(cmd *cobra.Command) {
 }
 
 func validateChurnFlags() error {
-	for _, n := range churnNumbers {
-		if *n.value < 0 {
-			return fmt.Errorf("--%s can't be negative", n.flag)
-		}
-	}
-	return nil
+	return checkNumbers(churnNumbers, 0, "can't be negative")
 }
 
 func addChurnOverrides(overrides map[string]interface{}, cmd *cobra.Command) {
 	if cmd.Flags().Changed("enable-churn") {
 		overrides["enable_churn"] = enableChurn
 	}
-	for _, n := range churnNumbers {
+	addNumberOverrides(overrides, cmd, churnNumbers)
+}
+
+// numberFlag is a flag that takes a number, with the setting that it overrides.
+type numberFlag struct {
+	flag, setting string
+	value         *int
+}
+
+// checkNumbers returns an error for the first number below the minimum.
+func checkNumbers(flags []numberFlag, minimum int, problem string) error {
+	for _, n := range flags {
+		if *n.value < minimum {
+			return fmt.Errorf("--%s %s", n.flag, problem)
+		}
+	}
+	return nil
+}
+
+// addNumberOverrides adds the flags that were given.
+func addNumberOverrides(overrides map[string]interface{}, cmd *cobra.Command, flags []numberFlag) {
+	for _, n := range flags {
 		if cmd.Flags().Changed(n.flag) {
 			overrides[n.setting] = *n.value
 		}

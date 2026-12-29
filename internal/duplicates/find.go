@@ -57,9 +57,9 @@ func Find(files []File, limits Limits) []Group {
 	return largestFirst(files, candidates(runs, inOrder, limits))
 }
 
-// startingPoints returns the runs that are long enough, by file and line.
-func startingPoints(files []File, limits Limits) []run {
-	seen := map[uint64]int{} // How often each shape occurs
+// countShapes returns how often each shape occurs.
+func countShapes(files []File) map[uint64]int {
+	seen := map[uint64]int{}
 	for _, file := range files {
 		for _, block := range file.Code.blocks {
 			for _, s := range block {
@@ -67,6 +67,12 @@ func startingPoints(files []File, limits Limits) []run {
 			}
 		}
 	}
+	return seen
+}
+
+// startingPoints returns the runs that are long enough, by file and line.
+func startingPoints(files []File, limits Limits) []run {
+	seen := countShapes(files)
 	var runs []run
 	for i, file := range files {
 		for _, block := range file.Code.blocks {
@@ -116,8 +122,8 @@ func compareAt(a, b run, index int) int {
 	if order := cmp.Compare(s.shape, t.shape); order != 0 {
 		return order
 	}
-	for i := 0; i < s.names[1]-s.names[0] && i < t.names[1]-t.names[0]; i++ {
-		if order := cmp.Compare(a.distance(s.names[0]+i), b.distance(t.names[0]+i)); order != 0 {
+	for i := 0; i < s.names.to-s.names.from && i < t.names.to-t.names.from; i++ {
+		if order := cmp.Compare(a.distance(s.names.from+i), b.distance(t.names.from+i)); order != 0 {
 			return order
 		}
 	}
@@ -128,7 +134,7 @@ func compareAt(a, b run, index int) int {
 // used, or 0 if it wasn't since the start of the run.
 func (r run) distance(name int) int {
 	before := r.code.names[name]
-	if before < r.statements[0].names[0] {
+	if before < r.statements[0].names.from {
 		return 0
 	}
 	return name - before
@@ -187,7 +193,7 @@ func inFileOrder(runs, inOrder []run) []run {
 }
 
 // newCandidate leaves out the runs that are too short or overlap another one. It
-// returns nothing if fewer than two are left.
+// returns nothing if only one is left.
 func newCandidate(runs []run, length int, limits Limits) []candidate {
 	c := candidate{length: length}
 	for _, s := range runs[0].statements[:length] {
@@ -208,7 +214,7 @@ func newCandidate(runs []run, length int, limits Limits) []candidate {
 		}
 		c.runs = append(c.runs, r)
 	}
-	if len(c.runs) < 2 {
+	if len(c.runs) <= 1 {
 		return nil
 	}
 	return []candidate{c}

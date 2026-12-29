@@ -153,7 +153,6 @@ func init() {
 	addWatchFlags(analyzeCmd)
 
 	addIssueFlags(analyzeCmd)
-
 	addDepGraphFlags(analyzeCmd)
 
 	addAnalyzeCompletions(analyzeCmd)

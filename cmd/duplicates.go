@@ -1,8 +1,6 @@
 package cmd
 
 import (
-	"fmt"
-
 	"github.com/spf13/cobra"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/constants"
@@ -17,10 +15,7 @@ var (
 )
 
 // duplicateNumbers are the flags for the size of a copy, with their settings.
-var duplicateNumbers = []struct {
-	flag, setting string
-	value         *int
-}{
+var duplicateNumbers = []numberFlag{
 	{"duplicate-min-lines", "duplicate_min_lines", &duplicateMinLines},
 	{"duplicate-min-tokens", "duplicate_min_tokens", &duplicateMinTokens},
 }
@@ -32,21 +27,12 @@ func addDuplicateFlags(cmd *cobra.Command) {
 }
 
 func validateDuplicateFlags() error {
-	for _, n := range duplicateNumbers {
-		if *n.value < 1 {
-			return fmt.Errorf("--%s must be at least 1", n.flag)
-		}
-	}
-	return nil
+	return checkNumbers(duplicateNumbers, 1, "must be at least 1")
 }
 
 func addDuplicateOverrides(overrides map[string]interface{}, cmd *cobra.Command) {
 	if cmd.Flags().Changed("enable-duplicates") {
 		overrides["enable_duplicates"] = enableDuplicates
 	}
-	for _, n := range duplicateNumbers {
-		if cmd.Flags().Changed(n.flag) {
-			overrides[n.setting] = *n.value
-		}
-	}
+	addNumberOverrides(overrides, cmd, duplicateNumbers)
 }
