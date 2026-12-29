@@ -1,4 +1,4 @@
-package kotlin
+package jvm
 
 import (
 	"os"

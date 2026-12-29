@@ -1,4 +1,4 @@
-package kotlin
+package jvm
 
 import (
 	"encoding/xml"
@@ -81,7 +81,7 @@ func parseReports(paths []string) ([]*coverage.PackageCoverage, error) {
 			// JaCoCo names packages with slashes: com/example/alpha
 			name := strings.ReplaceAll(pkg.Name, "/", ".")
 			if name == "" {
-				name = rootPackage
+				name = RootPackage
 			}
 			tally, ok := tallies[name]
 			if !ok {

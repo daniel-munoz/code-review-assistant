@@ -2,7 +2,6 @@
 package kotlin
 
 import (
-	"bytes"
 	"fmt"
 	"regexp"
 	"strings"
@@ -10,6 +9,7 @@ import (
 	kotlinlang "github.com/tree-sitter-grammars/tree-sitter-kotlin/bindings/go"
 	sitter "github.com/tree-sitter/go-tree-sitter"
 
+	"github.com/daniel-munoz/code-review-assistant/internal/language/jvm"
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
 	"github.com/daniel-munoz/code-review-assistant/internal/source"
 	"github.com/daniel-munoz/code-review-assistant/internal/status"
@@ -60,7 +60,7 @@ func (p *KotlinParser) ParseFile(path string) (*parser.FileMetrics, error) {
 
 	p.extractDeclarations(root, content, metrics, "")
 	extractImports(root, content, metrics)
-	metrics.TotalLines, metrics.CodeLines, metrics.CommentLines, metrics.BlankLines = countLines(content)
+	metrics.TotalLines, metrics.CodeLines, metrics.CommentLines, metrics.BlankLines = jvm.CountLines(content)
 
 	return metrics, nil
 }
@@ -232,43 +232,6 @@ func extractImports(root *sitter.Node, content []byte, metrics *parser.FileMetri
 			metrics.Imports = append(metrics.Imports, string(content[qual.StartByte():qual.EndByte()]))
 		}
 	}
-}
-
-// countLines counts total, code, comment, and blank lines in Kotlin source.
-// Handles // line comments and /* */ block comments (including KDoc).
-func countLines(content []byte) (total, code, comment, blank int) {
-	lines := bytes.Split(content, []byte("\n"))
-	total = len(lines)
-
-	inBlockComment := false
-
-	for _, line := range lines {
-		trimmed := bytes.TrimSpace(line)
-
-		if inBlockComment {
-			comment++
-			if bytes.Contains(trimmed, []byte("*/")) {
-				inBlockComment = false
-			}
-			continue
-		}
-
-		switch {
-		case len(trimmed) == 0:
-			blank++
-		case bytes.HasPrefix(trimmed, []byte("//")):
-			comment++
-		case bytes.HasPrefix(trimmed, []byte("/*")):
-			comment++
-			if !bytes.Contains(trimmed[2:], []byte("*/")) {
-				inBlockComment = true
-			}
-		default:
-			code++
-		}
-	}
-
-	return
 }
 
 // constNamePattern matches UPPER_CASE constant-style identifiers.

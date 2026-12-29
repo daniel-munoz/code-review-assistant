@@ -1,4 +1,4 @@
-package kotlin
+package jvm
 
 import (
 	"context"
@@ -177,14 +177,14 @@ func readGradleBuildFiles(projectPath string) string {
 	return sb.String()
 }
 
-// CoverageRunner executes Kotlin test coverage via Gradle (Kover or JaCoCo)
+// CoverageRunner measures test coverage via Gradle (Kover or JaCoCo)
 // and parses the resulting JaCoCo-format XML reports.
 type CoverageRunner struct {
 	timeout time.Duration
 	status  status.Reporter
 }
 
-// NewCoverageRunner creates a new Kotlin coverage runner.
+// NewCoverageRunner creates a coverage runner.
 func NewCoverageRunner(timeoutSeconds int, statusReporter status.Reporter) *CoverageRunner {
 	return &CoverageRunner{
 		timeout: time.Duration(timeoutSeconds) * time.Second,
