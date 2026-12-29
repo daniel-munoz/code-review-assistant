@@ -51,7 +51,7 @@ func (r *Runner) RunCoverage(projectPath string, excludePatterns []string) ([]*P
 	// Run coverage for each package with progress reporting
 	for i, pkg := range packages {
 		r.status.UpdateProgress("[COVERAGE] Running tests", i+1, total, pkg)
-		coverage := r.runPackageCoverage(pkg)
+		coverage := r.runPackageCoverage(projectPath, pkg)
 		results = append(results, coverage)
 	}
 
@@ -97,8 +97,9 @@ func (r *Runner) shouldExclude(pkg string, patterns []string) bool {
 	return false
 }
 
-// runPackageCoverage runs tests for a single package and extracts coverage
-func (r *Runner) runPackageCoverage(pkg string) *PackageCoverage {
+// runPackageCoverage runs the tests of a package in the project's directory and
+// extracts coverage
+func (r *Runner) runPackageCoverage(projectPath, pkg string) *PackageCoverage {
 	result := &PackageCoverage{
 		PackagePath: pkg,
 	}
@@ -109,6 +110,7 @@ func (r *Runner) runPackageCoverage(pkg string) *PackageCoverage {
 
 	// Run go test -cover
 	cmd := exec.CommandContext(ctx, "go", "test", "-cover", pkg)
+	cmd.Dir = projectPath
 	cmd.Env = append(os.Environ(), "GOFLAGS=-buildvcs=false")
 	output, err := cmd.CombinedOutput()
 
