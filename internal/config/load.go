@@ -1,11 +1,13 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 	"github.com/spf13/viper"
 )
 
@@ -111,9 +113,39 @@ func readConfigFile(configPath string) (*viper.Viper, error) {
 	if err := v.ReadInConfig(); err != nil {
 		if _, ok := err.(viper.ConfigFileNotFoundError); !ok {
 			// Config file found but error reading it
-			return nil, fmt.Errorf("error reading config file: %w", err)
+			return nil, fileProblem(v.ConfigFileUsed(), err)
 		}
 		// Config file not found - use defaults, this is OK
 	}
 	return v, nil
+}
+
+// fileProblem explains why a config file can't be read.
+func fileProblem(path string, err error) error {
+	var unsupported viper.UnsupportedConfigError
+	var badSyntax viper.ConfigParseError
+	switch {
+	case errors.As(err, &unsupported):
+		return problem.New(problem.ConfigFile, path+" is not a config file", "use a file that ends with .yaml, .json or .toml").Because(err)
+	case !errors.As(err, &badSyntax):
+		return problem.Unreadable(problem.ConfigFile, "the config file "+path, path, "check the path given with --config, or create a file with code-review-assistant init", err)
+	}
+	return syntaxProblem(path, err)
+}
+
+func syntaxProblem(path string, err error) error {
+	content, readErr := os.ReadFile(path)
+	if kind := strings.ToLower(filepath.Ext(path)); readErr != nil || kind != ".yaml" && kind != ".yml" {
+		reason := strings.TrimPrefix(err.Error(), "While parsing config: ")
+		return problem.New(problem.ConfigSyntax, path+": "+reason, "correct the syntax of the file").Because(err)
+	}
+	mistake := problem.YAMLMistakes(content, err)[0]
+	fix := mistake.Fix
+	if fix == "" {
+		fix = "keep only one of them"
+	}
+	return &problem.Error{
+		Code: problem.ConfigSyntax, Message: fmt.Sprintf("%s:%d: %s", path, mistake.Line, mistake.Text),
+		Lines: problem.Quote(content, mistake.Line), Fix: fix, Cause: err,
+	}
 }

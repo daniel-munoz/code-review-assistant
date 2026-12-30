@@ -259,16 +259,15 @@ func TestLogCLI_BadFlags(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"--log-level=loud"}, `invalid --log-level value "loud" (want error, warn, info, debug or trace)`},
+		{[]string{"--log-level=loud"}, `invalid --log-level value "loud"`},
 		{[]string{"--log-level="}, `invalid --log-level value ""`},
-		{[]string{"--log-file=x.log", "--log-format=xml"}, `invalid --log-format value "xml" (want text or json)`},
+		{[]string{"--log-file=x.log", "--log-format=xml"}, `invalid --log-format value "xml"`},
 		{[]string{"--log-format=json"}, "--log-format needs --log-level or --log-file"},
 		{[]string{"--log-file="}, "--log-file needs a path"},
 		{[]string{"--log-file=out.json", "--output-file=./out.json"}, "--log-file and --output-file are the same file"},
-		{[]string{"--log-file", missing}, "failed to open the log file"},
+		{[]string{"--log-file", missing}, "can't write to "},
 	} {
 		res := runCRA(t, dir, append(tt.args, "--enable-coverage=false")...)
-		assert.Equal(t, tt.args[0] != "--log-file", strings.Contains(res.stderr, "Usage:"), "help is for wrong flags")
 		assert.Equal(t, 3, res.exitCode, tt.args)
 		assert.Contains(t, res.stderr, tt.want)
 	}

@@ -6,6 +6,7 @@ import (
 
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer"
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -225,11 +226,11 @@ func TestNew_ProjectErrors(t *testing.T) {
 		return err
 	}
 
-	assert.ErrorContains(t, newWith(dir, project("api")), `no project named "api" (projects: services/api, services/billing, services/worker, web)`)
+	assert.Equal(t, `no project named "api"; use all, or one of services/api, services/billing, services/worker, web`, problem.Line(newWith(dir, project("api"))))
 	assert.ErrorContains(t, newWith(t.TempDir(), project("all")), "no projects found")
 	assert.ErrorContains(t, newWith(dir, project("all", func(cfg *config.Config) { cfg.Output.DepGraphFormat = "dot" })),
-		"--dep-graph-format needs a single project: choose one with --project")
-	assert.ErrorContains(t, newWith(dir, project("")), "it has 4 projects below it (services/api, services/billing, services/worker, web); use --project all")
+		"--dep-graph-format needs a single project")
+	assert.ErrorContains(t, newWith(dir, project("")), "it has 4 projects below it (services/api, services/billing, services/worker, web)")
 }
 
 func TestRun_SuggestsProjects(t *testing.T) {

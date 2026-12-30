@@ -9,10 +9,12 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 )
 
 // ErrNoCommits means that the repository has no commits yet.
-var ErrNoCommits = errors.New("the repository has no commits yet")
+var ErrNoCommits = problem.New(problem.NoCommits, "the repository has no commits yet", "commit something first")
 
 // Commit describes one commit.
 type Commit struct {
@@ -111,7 +113,7 @@ type Tree struct {
 func NewTree(dir string) (*Tree, error) {
 	gitDir, err := runGit(dir, "rev-parse", "--absolute-git-dir")
 	if err != nil {
-		return nil, fmt.Errorf("%w: %s", ErrNotARepo, dir)
+		return nil, notARepo(fmt.Sprintf("%v: %s", ErrNotARepo, dir), dir, err)
 	}
 	prefix, err := runGit(dir, "rev-parse", "--show-prefix")
 	if err != nil {

@@ -23,6 +23,7 @@ import (
 	"github.com/daniel-munoz/code-review-assistant/internal/logging"
 	"github.com/daniel-munoz/code-review-assistant/internal/monorepo"
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 	"github.com/daniel-munoz/code-review-assistant/internal/reporter"
 	"github.com/daniel-munoz/code-review-assistant/internal/rules"
 	"github.com/daniel-munoz/code-review-assistant/internal/status"
@@ -123,7 +124,7 @@ func newOrchestrator(cfg *config.Config, targetPath string, reuse *reuse, log *l
 func (o *Orchestrator) setUpReporter() error {
 	r, err := reporter.NewReporter(&o.config.Output)
 	if err != nil {
-		return fmt.Errorf("failed to create reporter: %w", err)
+		return err
 	}
 	if htmlReporter, ok := r.(*reporter.HTMLReporter); ok {
 		htmlReporter.WithComplexityLimit(o.config.Analysis.ComplexityThreshold)
@@ -144,9 +145,9 @@ func (o *Orchestrator) setUpLanguages(targetPath string) error {
 	lang, err := getLanguage(o.config, targetPath)
 	if err != nil {
 		if below := projectsBelow(o.config, targetPath); below != "" {
-			return fmt.Errorf("failed to detect language: %w; it has %s", err, below)
+			return problem.New(problem.NoLanguage, fmt.Sprintf("%v; it has %s", err, below), "name the directory of one, or use analyze --project all to analyze each one").Because(err)
 		}
-		return fmt.Errorf("failed to detect language: %w", err)
+		return err
 	}
 	return o.setUpLanguage(lang, targetPath)
 }
@@ -202,14 +203,14 @@ func getLanguage(cfg *config.Config, targetPath string) (language.Language, erro
 		// Auto-detect from project files
 		lang, err := language.DetectLanguage(targetPath)
 		if err != nil {
-			return nil, fmt.Errorf("language auto-detection failed: %w", err)
+			return nil, err
 		}
 		return lang, nil
 	}
 
 	lang, ok := language.Get(langName)
 	if !ok {
-		return nil, fmt.Errorf("unsupported language: %s (available: %v)", langName, language.SupportedLanguages())
+		return nil, problem.UnknownValue("--language", langName, config.Options("language"))
 	}
 	return lang, nil
 }
@@ -328,11 +329,14 @@ func (o *Orchestrator) analyzeProject(targetPath string) (*analyzer.AnalysisResu
 	return result, err
 }
 
+// checkFiles is what to do when there is nothing to analyze.
+const checkFiles = "check the path, the language and the exclude patterns"
+
 func (o *Orchestrator) noFilesError(targetPath string) error {
 	if o.runs != nil {
-		return fmt.Errorf("no source files of any supported language found to analyze in %s", targetPath)
+		return problem.New(problem.NoFiles, "no source files of any supported language found to analyze in "+targetPath, checkFiles)
 	}
-	return fmt.Errorf("no %s files found to analyze in %s", o.lang.DisplayName(), o.projectDir(targetPath))
+	return problem.New(problem.NoFiles, fmt.Sprintf("no %s files found to analyze in %s", o.lang.DisplayName(), o.projectDir(targetPath)), checkFiles)
 }
 
 // parseAndValidate parses all source files for the detected language in the target path

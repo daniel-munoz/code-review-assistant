@@ -98,7 +98,7 @@ func TestTrendsCLI_BadFlags(t *testing.T) {
 	for arg, want := range map[string]string{
 		"--last=0":              "--last must be 1 or more",
 		"--format=sarif":        "console, json, html",
-		"--storage-backend=xml": "unsupported storage backend: xml",
+		"--storage-backend=xml": `invalid --storage-backend value "xml"`,
 	} {
 		res := runTrends(t, dir, arg)
 		assert.Equal(t, 3, res.exitCode, arg)
@@ -220,7 +220,7 @@ func TestTrendsCLI_CommitFlags(t *testing.T) {
 	for want, args := range map[string][]string{
 		"--commits must be 1 or more, or all":              {"--commits=0"},
 		"--every needs --commits":                          {"--every=10"},
-		"invalid --every: invalid interval":                {"--commits=5", "--every=2m"},
+		`invalid --every value "2m"`:                       {"--commits=5", "--every=2m"},
 		"--last is for stored runs, not for --commits":     {"--commits=5", "--last=3"},
 		"--storage-path is for stored runs, not for --com": {"--commits=5", "--storage-path=x"},
 	} {

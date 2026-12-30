@@ -1,7 +1,6 @@
 package monorepo
 
 import (
-	"fmt"
 	"io/fs"
 	"path"
 	"path/filepath"
@@ -13,6 +12,7 @@ import (
 	"github.com/daniel-munoz/code-review-assistant/internal/language"
 	"github.com/daniel-munoz/code-review-assistant/internal/language/jvm"
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 )
 
 // manifests maps the files that make a directory a project to a language that
@@ -61,7 +61,7 @@ func newFinder(cfg *config.Config, root string) (*finder, error) {
 	sort.Slice(f.languages, func(i, j int) bool { return f.languages[i].Name() < f.languages[j].Name() })
 	if name := cfg.Language; name != "" && name != "auto" && name != "all" {
 		if _, ok := language.Get(name); !ok {
-			return nil, fmt.Errorf("unsupported language: %s (available: %v)", name, language.SupportedLanguages())
+			return nil, problem.UnknownValue("--language", name, config.Options("language"))
 		}
 	}
 	return f, nil

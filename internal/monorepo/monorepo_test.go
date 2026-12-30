@@ -5,9 +5,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
 	_ "github.com/daniel-munoz/code-review-assistant/internal/language/golang"
 	_ "github.com/daniel-munoz/code-review-assistant/internal/language/java"
@@ -15,6 +12,9 @@ import (
 	_ "github.com/daniel-munoz/code-review-assistant/internal/language/kotlin"
 	_ "github.com/daniel-munoz/code-review-assistant/internal/language/python"
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // repo creates a directory with the given files and returns its path.
@@ -130,7 +130,7 @@ func TestFind_Languages(t *testing.T) {
 
 	cfg.Language = "ruby"
 	_, err := Find(cfg, root)
-	assert.ErrorContains(t, err, "unsupported language: ruby")
+	assert.ErrorContains(t, err, `invalid --language value "ruby"`)
 }
 
 func TestFind_OtherLanguages(t *testing.T) {
@@ -175,7 +175,7 @@ func TestFind_ConfiguredProjectProblems(t *testing.T) {
 		"missing directory": {config.ProjectConfig{Name: "n", Path: "nope"}, `project "n": nope is not a directory in ` + root},
 		"file":              {config.ProjectConfig{Name: "n", Path: "file.go"}, `project "n": file.go is not a directory`},
 		"missing shared":    {config.ProjectConfig{Name: "n", Path: "a", Language: "go", Shared: []string{"lib"}}, `project "n": lib is not a directory`},
-		"unknown language":  {config.ProjectConfig{Name: "n", Path: "a"}, `project "n": no manifest file tells its language; set "language" for it`},
+		"unknown language":  {config.ProjectConfig{Name: "n", Path: "a"}, `project "n": no manifest file tells its language`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			cfg := config.Default()
@@ -199,7 +199,7 @@ func TestSelect(t *testing.T) {
 	assert.Equal(t, "b", one[0].Name)
 
 	_, err = layout.Select("c")
-	assert.EqualError(t, err, `no project named "c" (projects: a, b)`)
+	assert.Equal(t, `no project named "c"; use all, or one of a, b`, problem.Line(err))
 	_, err = (&Layout{}).Select("all")
 	assert.ErrorContains(t, err, "no projects found")
 }

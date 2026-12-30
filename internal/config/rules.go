@@ -12,6 +12,7 @@ import (
 
 	"github.com/daniel-munoz/code-review-assistant/internal/astquery"
 	"github.com/daniel-munoz/code-review-assistant/internal/constants"
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 )
 
 // CustomRulesConfig holds the rules that users define, by kind.
@@ -165,7 +166,7 @@ func (c *ruleChecker) checkOption(key, value string, options []string) bool {
 	if slices.Contains(options, value) {
 		return true
 	}
-	c.fail(key, fmt.Sprintf("unknown value %q (valid: %s)", value, strings.Join(options, ", ")))
+	c.fail(key, unknownOption(value, options))
 	return false
 }
 
@@ -216,19 +217,10 @@ func (c *ruleChecker) checkQuery(key, language, source string) *astquery.Query {
 	message := err.Error()
 	var unknown *astquery.UnknownNameError
 	if errors.As(err, &unknown) {
-		message += suggestName(unknown.Name, unknown.Known)
+		message += problem.DidYouMean(unknown.Name, unknown.Known)
 	}
 	c.fail(key, message)
 	return nil
-}
-
-// suggestName returns the end of a message about an unknown name. It is empty if
-// no known name is close.
-func suggestName(name string, known []string) string {
-	if suggestion := closestOf(name, known); suggestion != "" {
-		return fmt.Sprintf(" (did you mean %s?)", suggestion)
-	}
-	return ""
 }
 
 // namedKind is something with a name that becomes an issue type.
@@ -327,7 +319,7 @@ func (c *ruleChecker) section(key string, value any, known []string) (map[string
 	}
 	slices.SortFunc(unknown, func(a, b string) int { return c.lines[key+"."+a] - c.lines[key+"."+b] })
 	for _, name := range unknown {
-		c.found.warn(c.problem(key+"."+name), unknownMessage(closestOf(name, known)))
+		c.found.warn(c.problem(key+"."+name), unknownMessage(problem.Closest(name, known)))
 	}
 	return fields, true
 }

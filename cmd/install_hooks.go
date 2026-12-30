@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/hooks"
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 	"github.com/spf13/cobra"
 )
 
@@ -55,7 +56,6 @@ func runInstallHooks(cmd *cobra.Command, args []string) error {
 	if err := validateHookOptions(opts); err != nil {
 		return err
 	}
-	cmd.SilenceUsage = true
 
 	installed, err := hooks.Install(opts)
 	if err != nil {
@@ -72,7 +72,7 @@ func validateHookOptions(opts hooks.Options) error {
 		return err
 	}
 	if opts.FailOn == "" {
-		return fmt.Errorf("--fail-on requires a value: error, warning or none")
+		return problem.New(problem.BadValue, "--fail-on requires a value", "use error, warning or none")
 	}
 	return validateFailOn(opts.FailOn)
 }

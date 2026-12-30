@@ -4,6 +4,7 @@ package javascript
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -146,6 +147,9 @@ func (r *CoverageRunner) runTestsWithCoverage(projectPath string, runner *testRu
 	done := logging.Command("coverage", cmd)
 	output, err := cmd.CombinedOutput()
 	done(err)
+	if errors.Is(err, exec.ErrNotFound) {
+		return coverage.ToolError(err, runner.command, "Node.js", "https://nodejs.org/")
+	}
 	if err != nil {
 		if ctx.Err() == context.DeadlineExceeded {
 			return fmt.Errorf("test timeout exceeded")

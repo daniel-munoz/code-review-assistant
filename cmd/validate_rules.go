@@ -1,15 +1,16 @@
 package cmd
 
 import (
-	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"text/tabwriter"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/astquery"
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
 	"github.com/daniel-munoz/code-review-assistant/internal/language"
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 	"github.com/daniel-munoz/code-review-assistant/internal/rules"
 	"github.com/daniel-munoz/code-review-assistant/internal/source"
 	"github.com/spf13/cobra"
@@ -41,7 +42,7 @@ Example usage:
   code-review-assistant validate-rules --tree src/app.py`,
 	Args: func(_ *cobra.Command, files []string) error {
 		if validateRulesOptions.tree && len(files) == 0 {
-			return errors.New("--tree needs a file")
+			return problem.New(problem.BadArguments, "--tree needs a file", "name one, as in validate-rules --tree src/app.py")
 		}
 		return nil
 	},
@@ -58,7 +59,6 @@ func init() {
 
 func runValidateRules(cmd *cobra.Command, files []string) error {
 	if validateRulesOptions.tree {
-		cmd.SilenceUsage = true
 		return printTrees(cmd.OutOrStdout(), files)
 	}
 
@@ -66,7 +66,6 @@ func runValidateRules(cmd *cobra.Command, files []string) error {
 	if err != nil {
 		return err
 	}
-	cmd.SilenceUsage = true
 	err = listRules(cmd.OutOrStdout(), loaded)
 	if err == nil && len(files) > 0 {
 		err = tryRules(cmd.OutOrStdout(), loaded.Config.CustomRules, files)
@@ -164,8 +163,20 @@ func readSource(path string) (languageName string, content []byte, err error) {
 	for _, lang := range language.All() {
 		if parser.HasMatchingExtension(path, lang.Extensions()) {
 			content, err = source.ReadFile(path)
+			if err != nil {
+				err = problem.Unreadable(problem.CantRead, path, path, "check the path", err)
+			}
 			return lang.Name(), content, err
 		}
 	}
-	return "", nil, fmt.Errorf("%s: not a file of a supported language", path)
+	return "", nil, problem.New(problem.UnsupportedFile, path+": not a file of a supported language", "use a file that ends with "+problem.Or(supportedExtensions()))
+}
+
+func supportedExtensions() []string {
+	var extensions []string
+	for _, lang := range language.All() {
+		extensions = append(extensions, lang.Extensions()...)
+	}
+	slices.Sort(extensions)
+	return extensions
 }

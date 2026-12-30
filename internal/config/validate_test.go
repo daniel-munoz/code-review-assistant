@@ -50,7 +50,7 @@ func TestLoad_InvalidValuesAreErrors(t *testing.T) {
 		{"ratio as percent", "analysis:\n  min_comment_ratio: 15\n", `config.yaml:2: analysis.min_comment_ratio: must be between 0 and 1, got 15`},
 		{"percent", "analysis:\n  min_coverage_threshold: 101\n", `config.yaml:2: analysis.min_coverage_threshold: must be between 0 and 100, got 101`},
 		{"language", "language: ruby\n", `config.yaml:1: language: unknown value "ruby" (valid: auto, all, go, python, javascript, kotlin, java)`},
-		{"format", "output:\n  format: jsn\n", `config.yaml:2: output.format: unknown value "jsn" (valid: console, markdown, md, json, html, sarif)`},
+		{"format", "output:\n  format: jsn\n", `config.yaml:2: output.format: unknown value "jsn" (did you mean json? valid: console, markdown, md, json, html, sarif)`},
 		{"backend", "storage:\n  backend: mysql\n", `config.yaml:2: storage.backend: unknown value "mysql" (valid: file, sqlite)`},
 	}
 	for _, tt := range tests {
@@ -65,7 +65,7 @@ func TestLoad_InvalidValuesAreErrors(t *testing.T) {
 func TestLoad_ReportsEveryErrorInFileOrder(t *testing.T) {
 	_, errs, warnings := load(t, "output:\n  format: jsn\nanalysis:\n  max_import: 5\n  max_imports: -1\n")
 	assert.Equal(t, []string{
-		`config.yaml:2: output.format: unknown value "jsn" (valid: console, markdown, md, json, html, sarif)`,
+		`config.yaml:2: output.format: unknown value "jsn" (did you mean json? valid: console, markdown, md, json, html, sarif)`,
 		`config.yaml:5: analysis.max_imports: must be 0 or more, got -1`,
 	}, errs)
 	assert.Len(t, warnings, 1, "warnings are kept when there are errors")
@@ -144,7 +144,7 @@ func TestLoad_ChecksEnvVars(t *testing.T) {
 		_, errs, _ := load(t, "")
 		assert.ElementsMatch(t, []string{
 			`CRA_ANALYSIS_MAX_IMPORTS: expected a whole number, got "abc"`,
-			`CRA_OUTPUT_FORMAT: unknown value "jsn" (valid: console, markdown, md, json, html, sarif)`,
+			`CRA_OUTPUT_FORMAT: unknown value "jsn" (did you mean json? valid: console, markdown, md, json, html, sarif)`,
 		}, errs)
 	})
 	t.Run("unusual value", func(t *testing.T) {

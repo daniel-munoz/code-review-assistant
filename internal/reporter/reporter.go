@@ -1,11 +1,10 @@
 package reporter
 
 import (
-	"fmt"
-
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer"
 	"github.com/daniel-munoz/code-review-assistant/internal/comparison"
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 )
 
 // Reporter defines the interface for formatting and outputting analysis results.
@@ -61,6 +60,6 @@ func NewReporter(cfg *config.OutputConfig) (Reporter, error) {
 	case "sarif":
 		return NewSARIFReporter(cfg), nil
 	default:
-		return nil, fmt.Errorf("unsupported output format: %s (supported: console, markdown, json, html, sarif)", cfg.Format)
+		return nil, problem.UnknownValue("--format", cfg.Format, []string{"console", "markdown", "json", "html", "sarif"})
 	}
 }

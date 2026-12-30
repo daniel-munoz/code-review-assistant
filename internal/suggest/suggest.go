@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer/detectors"
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 )
 
 // The types of suggestions.
@@ -138,10 +139,4 @@ func count(n int, noun string) string {
 }
 
 // list joins the items as in "a, b and c".
-func list(items []string) string {
-	last := len(items) - 1
-	if last < 1 {
-		return strings.Join(items, "")
-	}
-	return strings.Join(items[:last], ", ") + " and " + items[last]
-}
+func list(items []string) string { return problem.Join(items, "and") }

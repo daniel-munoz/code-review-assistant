@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/comparison"
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -107,7 +108,7 @@ func TestWriteTrends_HTML(t *testing.T) {
 
 func TestWriteTrends_UnknownFormat(t *testing.T) {
 	err := WriteTrends(&bytes.Buffer{}, "sarif", sampleHistory())
-	assert.ErrorContains(t, err, "console, json, html")
+	assert.Contains(t, problem.Line(err), "console, json, html")
 }
 
 func TestSparkline(t *testing.T) {

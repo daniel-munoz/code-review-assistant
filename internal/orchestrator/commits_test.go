@@ -123,5 +123,5 @@ func TestCommitAnalyzer_StopsWhenCanceled(t *testing.T) {
 
 func TestNewCommitAnalyzer_ReportsConfigErrors(t *testing.T) {
 	_, err := NewCommitAnalyzer(config.Default(), t.TempDir())
-	assert.ErrorContains(t, err, "failed to detect language")
+	assert.ErrorContains(t, err, "could not detect language")
 }

@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"errors"
 	"fmt"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
@@ -109,11 +108,6 @@ func loadConfig(cmd *cobra.Command, preset string) (*config.Loaded, error) {
 		fmt.Fprintf(log.Copy(cmd.ErrOrStderr(), "config"), "Warning: %s\n", w)
 	}
 	if err != nil {
-		var invalid *config.InvalidError
-		if errors.As(err, &invalid) {
-			// A usage dump would only bury the list of problems.
-			cmd.SilenceUsage = true
-		}
 		return nil, fmt.Errorf("failed to load configuration: %w", err)
 	}
 	log.Debug("config", "loaded", "file", loaded.File, "preset", loaded.Config.Preset)

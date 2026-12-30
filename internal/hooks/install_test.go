@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -73,7 +74,7 @@ func TestInstall_KeepsExistingHooksUnlessForced(t *testing.T) {
 	_, err := Install(opts)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), existing)
-	assert.Contains(t, err.Error(), "--force")
+	assert.Contains(t, problem.Line(err), "--force")
 	assert.Equal(t, "mine", read(t, existing))
 	assert.NoFileExists(t, filepath.Join(hooksDir, PreCommit), "nothing is written when one hook can't be")
 
@@ -128,7 +129,7 @@ func TestInstall_LinkedWorktreeUsesTheSharedHooks(t *testing.T) {
 func TestInstall_Errors(t *testing.T) {
 	repo := newRepo(t)
 	_, err := Install(Options{Path: repo, Hooks: []string{"post-commit"}, FailOn: "error"})
-	assert.ErrorContains(t, err, `unknown hook "post-commit"`)
+	assert.ErrorContains(t, err, `invalid --hook value "post-commit"`)
 	_, err = Install(Options{Path: t.TempDir(), Hooks: Names, FailOn: "error"})
 	assert.ErrorContains(t, err, "not a git repository")
 }

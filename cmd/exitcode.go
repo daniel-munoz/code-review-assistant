@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer"
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 )
 
 // Exit codes. CI and git hooks rely on these, so they are a stable contract.
@@ -48,7 +49,7 @@ func validateFailOn(value string) error {
 		return nil
 	}
 	if _, ok := failOnLevels[value]; !ok {
-		return fmt.Errorf("invalid --fail-on value %q (want none, warning or error)", value)
+		return problem.UnknownValue("--fail-on", value, failOnValues)
 	}
 	return nil
 }

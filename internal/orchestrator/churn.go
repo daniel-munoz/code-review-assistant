@@ -6,6 +6,7 @@ import (
 
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer"
 	"github.com/daniel-munoz/code-review-assistant/internal/git"
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 )
 
 const hoursPerDay = 24
@@ -36,7 +37,7 @@ func (o *Orchestrator) readHistory(targetPath string) {
 	}
 	if err != nil {
 		o.status.Clear()
-		fmt.Fprintf(o.errOut(), "Note: code churn skipped: %v\n", err)
+		fmt.Fprintf(o.errOut(), "Note: code churn skipped: %s\n", problem.Line(err))
 		return
 	}
 	o.history = history

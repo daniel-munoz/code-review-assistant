@@ -4,14 +4,14 @@ import (
 	"errors"
 	"os"
 
-	"github.com/spf13/cobra"
-	"golang.org/x/term"
-
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
 	"github.com/daniel-munoz/code-review-assistant/internal/constants"
 	"github.com/daniel-munoz/code-review-assistant/internal/logging"
 	"github.com/daniel-munoz/code-review-assistant/internal/orchestrator"
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 	"github.com/daniel-munoz/code-review-assistant/internal/review"
+	"github.com/spf13/cobra"
+	"golang.org/x/term"
 )
 
 // reviewCoverage is the --enable-coverage flag of review, which is off unless
@@ -71,12 +71,11 @@ func runReview(cmd *cobra.Command, args []string) error {
 	if err := errors.Join(validatePath(target), validateDiffFlags(cmd)); err != nil {
 		return err
 	}
-	cmd.SilenceUsage = true
 	if logging.Default().OnStderr() {
-		return errors.New("review draws on the terminal, so logging needs --log-file")
+		return problem.New(problem.FlagConflict, "review draws on the terminal, so logging needs --log-file", "add --log-file with a path")
 	}
 	if !term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stdout.Fd())) {
-		return errors.New("review needs a terminal; use analyze for a report")
+		return problem.New(problem.NoTerminal, "review needs a terminal", "run it in one, without a pipe, or use analyze for a report")
 	}
 
 	cfg, err := loadAndMergeConfig(cmd)

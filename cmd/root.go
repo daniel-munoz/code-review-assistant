@@ -19,12 +19,18 @@ to provide actionable insights about code quality, complexity, and maintainabili
 It helps developers identify technical debt, track metrics, and maintain
 high code quality standards.`,
 	Version: "1.6.0",
+
+	// Execute prints the errors. The help for every flag would only bury them.
+	SilenceErrors: true,
+	SilenceUsage:  true,
 }
 
-// Execute adds all child commands to the root command and sets flags appropriately.
+// Execute runs the command that the arguments ask for, and prints its error.
 // This is called by main.main(). It only needs to happen once to the rootCmd.
 func Execute() error {
-	err := rootCmd.Execute()
+	ran, err := rootCmd.ExecuteC()
+	err = explainUsage(ran, err)
+	printError(rootCmd.ErrOrStderr(), err)
 	finishLog(err)
 	return err
 }

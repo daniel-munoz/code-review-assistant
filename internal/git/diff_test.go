@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -206,7 +207,7 @@ func TestChangedFiles_NoMergeBase(t *testing.T) {
 	_, err := ChangedFiles(dir, Spec{Mode: ModeBranch, Ref: "main"})
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, ErrNoMergeBase))
-	assert.Contains(t, err.Error(), "fetch-depth: 0")
+	assert.Contains(t, problem.Line(err), "fetch-depth: 0")
 }
 
 func TestSpecFlag(t *testing.T) {

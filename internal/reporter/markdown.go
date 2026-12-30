@@ -38,7 +38,7 @@ func (mr *MarkdownReporter) Report(result *analyzer.AnalysisResult, comp *compar
 	if mr.config.OutputFile != "" {
 		file, err := mr.createOutputFile(mr.config.OutputFile)
 		if err != nil {
-			return fmt.Errorf("failed to create output file: %w", err)
+			return CantWrite(mr.config.OutputFile, err)
 		}
 		defer file.Close()
 		mr.output = file

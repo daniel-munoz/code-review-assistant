@@ -1,8 +1,6 @@
 package cmd
 
 import (
-	"errors"
-
 	"github.com/daniel-munoz/code-review-assistant/internal/constants"
 	"github.com/spf13/cobra"
 )
@@ -30,10 +28,10 @@ func addHotspotFlags(cmd *cobra.Command) {
 
 func validateHotspotFlags() error {
 	if hotspotThreshold < 0 || hotspotThreshold > maxHotspotScore {
-		return errors.New("--hotspot-threshold must be between 0 and 100")
+		return outOfRange("--hotspot-threshold", "must be between 0 and 100", "a number from 0 to 100; 0 turns it off")
 	}
 	if hotspotCount < 1 {
-		return errors.New("--hotspot-count must be 1 or more")
+		return outOfRange("--hotspot-count", "must be 1 or more", "how many hotspots to list, 1 or more")
 	}
 	return nil
 }

@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/logging"
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 )
 
 // Mode selects which change set diff-based analysis looks at.
@@ -55,11 +56,20 @@ type ChangeSet struct {
 
 // Sentinel errors for diff-mode failures; match with errors.Is.
 var (
-	ErrGitNotFound = errors.New("diff mode requires git, which was not found in PATH")
+	ErrGitNotFound = problem.New(problem.NoGit, "git was not found in PATH", "install it from https://git-scm.com/downloads")
 	ErrNotARepo    = errors.New("not a git repository")
 	ErrUnknownRef  = errors.New("unknown ref")
 	ErrNoMergeBase = errors.New("no merge-base")
 )
+
+// notARepo is the problem of a directory outside git. err is what git said.
+func notARepo(message, dir string, err error) *problem.Error {
+	if err != nil && strings.Contains(err.Error(), "dubious ownership") {
+		return problem.New(problem.NoRepository, "git doesn't read the repository of "+dir+", because it belongs to another user",
+			"if you trust it, run git config --global --add safe.directory with the path of the repository").Because(errors.Join(ErrNotARepo, err))
+	}
+	return problem.New(problem.NoRepository, message, "run it inside a git repository, or create one with git init").Because(ErrNotARepo)
+}
 
 // ChangedFiles lists the files changed according to spec, relative to dir.
 //
@@ -71,7 +81,7 @@ func ChangedFiles(dir string, spec Spec) (*ChangeSet, error) {
 		return nil, ErrGitNotFound
 	}
 	if out, err := runGit(dir, "rev-parse", "--is-inside-work-tree"); err != nil || strings.TrimSpace(out) != "true" {
-		return nil, fmt.Errorf("%w: %s requires a git repository; %s is not inside a work tree", ErrNotARepo, spec.Flag(), dir)
+		return nil, notARepo(spec.Flag()+" requires a git repository, and "+dir+" is not in one", dir, err)
 	}
 
 	switch spec.Mode {
@@ -96,7 +106,8 @@ func ChangedFiles(dir string, spec Spec) (*ChangeSet, error) {
 		}
 		out, err := runGit(dir, "merge-base", ref, "HEAD")
 		if err != nil {
-			return nil, fmt.Errorf("%w: no common ancestor between HEAD and %s; in CI, fetch full history (e.g. actions/checkout with fetch-depth: 0)", ErrNoMergeBase, spec.Ref)
+			return nil, problem.New(problem.NoMergeBase, "no common ancestor between HEAD and "+spec.Ref,
+				"check the name of the base branch; in CI, fetch the full history (with actions/checkout, fetch-depth: 0)").Because(ErrNoMergeBase)
 		}
 		base := strings.TrimSpace(out)
 		files, err := diffNames(dir, base)
@@ -123,7 +134,8 @@ func stagedChanges(dir string) (*ChangeSet, error) {
 func resolveCommit(dir string, spec Spec) (string, error) {
 	out, err := runGit(dir, "rev-parse", "--verify", "--quiet", spec.Ref+"^{commit}")
 	if err != nil {
-		return "", fmt.Errorf("%w %q for %s", ErrUnknownRef, spec.Ref, spec.Flag())
+		return "", problem.New(problem.UnknownRef, fmt.Sprintf("%v %q for %s", ErrUnknownRef, spec.Ref, spec.Flag()),
+			"check the name with git branch --all; if only the remote has it, run git fetch first").Because(ErrUnknownRef)
 	}
 	return strings.TrimSpace(out), nil
 }
@@ -181,7 +193,7 @@ func gitEnv(env []string) []string {
 
 // runGit runs git with args in dir and returns stdout.
 func runGit(dir string, args ...string) (string, error) {
-	return runGitEnv(dir, gitEnv(os.Environ()), args...)
+	return runGitEnv(dir, append(gitEnv(os.Environ()), "LC_ALL=C"), args...) // Errors are in English, for notARepo
 }
 
 // runGitEnv is runGit with an environment of its own.

@@ -1,7 +1,6 @@
 package orchestrator
 
 import (
-	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -13,6 +12,7 @@ import (
 	"github.com/daniel-munoz/code-review-assistant/internal/language"
 	"github.com/daniel-munoz/code-review-assistant/internal/monorepo"
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 )
 
 // sourceDir is a directory to look for files in, with the exclude patterns
@@ -28,7 +28,7 @@ func (o *Orchestrator) allProjects() bool { return o.config.Project == config.Al
 // setUpProjects prepares the project that --project names, or all of them.
 func (o *Orchestrator) setUpProjects(targetPath string) error {
 	if o.allProjects() && o.config.Output.DepGraphFormat != "" {
-		return errors.New("--dep-graph-format needs a single project: choose one with --project")
+		return problem.New(problem.FlagConflict, "--dep-graph-format needs a single project", "choose one with --project")
 	}
 	root := *o.config
 	layout, err := monorepo.Find(&root, targetPath)
@@ -251,7 +251,7 @@ func (o *Orchestrator) noteProjectsBelow(targetPath string) {
 		return
 	}
 	if below := projectsBelow(o.config, targetPath); below != "" {
-		fmt.Fprintf(o.errOut(), "Note: this directory has %s\n", below)
+		fmt.Fprintf(o.errOut(), "Note: this directory has %s; use --project all to analyze each one from its own directory\n", below)
 	}
 }
 
@@ -284,7 +284,7 @@ func projectsBelow(cfg *config.Config, targetPath string) string {
 	case len(names) > maxListedProjects:
 		names = append(names[:maxListedProjects], fmt.Sprintf("and %d more", len(names)-maxListedProjects))
 	}
-	return fmt.Sprintf("%s below it (%s); use --project all to analyze each one from its own directory", count, strings.Join(names, ", "))
+	return fmt.Sprintf("%s below it (%s)", count, strings.Join(names, ", "))
 }
 
 // ownDeps limits dependency analysis to the files in the project's directory,

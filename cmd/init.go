@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 	"github.com/spf13/cobra"
 )
 
@@ -41,6 +42,9 @@ func init() {
 	initCmd.Flags().BoolVar(&initForce, "force", false, "overwrite existing config file")
 }
 
+// useLocal is what to do when the config file can't be written.
+const useLocal = "use --local in a directory that you can write to"
+
 func runInit(cmd *cobra.Command, args []string) error {
 	var configPath string
 
@@ -49,13 +53,13 @@ func runInit(cmd *cobra.Command, args []string) error {
 	} else {
 		homeDir, err := os.UserHomeDir()
 		if err != nil {
-			return fmt.Errorf("failed to get home directory: %w", err)
+			return problem.New(problem.CantWrite, "can't find your home directory", "set HOME, or use --local to create config.yaml in this directory").Because(err)
 		}
 		craDir := filepath.Join(homeDir, ".cra")
 
 		// Create ~/.cra directory if it doesn't exist
 		if err := os.MkdirAll(craDir, 0755); err != nil {
-			return fmt.Errorf("failed to create directory %s: %w", craDir, err)
+			return problem.Unwritable(craDir, useLocal, err)
 		}
 
 		configPath = filepath.Join(craDir, "config.yaml")
@@ -64,13 +68,13 @@ func runInit(cmd *cobra.Command, args []string) error {
 	// Check if file already exists
 	if _, err := os.Stat(configPath); err == nil {
 		if !initForce {
-			return fmt.Errorf("config file already exists at %s (use --force to overwrite)", configPath)
+			return problem.New(problem.FileExists, "config file already exists at "+configPath, "edit that file, or use --force to overwrite it")
 		}
 	}
 
 	// Write the default config
 	if err := os.WriteFile(configPath, []byte(defaultConfigYAML), 0644); err != nil {
-		return fmt.Errorf("failed to write config file: %w", err)
+		return problem.Unwritable(configPath, useLocal, err)
 	}
 
 	fmt.Printf("Created configuration file: %s\n", configPath)

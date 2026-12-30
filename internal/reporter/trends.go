@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/comparison"
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 	"github.com/olekukonko/tablewriter"
 )
 
@@ -26,7 +27,7 @@ var TrendFormats = []string{"console", "json", "html", "csv"}
 // ValidateTrendFormat returns an error when WriteTrends doesn't support format.
 func ValidateTrendFormat(format string) error {
 	if !slices.Contains(TrendFormats, format) {
-		return fmt.Errorf("unsupported trends format: %s (supported: %s)", format, strings.Join(TrendFormats, ", "))
+		return problem.UnknownValue("--format", format, TrendFormats)
 	}
 	return nil
 }

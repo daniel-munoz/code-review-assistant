@@ -7,6 +7,7 @@ package ignore
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -15,11 +16,11 @@ import (
 	"slices"
 	"strings"
 
-	"gopkg.in/yaml.v3"
-
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer/detectors"
 	"github.com/daniel-munoz/code-review-assistant/internal/git"
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 	"github.com/daniel-munoz/code-review-assistant/internal/source"
+	"gopkg.in/yaml.v3"
 )
 
 // FileName is the name of the list in the project.
@@ -140,6 +141,9 @@ func (l *List) read() ([]byte, error) {
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
+	if err != nil {
+		err = problem.Unreadable(problem.BadIgnoreList, l.path, l.path, "use analyze --no-ignore to run without it", err)
+	}
 	return content, err
 }
 
@@ -150,7 +154,11 @@ func (l *List) parse(content []byte) ([]Entry, error) {
 	decoder := yaml.NewDecoder(bytes.NewReader(content))
 	decoder.KnownFields(true)
 	if err := decoder.Decode(&file); err != nil && !errors.Is(err, io.EOF) {
-		return nil, fmt.Errorf("invalid %s: %w", l.path, err)
+		mistake := problem.YAMLMistakes(content, err)[0]
+		return nil, &problem.Error{
+			Code: problem.BadIgnoreList, Message: fmt.Sprintf("%s:%d: %s", l.path, mistake.Line, mistake.Text), Lines: problem.Quote(content, mistake.Line), Cause: err,
+			Fix: cmp.Or(mistake.Fix, "correct the entry") + ", or use analyze --no-ignore to run without the file",
+		}
 	}
 	return file.Ignore, nil
 }

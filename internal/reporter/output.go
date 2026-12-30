@@ -3,6 +3,8 @@ package reporter
 import (
 	"os"
 	"path/filepath"
+
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 )
 
 // CreateOutputFile creates an output file, including any necessary parent directories.
@@ -21,4 +23,9 @@ func CreateOutputFile(path string) (*os.File, error) {
 	}
 
 	return file, nil
+}
+
+// CantWrite is the problem of an output file that can't be written.
+func CantWrite(path string, err error) error {
+	return problem.Unwritable(path, "choose another path with --output-file", err)
 }

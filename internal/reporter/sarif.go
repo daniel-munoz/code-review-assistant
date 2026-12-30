@@ -182,7 +182,7 @@ func (sr *SARIFReporter) Report(result *analyzer.AnalysisResult, _ *comparison.C
 	if sr.config.OutputFile != "" {
 		file, err := CreateOutputFile(sr.config.OutputFile)
 		if err != nil {
-			return fmt.Errorf("failed to create output file: %w", err)
+			return CantWrite(sr.config.OutputFile, err)
 		}
 		defer file.Close()
 		out = file

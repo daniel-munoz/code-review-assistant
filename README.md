@@ -1040,7 +1040,7 @@ Notes:
 | 0 | No issues at or above `--fail-on` (always 0 when `--fail-on` isn't set) |
 | 1 | `--fail-on=warning` and the worst issue found is a warning |
 | 2 | `--fail-on` is set and at least one `error` issue was found |
-| 3 | CRA failed: invalid flags or config, git errors, nothing to analyze, ... |
+| 3 | CRA failed: invalid flags or config, git errors, nothing to analyze, ... ([Error Messages](#error-messages)) |
 
 The report is written before the exit code is decided, so a failing run still produces its full output.
 
@@ -1409,9 +1409,13 @@ CRA checks the config file, environment variables and preset file each time it l
 - **Warnings go to stderr** and the run continues: unknown settings, which are ignored, and unusual values, which still apply.
 
 ```
-config.yaml:3: analysis.max_imports: must be 0 or more, got -1
-config.yaml:7: analysis.max_import: unknown setting, ignored (did you mean analysis.max_imports?)
-CRA_OUTPUT_FORMAT: unknown value "jsn" (valid: console, markdown, md, json, html, sarif)
+Warning: config.yaml:7: analysis.max_import: unknown setting, ignored (did you mean analysis.max_imports?)
+Error: 2 settings can't be used [CRA-E203]
+  config.yaml:3: analysis.max_imports: must be 0 or more, got -1
+    3 |   max_imports: -1
+  CRA_OUTPUT_FORMAT: unknown value "jsn" (did you mean json? valid: console, markdown, md, json, html, sarif)
+  Fix: correct what is listed, and check it with code-review-assistant config validate
+  More: https://github.com/daniel-munoz/code-review-assistant/blob/main/docs/errors.md#cra-e203
 ```
 
 To check without running an analysis, or to see the values that apply after merging all sources:
@@ -2170,6 +2174,7 @@ code-review-assistant/
 │   │       ├── jacoco.go         # JaCoCo and Kover reports
 │   │       ├── dependencies.go
 │   │       └── lines.go
+│   ├── problem/                  # Error messages with a code and a fix
 │   ├── parser/                   # Go AST parsing (legacy, used by Go provider)
 │   ├── analyzer/                 # Analysis and aggregation logic
 │   │   └── detectors/            # Anti-pattern detectors
@@ -2196,7 +2201,8 @@ code-review-assistant/
 │   ├── notify/                   # Desktop notifications
 │   └── constants/                # Shared constants
 ├── docs/
-│   └── ast-rules.md              # How to write AST rules
+│   ├── ast-rules.md              # How to write AST rules
+│   └── errors.md                 # Error codes and how to fix each
 ├── examples/                     # Sample reports, workflows, AST rules and custom metrics
 ├── testdata/
 │   ├── sample/                   # Go test fixtures
@@ -2262,6 +2268,18 @@ The JSON output format makes it easy to integrate with CI/CD pipelines:
 
 ## Troubleshooting
 
+### Error Messages
+
+When CRA can't run, it says on stderr what is wrong and how to fix it:
+
+```
+Error: invalid --format value "jsn" (did you mean json?) [CRA-E102]
+  Fix: use console, markdown, json, html or sarif
+  More: https://github.com/daniel-munoz/code-review-assistant/blob/main/docs/errors.md#cra-e102
+```
+
+[Error codes](docs/errors.md) explains each code. The codes don't change between versions, but the wording can. `CRA-E900` is for errors that CRA has no advice for, and shows the original error. For the others, the original error is in the [debug log](#debug-logging).
+
 ### Debug Logging
 
 A log shows what CRA does and how long each part takes, for when a run is slow, fails or leaves out a file. There is none unless you ask for it. For a bug report, write one to a file:
@@ -2282,7 +2300,7 @@ Each level adds to the ones before it:
 
 | Level | Adds |
 |---|---|
-| `error`, `warn` | The errors and warnings that CRA prints. On stderr they are there already, so the log only repeats them in a file |
+| `error`, `warn` | The errors and warnings that CRA prints. For an error, the code and the original error from the system or a library too. Warnings are on stderr already, so the log only repeats them in a file |
 | `info` | Start and end of each phase, with its duration and counts |
 | `debug` | Each parsed file, the total time of each detector, the commands that CRA runs, and its choices, such as the language and config file |
 | `trace` | Each file and directory that an exclude pattern leaves out, and the time of the checks on each file |

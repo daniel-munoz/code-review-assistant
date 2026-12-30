@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/git"
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 )
 
 // The hooks that can be installed.
@@ -66,7 +67,7 @@ func Install(opts Options) ([]string, error) {
 func locate(opts Options) (git.HooksInfo, error) {
 	repo, err := git.Hooks(opts.Path)
 	if err == nil && repo.Shared && !opts.Force {
-		err = fmt.Errorf("core.hooksPath is %s, which is outside this repository, so the hooks would run in every repository that uses it; use --force to install them there", repo.Dir)
+		err = problem.New(problem.SharedHooks, fmt.Sprintf("core.hooksPath is %s, which is outside this repository, so the hooks would run in every repository that uses it", repo.Dir), "use --force to install them there")
 	}
 	return repo, err
 }
@@ -84,7 +85,7 @@ func prepare(path, target string, opts Options) (string, error) {
 // render returns the hook script with its settings filled in.
 func render(name, target, failOn string) (string, error) {
 	if !slices.Contains(Names, name) {
-		return "", fmt.Errorf("unknown hook %q (want %s)", name, strings.Join(Names, " or "))
+		return "", problem.UnknownValue("--hook", name, Names)
 	}
 	script, err := scripts.ReadFile(name)
 	if err != nil {
@@ -104,7 +105,7 @@ func checkReplaceable(path, script string, force bool) error {
 		return nil
 	}
 	if err == nil && string(existing) != script {
-		err = fmt.Errorf("a different hook already exists at %s; use --force to overwrite it", path)
+		err = problem.New(problem.FileExists, "a different hook already exists at "+path, "use --force to overwrite it")
 	}
 	return err
 }
@@ -117,6 +118,9 @@ func write(path, script string) error {
 	if err == nil {
 		// WriteFile keeps the mode of a file that already exists.
 		err = os.Chmod(path, hookMode)
+	}
+	if err != nil {
+		err = problem.Unwritable(path, "check the directory, or choose another with git config core.hooksPath", err)
 	}
 	return err
 }

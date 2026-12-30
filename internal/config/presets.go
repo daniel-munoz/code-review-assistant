@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 	"github.com/spf13/viper"
 	"gopkg.in/yaml.v3"
 )
@@ -197,7 +198,7 @@ func loadPresetFile(value, baseDir string) (*Preset, error) {
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("failed to read preset %q: %w", value, err)
+		return nil, problem.Unreadable(problem.BadPreset, "the preset "+value, value, "check the path, or use a built-in preset; show-preset strict prints one to start from", err)
 	}
 	return parsePreset(data, path, value)
 }
@@ -209,7 +210,7 @@ func parsePreset(data []byte, source, label string) (*Preset, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	if err := dec.Decode(&p); err != nil && !errors.Is(err, io.EOF) {
-		return nil, fmt.Errorf("invalid preset %q: %w", source, nameTypeErrorKeys(data, err))
+		return nil, unusablePreset(source, data, err)
 	}
 
 	var found findings
@@ -221,29 +222,40 @@ func parsePreset(data []byte, source, label string) (*Preset, error) {
 	return &p, nil
 }
 
-// nameTypeErrorKeys rewrites yaml.v3 type errors, which only give a line
-// number ("line 2: cannot unmarshal ..."), to start with the offending key.
-func nameTypeErrorKeys(data []byte, err error) error {
-	var typeErr *yaml.TypeError
-	if !errors.As(err, &typeErr) {
-		return err
-	}
-	var root yaml.Node
-	if yaml.Unmarshal(data, &root) != nil {
-		return err
-	}
+// unusablePreset explains why the YAML of a preset can't be read, with the key of
+// each mistake.
+func unusablePreset(source string, data []byte, err error) error {
 	keys := map[int]string{}
-	walkKeys(&root, "", func(path string, line int) { keys[line] = path })
-
-	msgs := make([]string, 0, len(typeErr.Errors))
-	for _, msg := range typeErr.Errors {
-		var line int
-		if _, scanErr := fmt.Sscanf(msg, "line %d:", &line); scanErr == nil && keys[line] != "" {
-			msg = keys[line] + ": " + msg
-		}
-		msgs = append(msgs, msg)
+	var root yaml.Node
+	if yaml.Unmarshal(data, &root) == nil {
+		walkKeys(&root, "", func(path string, line int) { keys[line] = path })
 	}
-	return errors.New(strings.Join(msgs, "; "))
+	p := &problem.Error{Code: problem.BadPreset, Cause: err, Fix: "correct the file; show-preset strict prints a preset with every setting it can have"}
+	var texts []string
+	for _, mistake := range problem.YAMLMistakes(data, err) {
+		text := mistake.Text
+		if mistake.Key != "" {
+			text = "not a setting of presets" + problem.DidYouMean(mistake.Key, presetKeys())
+		}
+		if key := keys[mistake.Line]; key != "" {
+			text = key + ": " + text
+		}
+		texts = append(texts, fmt.Sprintf("line %d: %s", mistake.Line, text))
+		p.Lines = append(p.Lines, problem.Quote(data, mistake.Line)...)
+		if mistake.Fix != "" {
+			p.Fix = mistake.Fix
+		}
+	}
+	p.Message = fmt.Sprintf("invalid preset %q: %s", source, strings.Join(texts, "; "))
+	return p
+}
+
+func presetKeys() []string {
+	names := make([]string, 0, len(presetFields))
+	for _, field := range presetFields {
+		names = append(names, field.key)
+	}
+	return names
 }
 
 // walkKeys calls visit with the dotted path and line of every mapping key and
@@ -284,7 +296,8 @@ func BuiltinPresetYAML(name string) ([]byte, error) {
 			return builtinPresetFS.ReadFile("presets/" + n + ".yaml")
 		}
 	}
-	return nil, fmt.Errorf("unknown preset %q (available: %s)", name, strings.Join(builtinPresetNames, ", "))
+	return nil, problem.New(problem.BadPreset, fmt.Sprintf("unknown preset %q%s", name, problem.DidYouMean(name, builtinPresetNames)),
+		"use "+problem.Or(builtinPresetNames)+", or the path of a preset file")
 }
 
 // BuiltinPresets returns the built-in presets in display order.

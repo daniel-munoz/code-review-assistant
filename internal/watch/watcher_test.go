@@ -1,12 +1,16 @@
 package watch
 
 import (
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -129,4 +133,12 @@ func TestWatcher_ReportsMovedDirectories(t *testing.T) {
 func TestStart_FailsWithoutTheDirectory(t *testing.T) {
 	_, err := Start(goFiles{filepath.Join(t.TempDir(), "missing")})
 	assert.Error(t, err)
+}
+
+func TestCantWatchDir(t *testing.T) {
+	limit := cantWatchDir("src", fmt.Errorf("add: %w", syscall.ENOSPC))
+	assert.Contains(t, problem.Line(limit), "the system's limit is reached; raise it with sudo sysctl fs.inotify.max_user_watches=")
+	other := cantWatchDir("src", &fs.PathError{Op: "add", Path: "src", Err: syscall.EMFILE})
+	assert.Equal(t, "can't watch src: too many open files; check the directory, or exclude it", problem.Line(other))
+	assert.Equal(t, problem.CantWatch, problem.All(other)[0].Code)
 }

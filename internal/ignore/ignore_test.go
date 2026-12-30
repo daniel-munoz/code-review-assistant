@@ -171,7 +171,7 @@ func resolved(t *testing.T, dir string) string {
 
 func TestOpen_Invalid(t *testing.T) {
 	for name, tt := range map[string]struct{ content, want string }{
-		"no type":       {"ignore:\n  - type: a\n  - file: a.go\n", "line 3: an entry needs a type"},
+		"no type":       {"ignore:\n  - type: a\n  - file: a.go\n", ".cra-ignore:3: an entry needs a type"},
 		"unknown field": {"ignore:\n  - type: a\n    line: 3\n", "line"},
 		"unknown key":   {"ignored:\n  - type: a\n", "ignored"},
 		"not YAML":      {"ignore: [", FileName},

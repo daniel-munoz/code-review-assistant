@@ -15,6 +15,7 @@ import (
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
 	"github.com/daniel-munoz/code-review-assistant/internal/git"
 	"github.com/daniel-munoz/code-review-assistant/internal/orchestrator"
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 	"github.com/daniel-munoz/code-review-assistant/internal/reporter"
 	"github.com/spf13/cobra"
 )
@@ -89,7 +90,6 @@ func runTrends(cmd *cobra.Command, args []string) error {
 	if err := errors.Join(validatePath(path), validateTrendsFlags(cmd)); err != nil {
 		return err
 	}
-	cmd.SilenceUsage = true
 
 	cfg, err := loadTrendsConfig(cmd)
 	if err != nil {
@@ -108,7 +108,7 @@ func runTrends(cmd *cobra.Command, args []string) error {
 
 func validateTrendsFlags(cmd *cobra.Command) error {
 	if trendsOptions.last < 1 {
-		return errors.New("--last must be 1 or more")
+		return outOfRange("--last", "must be 1 or more", "how many runs to show, 1 or more")
 	}
 	if err := validateCommitFlags(cmd); err != nil {
 		return err
@@ -119,13 +119,13 @@ func validateTrendsFlags(cmd *cobra.Command) error {
 func validateCommitFlags(cmd *cobra.Command) error {
 	if !cmd.Flags().Changed("commits") {
 		if cmd.Flags().Changed("every") {
-			return errors.New("--every needs --commits")
+			return needs("--every", "--commits")
 		}
 		return nil
 	}
 	for _, name := range []string{"last", "storage-backend", "storage-path"} {
 		if cmd.Flags().Changed(name) {
-			return fmt.Errorf("--%s is for stored runs, not for --commits", name)
+			return problem.New(problem.FlagConflict, fmt.Sprintf("--%s is for stored runs, not for --commits", name), "leave one of them out")
 		}
 	}
 	_, limitErr := commitLimit()
@@ -140,7 +140,7 @@ func commitLimit() (int, error) {
 	}
 	n, err := strconv.Atoi(trendsOptions.commits)
 	if err != nil || n < 1 {
-		return 0, errors.New("--commits must be 1 or more, or all")
+		return 0, outOfRange("--commits", "must be 1 or more, or all", "a number of commits, or all")
 	}
 	return n, nil
 }
@@ -151,7 +151,7 @@ func commitInterval() (comparison.Interval, error) {
 	}
 	every, err := comparison.ParseInterval(trendsOptions.every)
 	if err != nil {
-		return every, fmt.Errorf("invalid --every: %w", err)
+		return every, problem.New(problem.BadValue, fmt.Sprintf("invalid --every value %q", trendsOptions.every), "use a number of commits, days or weeks, such as 10, 7d or 4w").Because(err)
 	}
 	return every, nil
 }
@@ -182,7 +182,7 @@ func loadHistory(ctx context.Context, cfg *config.Config, path string) (*compari
 	}
 	store, err := orchestrator.OpenStorage(&cfg.Storage)
 	if err != nil {
-		return nil, fmt.Errorf("failed to open storage: %w", err)
+		return nil, err
 	}
 	defer store.Close()
 	return comparison.NewComparator(cfg.Comparison.StableThreshold).History(ctx, store, absPath, trendsOptions.last)
@@ -212,7 +212,7 @@ func analyzeCommits(ctx context.Context, cfg *config.Config, path string) (*comp
 	history, err := comparison.NewComparator(cfg.Comparison.StableThreshold).CommitHistory(absPath, commits, every,
 		func(commits []git.Commit) ([]comparison.Run, error) { return past.Analyze(ctx, commits) })
 	if ctx.Err() != nil {
-		err = errors.New("interrupted")
+		err = &problem.Error{Message: "interrupted"} // Not a mistake, so there is no code
 	}
 	if err := errors.Join(err, past.Close()); err != nil {
 		return nil, err
@@ -235,7 +235,7 @@ func writeTrends(stdout io.Writer, history *comparison.History) error {
 	}
 	file, err := reporter.CreateOutputFile(trendsOptions.outputFile)
 	if err != nil {
-		return fmt.Errorf("failed to create output file: %w", err)
+		return reporter.CantWrite(trendsOptions.outputFile, err)
 	}
 	return errors.Join(reporter.WriteTrends(file, trendsOptions.format, history), file.Close())
 }

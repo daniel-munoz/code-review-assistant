@@ -9,6 +9,7 @@ import (
 	"runtime"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/logging"
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 )
 
 const currentOS = runtime.GOOS
@@ -55,7 +56,8 @@ func commandFor(goos, title, text string) command {
 func Available() error {
 	name := commandFor(currentOS, "", "").name
 	if _, err := exec.LookPath(name); err != nil {
-		return fmt.Errorf("desktop notifications need %s: %w", name, err)
+		return problem.New(problem.MissingTool, "desktop notifications need "+name+", which was not found in PATH",
+			"install it (on Debian and Ubuntu, notify-send is in libnotify-bin), or leave --notify out").Because(err)
 	}
 	return nil
 }

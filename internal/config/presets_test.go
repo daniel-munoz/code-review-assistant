@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -99,7 +100,7 @@ func TestLoadPreset_UnknownName(t *testing.T) {
 	_, err := LoadPreset("strct", "")
 	require.Error(t, err)
 	for _, want := range []string{"strct", "strict", "standard", "relaxed"} {
-		assert.Contains(t, err.Error(), want)
+		assert.Contains(t, problem.Line(err), want)
 	}
 }
 

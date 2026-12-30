@@ -8,6 +8,7 @@ import (
 
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer"
 	"github.com/daniel-munoz/code-review-assistant/internal/git"
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 )
 
 // authorHistory is what author metrics are measured from, at one commit.
@@ -45,7 +46,7 @@ func (o *Orchestrator) addAuthors(result *analyzer.AnalysisResult, targetPath st
 		err = o.readAuthorHistory(targetPath)
 	}
 	if err != nil {
-		o.note("Note: author metrics skipped: %v\n", err)
+		o.note("Note: author metrics skipped: %s\n", problem.Line(err))
 		return
 	}
 	from := &analyzer.AuthorSource{Root: targetPath, History: o.authors.history, People: people, Blamer: o.authors.blamer, Now: time.Now()}

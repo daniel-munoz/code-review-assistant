@@ -14,6 +14,7 @@ import (
 	"github.com/daniel-munoz/code-review-assistant/internal/coverage"
 	"github.com/daniel-munoz/code-review-assistant/internal/language"
 	"github.com/daniel-munoz/code-review-assistant/internal/monorepo"
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 	"github.com/daniel-munoz/code-review-assistant/internal/status"
 )
 
@@ -43,7 +44,7 @@ func (o *Orchestrator) newLanguageRuns(targetPath string) error {
 // configuration for the whole run.
 func (o *Orchestrator) newRuns(root *config.Config, targetPath string, units []unit) error {
 	if o.config.Output.DepGraphFormat != "" {
-		return errors.New("--dep-graph-format needs a single language: choose one with --language")
+		return problem.New(problem.FlagConflict, "--dep-graph-format needs a single language", "choose one with --language")
 	}
 
 	var statusLock, coverageTurn sync.Mutex
