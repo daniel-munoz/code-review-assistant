@@ -95,7 +95,7 @@ func (a *DependencyAnalyzer) Analyze(files []*parser.FileMetrics) ([]*dependenci
 }
 
 // DetectCircularDependencies finds circular import chains in JavaScript/TypeScript code.
-// Imports of types don't count, because they are gone when the code runs.
+// Imports and re-exports of types don't count, because they are gone when the code runs.
 func (a *DependencyAnalyzer) DetectCircularDependencies(files []*parser.FileMetrics) ([]*dependencies.CircularDependency, error) {
 	return dependencies.FindCycles(a.buildDependencyGraph(files)), nil
 }

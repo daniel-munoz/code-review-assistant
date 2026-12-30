@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -235,6 +234,20 @@ func TestDetectCircularDependencies_TypeImports(t *testing.T) {
 		`import "./b"`:                                          true,
 		`const b = require("./b")`:                              true,
 		"import type { B } from './b'\nimport { c } from './b'": true,
+		`export type * from "./b"`:                              false,
+		`export type * as b from "./b"`:                         false,
+		`export { type B } from "./b"`:                          false,
+		`export { type B, type C as D } from "./b"`:             false,
+		`export { c } from "./b"`:                               true,
+		`export { type B, c } from "./b"`:                       true,
+		`export { default } from "./b"`:                         true,
+		`export * from "./b"`:                                   true,
+		`export * as b from "./b"`:                              true,
+		`export * as type from "./b"`:                           true,
+		`export {} from "./b"`:                                  true,
+		`export { type } from "./b"`:                            true, // A name like any other
+		`export { type B, type } from "./b"`:                    true,
+		`export { type as c } from "./b"`:                       true,
 	} {
 		t.Run(statement, func(t *testing.T) {
 			dir := t.TempDir()
@@ -260,7 +273,7 @@ func TestDetectCircularDependencies_TypeImports(t *testing.T) {
 			if len(cycles) > 0 != isCycle {
 				t.Errorf("cycles = %v, want a cycle: %t", cycles, isCycle)
 			}
-			if !strings.HasPrefix(statement, "export") && !slices.Contains(files[0].Imports, "./b") {
+			if !slices.Contains(files[0].Imports, "./b") {
 				t.Errorf("imports = %v, the report still has to list ./b", files[0].Imports)
 			}
 		})
