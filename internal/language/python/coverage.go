@@ -159,6 +159,9 @@ func (p *pytestRun) args() []string {
 		"-m", "pytest",
 		"--continue-on-collection-errors", // one test file that doesn't load must not stop the others
 		"--cov=.",
+		// --cov overrides an include setting of the project. Coverage warns about
+		// that, which stops pytest where warnings are errors.
+		"-W", "ignore:--include is ignored because --source is set",
 	}
 	// Coverage lists unimported files only below directories with an
 	// __init__.py. src/ usually has none, so it has to be named.

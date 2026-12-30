@@ -392,6 +392,25 @@ func TestRunCoverage_RealPytest(t *testing.T) {
 				{PackagePath: "src/calc/signs.py", Coverage: 75}, {PackagePath: "src/calc/unused.py", Coverage: 0},
 			},
 		},
+		"warnings are errors and coverage has an include": {
+			files: map[string]string{
+				"pyproject.toml":     "[tool.pytest.ini_options]\nfilterwarnings = [\"error\"]\n[tool.coverage.run]\ninclude = [\"calc/*\"]\n",
+				"calc/__init__.py":   "",
+				"calc/signs.py":      mathModule,
+				"tests/test_calc.py": test,
+			},
+			want: []*coverage.PackageCoverage{{PackagePath: "calc/signs.py", Coverage: 75}},
+		},
+		"other warnings are still errors": {
+			files: map[string]string{
+				"pyproject.toml":     "[tool.pytest.ini_options]\nfilterwarnings = [\"error\"]\n",
+				"calc/__init__.py":   "",
+				"calc/signs.py":      mathModule,
+				"tests/test_calc.py": test + "\ndef test_warns():\n    import warnings\n    warnings.warn(\"old\")\n",
+			},
+			want:       []*coverage.PackageCoverage{{PackagePath: "calc/signs.py", Coverage: 75}},
+			incomplete: "1 of 2 tests failed",
+		},
 		"one test file doesn't load": {
 			files: map[string]string{
 				"calc/__init__.py":     "",
