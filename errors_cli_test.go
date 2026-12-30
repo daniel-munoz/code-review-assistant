@@ -191,7 +191,8 @@ func TestErrorsCLI_UnusualRepositories(t *testing.T) {
 		"shared hooks": {[]string{"install-hooks"}, "E406", "outside this repository", "--force"},
 	})
 
-	foreign := []string{"GIT_TEST_ASSUME_DIFFERENT_OWNER=1", "LC_ALL=de_DE.UTF-8"}
+	// Without the git config of the machine, which can trust every repository, as on GitHub's runners
+	foreign := []string{"GIT_TEST_ASSUME_DIFFERENT_OWNER=1", "LC_ALL=de_DE.UTF-8", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + os.DevNull}
 	checkErrors(t, fixtureRepo(t), foreign, map[string]errorCase{
 		"owner":          {[]string{"analyze", "--staged"}, "E402", "belongs to another user", "safe.directory"},
 		"owner, hooks":   {[]string{"install-hooks"}, "E402", "belongs to another user", "safe.directory"},
