@@ -59,10 +59,10 @@ func (cr *ConsoleReporter) printAggregateMetrics(metrics *analyzer.AggregateMetr
 
 	data := [][]string{
 		{"Average Function Length", fmt.Sprintf("%.1f lines", metrics.AverageFunctionLength)},
-		{"Function Length (95th %%ile)", fmt.Sprintf("%d lines", metrics.FunctionLengthP95)},
+		{"Function Length (95th %ile)", fmt.Sprintf("%d lines", metrics.FunctionLengthP95)},
 		{"Comment Ratio", fmt.Sprintf("%.1f%%", metrics.CommentRatio*100)},
 		{"Average Complexity", fmt.Sprintf("%.1f", metrics.AverageComplexity)},
-		{"Complexity (95th %%ile)", fmt.Sprintf("%d", metrics.ComplexityP95)},
+		{"Complexity (95th %ile)", fmt.Sprintf("%d", metrics.ComplexityP95)},
 	}
 
 	table := tablewriter.NewWriter(cr.output)
