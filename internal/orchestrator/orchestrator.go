@@ -145,7 +145,7 @@ func (o *Orchestrator) setUpLanguages(targetPath string) error {
 	lang, err := getLanguage(o.config, targetPath)
 	if err != nil {
 		if below := projectsBelow(o.config, targetPath); below != "" {
-			return problem.New(problem.NoLanguage, fmt.Sprintf("%v; it has %s", err, below), analyzeProjects).Because(err)
+			return problem.New(problem.NoLanguage, fmt.Sprintf("%v; it has %s", err, below), "name the directory of one, or use analyze --project all to analyze each one").Because(err)
 		}
 		return err
 	}
@@ -330,7 +330,7 @@ func (o *Orchestrator) analyzeProject(targetPath string) (*analyzer.AnalysisResu
 }
 
 // checkFiles is what to do when there is nothing to analyze.
-const checkFiles = "check the path, --language and the exclude patterns"
+const checkFiles = "check the path, the language and the exclude patterns"
 
 func (o *Orchestrator) noFilesError(targetPath string) error {
 	if o.runs != nil {

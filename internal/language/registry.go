@@ -88,7 +88,7 @@ func DetectLanguage(projectPath string) (Language, error) {
 		return nil, problem.New(problem.NoLanguage, message+": it is a file", "analyze the directory that it is in")
 	}
 	return nil, problem.New(problem.NoLanguage, message+": no supported manifest files found",
-		"choose one with --language, or add its manifest file, such as go.mod, requirements.txt, package.json or pom.xml")
+		"choose one with analyze --language, or language in the config file, or add its manifest file, such as go.mod, requirements.txt, package.json or pom.xml")
 }
 
 // DetectLanguages returns every language with a manifest file in the project

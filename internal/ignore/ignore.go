@@ -142,7 +142,7 @@ func (l *List) read() ([]byte, error) {
 		return nil, nil
 	}
 	if err != nil {
-		err = problem.Unreadable(problem.BadIgnoreList, l.path, l.path, "use --no-ignore to run without it", err)
+		err = problem.Unreadable(problem.BadIgnoreList, l.path, l.path, "use analyze --no-ignore to run without it", err)
 	}
 	return content, err
 }
@@ -157,7 +157,7 @@ func (l *List) parse(content []byte) ([]Entry, error) {
 		mistake := problem.YAMLMistakes(content, err)[0]
 		return nil, &problem.Error{
 			Code: problem.BadIgnoreList, Message: fmt.Sprintf("%s:%d: %s", l.path, mistake.Line, mistake.Text), Lines: problem.Quote(content, mistake.Line), Cause: err,
-			Fix: cmp.Or(mistake.Fix, "correct the entry") + ", or use --no-ignore to run without the file",
+			Fix: cmp.Or(mistake.Fix, "correct the entry") + ", or use analyze --no-ignore to run without the file",
 		}
 	}
 	return file.Ignore, nil

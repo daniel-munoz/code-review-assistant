@@ -88,7 +88,7 @@ There is no preset with this name, or the preset file can't be read or has setti
 
 The `.cra-ignore` file can't be read or has an entry that isn't valid. Each entry needs at least a `type`.
 
-**Fix:** Correct the line in the message, or use `--no-ignore` to run without the file.
+**Fix:** Correct the line in the message, or use `analyze --no-ignore` to run without the file. `review` needs the file to be valid.
 
 ## The project
 
@@ -96,7 +96,7 @@ The `.cra-ignore` file can't be read or has an entry that isn't valid. Each entr
 
 CRA finds the language of a project by its manifest file, such as `go.mod`, `requirements.txt`, `package.json` or `pom.xml`, and the directory has none.
 
-**Fix:** Name the language with `--language`. If the projects are in directories below this one, use `--project all`.
+**Fix:** Name the language with `analyze --language`, or with `language` in the config file, which `trends` uses too. If the projects are in directories below this one, give the directory of one, or use `analyze --project all`.
 
 ### CRA-E302
 

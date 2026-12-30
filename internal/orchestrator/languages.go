@@ -18,9 +18,6 @@ import (
 	"github.com/daniel-munoz/code-review-assistant/internal/status"
 )
 
-// analyzeProjects is what to do with projects below the target.
-const analyzeProjects = "use --project all to analyze each one from its own directory"
-
 // AllLanguages is the --language value for a run over every language.
 const AllLanguages = "all"
 

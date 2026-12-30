@@ -114,7 +114,7 @@ func TestProjectsCLI_Errors(t *testing.T) {
 
 	res := runCRA(t, dir)
 	assert.Equal(t, 3, res.exitCode)
-	assert.Contains(t, res.stderr, "use --project all")
+	assert.Contains(t, res.stderr, "use analyze --project all")
 
 	res = runCRA(t, dir, "--project", "nope")
 	assert.Equal(t, 3, res.exitCode)

@@ -134,7 +134,7 @@ func TestErrorsCLI_Configuration(t *testing.T) {
 	home := []string{"HOME=" + t.TempDir()}
 	require.Zero(t, craCommand(t, dir, home, "init").exitCode)
 	checkErrors(t, dir, home, map[string]errorCase{
-		"ignore list": {[]string{"analyze"}, "E205", ".cra-ignore:2: an entry needs a type", "--no-ignore"},
+		"ignore list": {[]string{"analyze"}, "E205", ".cra-ignore:2: an entry needs a type", "analyze --no-ignore"},
 		"init again":  {[]string{"init"}, "E505", "config file already exists at", "--force"},
 	})
 }
@@ -153,7 +153,7 @@ func TestErrorsCLI_ProjectAndGit(t *testing.T) {
 
 	checkErrors(t, writeMonorepo(t), nil, map[string]errorCase{
 		"project":  {[]string{"analyze", "--project=workr"}, "E303", `no project named "workr"`, "worker"},
-		"below it": {[]string{"analyze"}, "E301", "it has 3 projects below it", "use --project all"},
+		"below it": {[]string{"analyze"}, "E301", "it has 3 projects below it", "use analyze --project all"},
 	})
 
 	dir := fixtureRepo(t)
@@ -197,6 +197,22 @@ func TestErrorsCLI_UnusualRepositories(t *testing.T) {
 		"owner":          {[]string{"analyze", "--staged"}, "E402", "belongs to another user", "safe.directory"},
 		"owner, hooks":   {[]string{"install-hooks"}, "E402", "belongs to another user", "safe.directory"},
 		"owner, commits": {[]string{"trends", "--commits=3"}, "E402", "belongs to another user", "safe.directory"},
+	})
+}
+
+// trends has fewer flags than analyze, so a fix has to say whose flag it means.
+func TestErrorsCLI_FixesForOtherCommands(t *testing.T) {
+	repo := func(dir string) string {
+		gitCLI(t, dir, "init", "-q")
+		gitCLI(t, dir, "add", "-A")
+		gitCLI(t, dir, "commit", "-q", "-m", "initial", "--allow-empty")
+		return dir
+	}
+	checkErrors(t, repo(t.TempDir()), nil, map[string]errorCase{
+		"language": {[]string{"trends", "--commits=1"}, "E301", "could not detect language", "analyze --language, or language in the config file"},
+	})
+	checkErrors(t, repo(writeMonorepo(t)), nil, map[string]errorCase{
+		"projects": {[]string{"trends", "--commits=1"}, "E301", "below it", "name the directory of one, or use analyze --project all"},
 	})
 }
 

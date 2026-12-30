@@ -251,7 +251,7 @@ func (o *Orchestrator) noteProjectsBelow(targetPath string) {
 		return
 	}
 	if below := projectsBelow(o.config, targetPath); below != "" {
-		fmt.Fprintf(o.errOut(), "Note: this directory has %s; %s\n", below, analyzeProjects)
+		fmt.Fprintf(o.errOut(), "Note: this directory has %s; use --project all to analyze each one from its own directory\n", below)
 	}
 }
 
