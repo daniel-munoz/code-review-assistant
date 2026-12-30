@@ -18,7 +18,7 @@ to provide actionable insights about code quality, complexity, and maintainabili
 
 It helps developers identify technical debt, track metrics, and maintain
 high code quality standards.`,
-	Version: "1.6.0",
+	Version: "1.7.0-beta",
 
 	// Execute prints the errors. The help for every flag would only bury them.
 	SilenceErrors: true,
