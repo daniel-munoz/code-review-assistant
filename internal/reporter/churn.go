@@ -2,7 +2,6 @@ package reporter
 
 import (
 	"fmt"
-	"os"
 	"strconv"
 	"strings"
 
@@ -66,17 +65,17 @@ func (cr *ConsoleReporter) printChurn(report *analyzer.ChurnReport) {
 	if report == nil {
 		return
 	}
-	defer fmt.Println()
-	fmt.Printf("CODE CHURN (%s)\n", churnPeriod(report))
-	fmt.Println(strings.Repeat("-", ruleWidth))
-	printPlainTable(churnTotals(report))
-	fmt.Println()
+	defer fmt.Fprintln(cr.output)
+	fmt.Fprintf(cr.output, "CODE CHURN (%s)\n", churnPeriod(report))
+	fmt.Fprintln(cr.output, strings.Repeat("-", ruleWidth))
+	cr.printPlainTable(churnTotals(report))
+	fmt.Fprintln(cr.output)
 	if len(report.TopFiles) == 0 {
-		fmt.Println(noChurn)
+		fmt.Fprintln(cr.output, noChurn)
 		return
 	}
 
-	fmt.Println("Highest churn for their size:")
+	fmt.Fprintln(cr.output, "Highest churn for their size:")
 	rows := make([][]string, 0, len(report.TopFiles))
 	for i, file := range report.TopFiles {
 		rows = append(rows, []string{
@@ -88,12 +87,12 @@ func (cr *ConsoleReporter) printChurn(report *analyzer.ChurnReport) {
 			"-" + formatNumber(file.LinesRemoved),
 		})
 	}
-	printPlainTable(rows)
+	cr.printPlainTable(rows)
 }
 
 // printPlainTable prints rows in columns, without a header.
-func printPlainTable(rows [][]string) {
-	table := tablewriter.NewWriter(os.Stdout)
+func (cr *ConsoleReporter) printPlainTable(rows [][]string) {
+	table := tablewriter.NewWriter(cr.output)
 	table.SetAutoWrapText(false)
 	table.SetBorder(false)
 	table.SetColumnSeparator("")

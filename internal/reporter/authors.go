@@ -108,13 +108,13 @@ func (cr *ConsoleReporter) printContributors(report *analyzer.AuthorReport) {
 	}
 	cr.printBreakdown(breakdown{Title: contributorTitle(report), Columns: contributorColumns(), Rows: rows})
 	if more > 0 {
-		fmt.Println(moreAuthors(more))
+		fmt.Fprintln(cr.output, moreAuthors(more))
 	}
-	fmt.Println()
+	fmt.Fprintln(cr.output)
 	for _, fact := range contributorFacts(report) {
-		fmt.Println(fact)
+		fmt.Fprintln(cr.output, fact)
 	}
-	fmt.Println()
+	fmt.Fprintln(cr.output)
 }
 
 func (mr *MarkdownReporter) writeContributors(report *analyzer.AuthorReport) {

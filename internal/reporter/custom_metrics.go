@@ -185,27 +185,27 @@ func (cr *ConsoleReporter) printCustomMetrics(metrics []*analyzer.CustomMetric) 
 	if len(metrics) == 0 {
 		return
 	}
-	fmt.Println("CUSTOM METRICS")
-	fmt.Println(strings.Repeat("-", ruleWidth))
+	fmt.Fprintln(cr.output, "CUSTOM METRICS")
+	fmt.Fprintln(cr.output, strings.Repeat("-", ruleWidth))
 	for i, metric := range newCustomMetrics(metrics) {
 		if i > 0 {
-			fmt.Println()
+			fmt.Fprintln(cr.output)
 		}
-		fmt.Printf("%s: %s\n", metric.Title, metric.Description)
+		fmt.Fprintf(cr.output, "%s: %s\n", metric.Title, metric.Description)
 		if metric.Limit != "" {
-			fmt.Println(metric.Limit)
+			fmt.Fprintln(cr.output, metric.Limit)
 		}
 		if metric.Total != nil {
-			fmt.Println(metric.Total.Value)
+			fmt.Fprintln(cr.output, metric.Total.Value)
 		}
 		if len(metric.Rows) > 0 {
-			printPlainTable(metric.table())
+			cr.printPlainTable(metric.table())
 		}
 		if metric.Note != "" {
-			fmt.Println(metric.Note)
+			fmt.Fprintln(cr.output, metric.Note)
 		}
 	}
-	fmt.Println()
+	fmt.Fprintln(cr.output)
 }
 
 // table returns the rows for the console.

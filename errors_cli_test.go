@@ -222,6 +222,7 @@ func TestErrorsCLI_Files(t *testing.T) {
 	quick := func(args ...string) []string { return append([]string{"analyze", "--quick"}, args...) }
 	full := []string{"analyze", "--enable-coverage=false", "--save-report"}
 	cases := map[string]errorCase{
+		"console":   {quick("-o", "file/r.txt"), "E501", "can't write to file/r.txt: not a directory", "--output-file"},
 		"json":      {quick("-f", "json", "-o", "file/r.json"), "E501", "can't write to file/r.json: not a directory", "--output-file"},
 		"markdown":  {quick("-f", "markdown", "-o", "file/r.md"), "E501", "can't write to file/r.md", "--output-file"},
 		"html":      {quick("-f", "html", "-o", "file/r.html"), "E501", "can't write to file/r.html", "--output-file"},
