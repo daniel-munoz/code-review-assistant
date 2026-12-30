@@ -77,6 +77,30 @@ func (r *reader) visitUnmovable(node *sitter.Node) {
 	r.visitChildren(node)
 }
 
+// visitType reads a type that the function declares. A class of Python or
+// JavaScript is a value like any other.
+func (r *reader) visitType(node *sitter.Node) {
+	r.forbid()
+	name := node.ChildByFieldName("name")
+	for i := uint(0); i < node.ChildCount(); i++ {
+		if child := node.Child(i); name == nil || child.Id() != name.Id() {
+			r.visit(child)
+		}
+	}
+	if name == nil {
+		return
+	}
+	if b := r.declare(r.text(name), false); b != nil {
+		b.fixed = !r.hoists()
+	}
+}
+
+func (r *reader) visitTypeName(node *sitter.Node) {
+	if b := r.resolve(r.text(node)); b != nil && b.fixed {
+		r.use(b, use{})
+	}
+}
+
 func (r *reader) visitUnfit(*sitter.Node) { r.unfit = true }
 
 // visitBranches reads an "if" or "try". Go can declare variables in front of the
@@ -86,8 +110,13 @@ func (r *reader) visitBranches(node *sitter.Node) {
 	if hasToken(node, "finally_clause") { // It runs after all the other code in here
 		r.place = place{}
 	}
+	choice := r.choice
+	if node.Kind() != "elif_clause" {
+		r.choice = len(r.branches)
+		r.branches = append(r.branches, nil)
+	}
 	r.inScope(false, func() { r.visitParts(node) })
-	r.place = outer
+	r.place, r.choice = outer, choice
 }
 
 // visitKotlinBranches reads an "if", "when" or "try", which can be a statement
@@ -99,17 +128,20 @@ func (r *reader) visitKotlinBranches(node *sitter.Node) {
 	} else if hasToken(node, "finally_block") {
 		r.place = place{value: r.place.value}
 	}
+	choice := r.choice
+	r.choice = len(r.branches)
+	r.branches = append(r.branches, nil)
 	r.inScope(false, func() {
 		for i := uint(0); i < node.ChildCount(); i++ {
 			child := node.Child(i)
 			if node.FieldNameForChild(uint32(i)) == "condition" || child.Kind() == "when_subject" {
 				r.visit(child)
-			} else {
-				r.guarded(func() { r.visit(child) })
+			} else if branch := r.guarded(func() { r.visit(child) }); node.Kind() == "if_expression" {
+				r.addBranch(branch)
 			}
 		}
 	})
-	r.place = outer
+	r.place, r.choice = outer, choice
 }
 
 // isStatement reports whether nothing uses the value of a Kotlin expression,
@@ -302,7 +334,6 @@ func (r *reader) visitFor(node *sitter.Node) {
 			r.eachTarget(node.ChildByFieldName("left"), r.assign)
 			r.visit(node.ChildByFieldName("body"))
 		})
-		r.visit(node.ChildByFieldName("alternative"))
 	case "kotlin":
 		children := namedChildren(node)
 		if children[0].Kind() == "label" {

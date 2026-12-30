@@ -28,7 +28,8 @@ const (
 // others. It returns nil if there are none.
 func (s *Source) Extract(f Function, limits Limits) *detectors.Suggestion {
 	parts, lines, complexity := s.parts(f, limits)
-	if len(parts) == 0 {
+	isComplex := limits.Complexity > 0 && f.Complexity > limits.Complexity
+	if len(parts) == 0 || isComplex && complexity >= f.Complexity && !limits.ForLength {
 		return nil
 	}
 	suggestion := &detectors.Suggestion{Type: extractMethod, Name: "Extract Method", Message: "The new function " + parts[0].describe()}
@@ -73,6 +74,8 @@ func (r run) describe() string {
 	switch {
 	case r.returnsValue:
 		text += " The caller can return its result."
+	case r.returnsAfter:
+		text += " The caller has to return right after it."
 	case r.continues:
 		text += " Each continue in it becomes a return."
 	}

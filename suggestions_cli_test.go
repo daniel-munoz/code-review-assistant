@@ -250,3 +250,15 @@ func TestSuggestionsCLI_NoHintIfNothingFits(t *testing.T) {
 	assert.Contains(t, issueList(doc), "F high_complexity")
 	assert.Empty(t, doc.hints())
 }
+
+// The cases stay where they are, so a function without the other lines is
+// shorter and not less complex.
+func TestSuggestionsCLI_HintThatOnlyHelpsWithTheLength(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "go.mod", "module example.com/sample\n")
+	write(t, dir, "a.go", "package sample\n\nfunc F(x int) int {\n\tswitch x {\n"+
+		strings.Repeat("\tcase x + 1:\n\t\treturn x\n", 12)+"\t}\n"+strings.Repeat("\tprintln(x)\n", 30)+"\treturn 0\n}\n")
+	doc := suggestionsJSON(t, dir, "--suggestions")
+	assert.Contains(t, issueList(doc), "F high_complexity")
+	assert.Equal(t, map[string]string{"F long_function": "extract_method"}, doc.hints())
+}

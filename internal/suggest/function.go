@@ -48,6 +48,18 @@ func (s *Source) find(line, end int) *sitter.Node {
 	return node
 }
 
+// outermost returns the function around all others that the node is in, or the
+// node itself. The variables of all of them can be in the code.
+func (s *Source) outermost(node *sitter.Node) *sitter.Node {
+	found := node
+	for parent := node.Parent(); parent != nil; parent = parent.Parent() {
+		if isFunction(parent.Kind()) && !parent.HasError() {
+			found = parent
+		}
+	}
+	return found
+}
+
 func findFunction(node *sitter.Node, line, end int) *sitter.Node {
 	if isFunction(node.Kind()) && firstLine(node) == line && lastLine(node) == end {
 		return node

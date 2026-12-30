@@ -34,21 +34,28 @@ const (
 )
 
 // Limits are those that a function should stay within. 0 means no limit.
-type Limits struct{ Lines, Complexity int }
+type Limits struct {
+	Lines, Complexity int
+	ForLength         bool // A hint doesn't have to lower the complexity, also if that is too high
+}
 
 func (l Limits) allow(lines, complexity int) bool {
-	return (l.Lines <= 0 || lines <= l.Lines) && (l.Complexity <= 0 || complexity <= l.Complexity)
+	return l.allowLines(lines) && (l.Complexity <= 0 || complexity <= l.Complexity)
 }
+
+func (l Limits) allowLines(lines int) bool { return l.Lines <= 0 || lines <= l.Lines }
 
 // run is a list of statements, next to each other, that can be a function.
 type run struct {
 	span
 	first, last     int // Lines
+	closure         int // The function or lambda that has it
 	complexity      int
 	inputs, outputs []string
 	returnsError    bool
 	leaves          bool // The function around it returns right after
 	returnsValue    bool // Set if leaves, for a return with a value
+	returnsAfter    bool // Set if leaves, for a return without a value before the end
 	continues       bool
 	score           float64
 }
@@ -77,7 +84,7 @@ func (s *Source) parts(f Function, limits Limits) (parts []run, lines, complexit
 		if slices.ContainsFunc(parts, func(p run) bool { return r.first <= p.last && p.first <= r.last }) {
 			continue
 		}
-		if limits.Lines <= 0 || lines <= limits.Lines { // Only the complexity is too high
+		if limits.allowLines(lines) && !limits.ForLength { // Only the complexity is too high
 			if _, left := r.after(lines, complexity); complexity-left < minDecisions {
 				continue
 			}
@@ -101,7 +108,7 @@ type search struct {
 
 // runs returns the runs of statements that can be extracted, the best one first.
 func (s *Source) runs(node *sitter.Node, f Function, limits Limits) []run {
-	c := s.read(node)
+	c := s.read(s.outermost(node))
 	if c.unfit {
 		return nil
 	}
@@ -110,6 +117,9 @@ func (s *Source) runs(node *sitter.Node, f Function, limits Limits) []run {
 		finder.maxOutputs = maxGoOutputs
 	}
 	for _, b := range c.blocks {
+		if !b.isIn(node) {
+			continue
+		}
 		for i := range b.statements {
 			finder.from(b, i)
 		}
@@ -124,7 +134,7 @@ func (s *search) from(b *block, first int) {
 	if !s.source.startsLine(start.node) {
 		return
 	}
-	r := run{span: start.span, first: firstLine(start.node)}
+	r := run{span: start.span, first: firstLine(start.node), closure: start.closure}
 	var j jumps
 	for i, st := range b.statements[first:] {
 		r.to, r.last = st.to, lastLine(st.node)
@@ -134,8 +144,8 @@ func (s *search) from(b *block, first int) {
 		}
 		j.add(st)
 		end := b.placeOf(first + i)
-		r.leaveBy(j, st.leaves || end.last)
-		if j.canMove(r.leaves, end) && s.source.endsLine(st.node) && s.isWorthwhile(r) && s.passVariables(&r, b, j.bare) {
+		r.leaveBy(j, st.leaves, end.last)
+		if j.canMove(r.leaves, end) && s.source.endsLine(st.node) && s.isWorthwhile(r) && s.passVariables(&r, b, j.bare > 0) {
 			s.rate(&r)
 			s.found = append(s.found, r)
 		}
@@ -151,22 +161,23 @@ func (b *block) placeOf(statement int) place {
 }
 
 // leaveBy notes what the function around the run does after it.
-func (r *run) leaveBy(j jumps, leaves bool) {
-	r.leaves = leaves
-	r.returnsValue = leaves && j.returns > 0 && !j.bare
-	r.returnsError = !leaves && j.returns > 0
+func (r *run) leaveBy(j jumps, leaves, last bool) {
+	r.leaves = leaves || last
+	r.returnsValue = r.leaves && j.returns > j.bare
+	r.returnsAfter = !last && leaves && j.bare > 0 && !r.returnsValue
+	r.returnsError = !r.leaves && j.returns > 0
 	r.continues = j.continues > 0
 }
 
 // jumps are those in a run that leave it.
 type jumps struct {
-	returns, errors, continues int
-	bare, deferred             bool
+	returns, bare, errors, continues int
+	deferred                         bool
 }
 
 func (j *jumps) add(s *statement) {
 	j.returns, j.errors, j.continues = j.returns+s.returns, j.errors+s.errors, j.continues+s.continues
-	j.bare, j.deferred = j.bare || s.bareReturn, j.deferred || s.deferred
+	j.bare, j.deferred = j.bare+s.bare, j.deferred || s.deferred
 }
 
 // canMove reports whether the run does the same in a function of its own. end
@@ -194,7 +205,7 @@ func (s *search) isWorthwhile(r run) bool {
 func (s *search) passVariables(r *run, b *block, bareReturn bool) bool {
 	r.inputs, r.outputs = nil, nil
 	for _, v := range s.bindings {
-		f := v.flow(*r, b.loops)
+		f := s.flow(v, *r, b.loops)
 		if v.isBound(f, bareReturn) {
 			return false
 		}
@@ -209,9 +220,10 @@ func (s *search) passVariables(r *run, b *block, bareReturn bool) bool {
 }
 
 // isBound reports whether the code of a run has to stay in the function because
-// of a variable: a closure can change it, or a bare return or a defer can use it.
+// of a variable: a closure can change it, or a bare return or a defer can use it,
+// or it can't be passed around.
 func (b *binding) isBound(f flow, bareReturn bool) bool {
-	return b.result && (f.written || bareReturn) || f.crosses && b.shared()
+	return b.result && (f.written || bareReturn) || f.crosses && (b.fixed || b.shared()) || f.early
 }
 
 // flow is what a run does with a variable.
@@ -220,9 +232,10 @@ type flow struct {
 	crosses bool // The run uses it, and so does the code outside
 	input   bool // The run needs the value from before it
 	output  bool // The code after it needs the value from the run
+	early   bool // The run is before the declaration, or has it when code before needs it
 }
 
-func (b *binding) flow(r run, loops []*span) flow {
+func (c *code) flow(b *binding, r run, loops []*span) flow {
 	before, inside, after := b.split(r.span)
 	f := flow{written: slices.ContainsFunc(inside, isWrite)}
 	f.crosses = len(inside) > 0 && len(before)+len(after) > 0
@@ -230,20 +243,50 @@ func (b *binding) flow(r run, loops []*span) flow {
 		return f
 	}
 	f.output = f.written && !r.leaves && b.isOutput(r, loops)
-	f.input = b.isInput(r, loops, f.output)
+	declared := slices.ContainsFunc(before, isWrite)
+	switch {
+	case declared:
+		f.input = c.isInput(b, r, loops, f.output)
+	case f.written: // Here
+		f.early = b.hoisted && len(before) > 0
+	case b.hoisted || r.closure != b.closure: // The run is only called when it has its value
+		f.input = true
+	default:
+		f.early = true
+	}
 	return f
 }
 
 // isInput reports whether the run needs the value that the variable has before
 // it.
-func (b *binding) isInput(r run, loops []*span, output bool) bool {
+func (c *code) isInput(b *binding, r run, loops []*span, output bool) bool {
 	before, inside, after := b.split(r.span)
 	needed := b.reads(inside, r.span) || output && !b.sets(inside, r.span)
-	if !needed || len(before) == 0 {
+	if !needed {
 		return false
 	}
+	before = slices.DeleteFunc(slices.Clone(before), func(u use) bool { return c.excludes(b, u, r, loops) })
 	addressed := len(after) > 0 && !output // Such as "json.Unmarshal(data, &v)"
 	return hasValue(before) || addressed || b.loop(loops) != nil
+}
+
+// excludes reports whether the use is in a branch that doesn't run if the run
+// does, such as the other one of an "if". In a loop, each round can take another.
+func (c *code) excludes(b *binding, u use, r run, loops []*span) bool {
+	if u.closure != r.closure {
+		return false
+	}
+	for _, loop := range loops {
+		if loop.from < u.at && (b.wide || loop.from > b.declared()) {
+			return false
+		}
+	}
+	return slices.ContainsFunc(c.branches, func(branches []*span) bool {
+		of := func(at int) int {
+			return slices.IndexFunc(branches, func(s *span) bool { return s.from < at && at < s.to })
+		}
+		return of(u.at) >= 0 && of(r.from) >= 0 && of(u.at) != of(r.from)
+	})
 }
 
 // isOutput reports whether the value that the run writes is read later, which
@@ -268,13 +311,19 @@ func (b *binding) split(at span) (before, inside, after []use) {
 func isWrite(u use) bool { return u.write }
 
 // hasValue reports whether the uses do more than declare the variable.
-func hasValue(uses []use) bool { return len(uses) > 1 || len(uses) == 1 && !uses[0].unset }
+func hasValue(uses []use) bool {
+	declaration := slices.IndexFunc(uses, isWrite)
+	if declaration < 0 {
+		return false
+	}
+	return len(uses) > declaration+1 || !uses[declaration].unset
+}
 
 // loop returns the outermost of the loops that the variable is declared outside
 // of.
 func (b *binding) loop(loops []*span) *span {
 	for _, loop := range loops {
-		if loop.from > b.uses[0].at {
+		if loop.from > b.declared() {
 			return loop
 		}
 	}

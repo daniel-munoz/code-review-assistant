@@ -774,10 +774,10 @@ code-review-assistant analyze . --suggestions --branch=main   # only for the fil
 
 There is only a suggestion if something fits:
 
-- **Lines to extract** are statements in a row, at least 5 lines. The new function has to be within your limits for length and complexity, with at most 4 parameters and one result, or two in Go. A Go error that the lines return comes on top. CRA leaves out lines that can't move without changing what the code does, such as those with a `break` for a loop around them, a `defer` that would run too early, or a variable that a closure changes. Of what is left it prefers lines that divide the function evenly, pass few variables and are a paragraph of the code.
+- **Lines to extract** are statements in a row, at least 5 lines. The new function has to be within your limits for length and complexity, with at most 4 parameters and one result, or two in Go. A Go error that the lines return comes on top. CRA leaves out lines that can't move without changing what the code does, such as those with a `break` for a loop around them, a `defer` that would run too early, or a variable that a closure changes. If the function has to return right after the lines, the suggestion says so. Of what is left it prefers lines that divide the function evenly, pass few variables and are a paragraph of the code.
 - **Parameters** belong together if another function in the project takes at least three of them too, with the same names and types, or else if at least three names have a word in common, as in `startX`, `startY` and `startTime`. In a diff run, only functions in the changed files are compared.
 - **Conditions** are those of an `if` without `else` that has the rest of the function, or of a loop, in it.
-- A function that is both too long and too complex has the suggestion once, in the issue about its complexity.
+- A function that is both too long and too complex has the suggestion once, in the issue about its complexity. If it only makes the function shorter, it is in the issue about the length.
 - CRA reads the syntax and doesn't know types or what the code means. Look at a suggestion before you follow it, and run your tests afterwards. The sizes that it gives are estimates, because the call of the new function can take more than one line.
 - The number and severity of issues stay the same, and so does what `--fail-on` does. `analysis.suggestions: true` turns suggestions on for every run, and for [`review`](#reviewing-issues).
 
