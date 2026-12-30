@@ -40,16 +40,17 @@ func (r *CoverageRunner) RunCoverage(projectPath string, excludePatterns []strin
 		return nil, fmt.Errorf("failed to detect test runner: %w", err)
 	}
 
-	r.status.Update(fmt.Sprintf("[COVERAGE] Running tests with %s...", runner))
+	r.status.Update(fmt.Sprintf("[COVERAGE] Running tests with %s...", runner.name))
 
 	// Run tests with coverage
-	if err := r.runTestsWithCoverage(projectPath, runner); err != nil {
+	report, err := r.runTestsWithCoverage(projectPath, runner)
+	if err != nil {
 		return nil, fmt.Errorf("failed to run tests: %w", err)
 	}
 
 	// Parse coverage results
 	r.status.Update("[COVERAGE] Parsing coverage results...")
-	results, err := r.parseCoverageResults(projectPath)
+	results, err := readReport(report, projectPath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse coverage: %w", err)
 	}
@@ -102,7 +103,7 @@ func (m *manifest) testRunner() *testRunner {
 		return &testRunner{name: "npm test:coverage", command: "npm", args: []string{"run", "test:coverage"}}
 	case m.uses("vitest"):
 		// --reporter and --outputFile are for the results of the tests, not for
-		// the coverage. The directory is where findCoverageFile looks, also if
+		// the coverage. The directory is where findReports looks, also if
 		// the project's own settings have another one. Without reportOnFailure,
 		// one failing test leaves no coverage at all.
 		return &testRunner{name: "vitest", command: "npx", args: []string{
@@ -117,8 +118,9 @@ func (m *manifest) testRunner() *testRunner {
 	return nil
 }
 
-// runTestsWithCoverage executes the test runner with coverage enabled.
-func (r *CoverageRunner) runTestsWithCoverage(projectPath string, runner *testRunner) error {
+// runTestsWithCoverage executes the test runner with coverage enabled, and
+// returns the path of the report that it wrote.
+func (r *CoverageRunner) runTestsWithCoverage(projectPath string, runner *testRunner) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), r.timeout)
 	defer cancel()
 
@@ -126,122 +128,24 @@ func (r *CoverageRunner) runTestsWithCoverage(projectPath string, runner *testRu
 	cmd.Dir = projectPath
 	cmd.Env = append(os.Environ(), "CI=true") // Ensures non-interactive mode
 
+	before := findReports(projectPath)
 	done := logging.Command("coverage", cmd)
 	output, err := cmd.CombinedOutput()
 	done(err)
 	if errors.Is(err, exec.ErrNotFound) {
-		return coverage.ToolError(err, runner.command, "Node.js", "https://nodejs.org/")
+		return "", coverage.ToolError(err, runner.command, "Node.js", "https://nodejs.org/")
 	}
-	if err != nil {
-		if ctx.Err() == context.DeadlineExceeded {
-			return fmt.Errorf("test timeout exceeded")
-		}
-		// Tests might fail but still produce coverage - check for coverage file
-		coveragePath := r.findCoverageFile(projectPath)
-		if coveragePath == "" {
-			return fmt.Errorf("tests failed and no coverage produced: %s", string(output))
-		}
-		// Coverage file exists, continue parsing
+	if ctx.Err() == context.DeadlineExceeded {
+		return "", fmt.Errorf("test timeout exceeded")
 	}
 
-	return nil
-}
-
-// findCoverageFile locates the coverage summary JSON file.
-func (r *CoverageRunner) findCoverageFile(projectPath string) string {
-	// Common coverage file locations
-	candidates := []string{
-		filepath.Join(projectPath, "coverage", "coverage-summary.json"),
-		filepath.Join(projectPath, "coverage", "coverage-final.json"),
-		filepath.Join(projectPath, ".coverage", "coverage-summary.json"),
+	// Tests that fail can still measure coverage
+	report := findReports(projectPath).newSince(before)
+	switch {
+	case report != "":
+		return report, nil
+	case err != nil:
+		return "", fmt.Errorf("tests failed and no coverage produced: %s", output)
 	}
-
-	for _, path := range candidates {
-		if _, err := os.Stat(path); err == nil {
-			return path
-		}
-	}
-
-	return ""
-}
-
-// parseCoverageResults reads and parses the coverage JSON file.
-func (r *CoverageRunner) parseCoverageResults(projectPath string) ([]*coverage.PackageCoverage, error) {
-	coveragePath := r.findCoverageFile(projectPath)
-	if coveragePath == "" {
-		return nil, fmt.Errorf("coverage file not found")
-	}
-
-	data, err := os.ReadFile(coveragePath)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read coverage file: %w", err)
-	}
-
-	// Jest/Vitest coverage-summary.json format
-	var coverageData map[string]struct {
-		Lines struct {
-			Total   int     `json:"total"`
-			Covered int     `json:"covered"`
-			Skipped int     `json:"skipped"`
-			Pct     float64 `json:"pct"`
-		} `json:"lines"`
-		Statements struct {
-			Total   int     `json:"total"`
-			Covered int     `json:"covered"`
-			Skipped int     `json:"skipped"`
-			Pct     float64 `json:"pct"`
-		} `json:"statements"`
-		Functions struct {
-			Total   int     `json:"total"`
-			Covered int     `json:"covered"`
-			Skipped int     `json:"skipped"`
-			Pct     float64 `json:"pct"`
-		} `json:"functions"`
-		Branches struct {
-			Total   int     `json:"total"`
-			Covered int     `json:"covered"`
-			Skipped int     `json:"skipped"`
-			Pct     float64 `json:"pct"`
-		} `json:"branches"`
-	}
-
-	if err := json.Unmarshal(data, &coverageData); err != nil {
-		return nil, fmt.Errorf("failed to parse coverage JSON: %w", err)
-	}
-
-	var results []*coverage.PackageCoverage
-
-	for filePath, cov := range coverageData {
-		// Skip the "total" entry
-		if filePath == "total" {
-			continue
-		}
-
-		// Make path relative to project
-		relPath, err := filepath.Rel(projectPath, filePath)
-		if err != nil {
-			relPath = filePath
-		}
-
-		// Use statement coverage as the primary metric (most common)
-		coveragePct := cov.Statements.Pct
-		if coveragePct == 0 && cov.Lines.Pct > 0 {
-			coveragePct = cov.Lines.Pct
-		}
-
-		results = append(results, &coverage.PackageCoverage{
-			PackagePath: relPath,
-			Coverage:    coveragePct,
-		})
-	}
-
-	// If we have a total, add it as a summary
-	if total, ok := coverageData["total"]; ok {
-		results = append([]*coverage.PackageCoverage{{
-			PackagePath: coverage.Total,
-			Coverage:    total.Statements.Pct,
-		}}, results...)
-	}
-
-	return results, nil
+	return "", fmt.Errorf("%s wrote no coverage report (%s or %s)", runner.name, summaryReport, detailedReport)
 }
