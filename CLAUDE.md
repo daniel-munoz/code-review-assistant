@@ -49,6 +49,7 @@ A run goes `cmd` → `orchestrator` → language provider (parse) → `analyzer`
 | `internal/source/` | Reads the files to analyze, with staged content in place of the disk for `--staged` |
 | `internal/hooks/` | Git hook scripts and their installer |
 | `internal/git/`, `internal/parallel/`, `internal/status/` | Git diff, metadata, history (for churn and authors), blame, people and past commits, worker pool, live progress |
+| `internal/logging/` | The debug log of `--log-level` and `--log-file`. A nil `*Logger` is off |
 | `internal/watch/`, `internal/notify/` | File changes with debounce, and desktop notifications, for `--watch` |
 | `testdata/` | Fixtures per language (Go is in `sample/`, several languages together in `polyglot/`) |
 
@@ -64,6 +65,7 @@ Detectors are written per language because each works on its own AST.
    - **Go:** implement `Detector` in a new file in `internal/analyzer/detectors/` and add it to `NewRegistry` in `detector.go`.
    - **Other languages:** add a function to `internal/language/<lang>/detectors.go` and call it from that file's `RunDetectors` flow.
 2. Return `detectors.Issue` values with a snake_case `Type`. Reuse the existing type if another language already has the same check. For an issue about a whole function, set `EndLine` too: `--changed-lines` needs it to match edits in the body.
+   Call the check through `timings.Run`, which gives it a time in the debug log. Go detectors get that from the registry.
 3. For a new issue type, add it to `BuiltinIssueTypes` in `internal/constants/issue_types.go` (custom rules can't use those names), to `sarifRuleCatalog` in `internal/reporter/sarif.go` (rule IDs must stay stable across releases) and to the label maps in `console_formatters.go` and `html_data.go`.
 4. For a new setting, add:
    - the default in `internal/constants/thresholds.go`

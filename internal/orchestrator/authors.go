@@ -40,6 +40,7 @@ func (o *Orchestrator) addAuthors(result *analyzer.AnalysisResult, targetPath st
 		return
 	}
 	o.status.Update("[AUTHORS] Reading the git history...")
+	defer o.log.Phase("authors")()
 	if err == nil {
 		err = o.readAuthorHistory(targetPath)
 	}

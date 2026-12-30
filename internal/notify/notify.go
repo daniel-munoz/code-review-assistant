@@ -7,6 +7,8 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+
+	"github.com/daniel-munoz/code-review-assistant/internal/logging"
 )
 
 const currentOS = runtime.GOOS
@@ -63,7 +65,10 @@ func Send(title, text string) error {
 	c := commandFor(currentOS, title, text)
 	cmd := exec.Command(c.name, c.args...)
 	cmd.Env = append(os.Environ(), c.env...)
-	if out, err := cmd.CombinedOutput(); err != nil {
+	done := logging.Command("notify", cmd)
+	out, err := cmd.CombinedOutput()
+	done(err)
+	if err != nil {
 		return fmt.Errorf("%s: %w: %s", c.name, err, out)
 	}
 	return nil

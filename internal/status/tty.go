@@ -4,6 +4,7 @@ import (
 	"os"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
+	"github.com/daniel-munoz/code-review-assistant/internal/logging"
 	"golang.org/x/term"
 )
 
@@ -20,13 +21,14 @@ func IsTTY(fd uintptr) bool {
 //
 // Logic:
 //  1. If QuietMode is true: return SilentReporter
-//  2. If ShowStatus is true: return TTYReporter (force enable)
-//  3. If OutputFile is set: return SilentReporter (output redirected)
-//  4. If stderr is a TTY: return TTYReporter
-//  5. Otherwise: return SilentReporter (piped/redirected)
+//  2. If the log goes to stderr: return SilentReporter, since they would overwrite each other
+//  3. If ShowStatus is true: return TTYReporter (force enable)
+//  4. If OutputFile is set: return SilentReporter (output redirected)
+//  5. If stderr is a TTY: return TTYReporter
+//  6. Otherwise: return SilentReporter (piped/redirected)
 func NewReporter(cfg *config.OutputConfig) Reporter {
 	// Explicit disable via --quiet flag
-	if cfg.QuietMode {
+	if cfg.QuietMode || logging.Default().OnStderr() {
 		return NewSilentReporter()
 	}
 

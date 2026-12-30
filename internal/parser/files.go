@@ -20,6 +20,16 @@ type parseResult struct {
 type FileFilter struct {
 	Exclude    []string
 	Extensions []string
+
+	Excluded func(path string) // Called for each file and directory that matches a pattern; can be nil
+}
+
+func (f FileFilter) excludes(path, rootPath string) bool {
+	excluded := ShouldExclude(path, rootPath, f.Exclude)
+	if excluded && f.Excluded != nil {
+		f.Excluded(path)
+	}
+	return excluded
 }
 
 // ParseTree finds the files under rootPath that filter picks and parses them
@@ -47,12 +57,12 @@ func FindFiles(rootPath string, filter FileFilter) ([]string, []error) {
 			return nil
 		}
 		if info.IsDir() {
-			if ShouldExclude(path, rootPath, filter.Exclude) {
+			if filter.excludes(path, rootPath) {
 				return filepath.SkipDir
 			}
 			return nil
 		}
-		if HasMatchingExtension(path, filter.Extensions) && !ShouldExclude(path, rootPath, filter.Exclude) {
+		if HasMatchingExtension(path, filter.Extensions) && !filter.excludes(path, rootPath) {
 			paths = append(paths, path)
 		}
 		return nil

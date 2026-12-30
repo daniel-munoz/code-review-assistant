@@ -18,12 +18,16 @@ import (
 type DetectorRunner struct {
 	config   *config.AnalysisConfig
 	language *sitter.Language
+	timings  *detectors.Timings // nil unless the log needs them
 }
 
 // NewDetectorRunner creates a new detector runner for Java source code.
 func NewDetectorRunner(cfg *config.AnalysisConfig) *DetectorRunner {
 	return &DetectorRunner{config: cfg, language: sitter.NewLanguage(javalang.Language())}
 }
+
+// SetTimings implements language.TimedDetectors.
+func (r *DetectorRunner) SetTimings(timings *detectors.Timings) { r.timings = timings }
 
 // RunDetectors parses a Java file and runs all enabled detectors.
 func (r *DetectorRunner) RunDetectors(cfg *config.AnalysisConfig, file *parser.FileMetrics) []*detectors.Issue {
@@ -37,7 +41,7 @@ func (r *DetectorRunner) RunDetectors(cfg *config.AnalysisConfig, file *parser.F
 	var issues []*detectors.Issue
 	walkMethods(tree.RootNode(), content, "", func(node *sitter.Node, typeName string) {
 		m := &method{file: file.FilePath, metrics: newFunction(node, content, typeName), body: node.ChildByFieldName("body"), content: content}
-		issues = append(issues, m.detect(cfg)...)
+		issues = append(issues, m.detect(cfg, r.timings)...)
 	})
 	return issues
 }
@@ -50,15 +54,21 @@ type method struct {
 	content []byte
 }
 
-func (m *method) detect(cfg *config.AnalysisConfig) []*detectors.Issue {
-	issues := m.overLimit("too_many_parameters", "warning", "Function has too many parameters (%d)", m.metrics.Parameters, cfg.MaxParameters)
+func (m *method) detect(cfg *config.AnalysisConfig, timings *detectors.Timings) []*detectors.Issue {
+	issues := timings.Run("parameter_count", func() []*detectors.Issue {
+		return m.overLimit("too_many_parameters", "warning", "Function has too many parameters (%d)", m.metrics.Parameters, cfg.MaxParameters)
+	})
 	if m.body == nil {
 		return issues
 	}
-	issues = append(issues, m.overLimit("deep_nesting", "warning", "Function has deep nesting (depth: %d)", nestingDepth(m.body), cfg.MaxNestingDepth)...)
-	issues = append(issues, m.overLimit("too_many_returns", "info", "Function has %d return statements", countReturns(m.body), cfg.MaxReturnStatements)...)
+	issues = append(issues, timings.Run("nesting_depth", func() []*detectors.Issue {
+		return m.overLimit("deep_nesting", "warning", "Function has deep nesting (depth: %d)", nestingDepth(m.body), cfg.MaxNestingDepth)
+	})...)
+	issues = append(issues, timings.Run("return_count", func() []*detectors.Issue {
+		return m.overLimit("too_many_returns", "info", "Function has %d return statements", countReturns(m.body), cfg.MaxReturnStatements)
+	})...)
 	if cfg.DetectMagicNumbers {
-		issues = append(issues, m.magicNumbers()...)
+		issues = append(issues, timings.Run("magic_numbers", m.magicNumbers)...)
 	}
 	return issues
 }

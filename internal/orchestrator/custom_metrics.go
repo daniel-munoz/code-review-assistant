@@ -28,6 +28,7 @@ func (o *Orchestrator) addCustomMetrics(result *analyzer.AnalysisResult, targetP
 		return
 	}
 	o.status.Update("[METRICS] Calculating custom metrics...")
+	defer o.log.Phase("metrics")()
 	analyzer.AddCustomMetrics(result, o.metrics, analyzer.MetricOptions{
 		Root: targetPath, IssueFilter: o.issueFilter(result, targetPath),
 	})

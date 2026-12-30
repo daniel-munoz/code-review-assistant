@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/coverage"
+	"github.com/daniel-munoz/code-review-assistant/internal/logging"
 	"github.com/daniel-munoz/code-review-assistant/internal/status"
 )
 
@@ -83,7 +84,10 @@ func findPython(ctx context.Context, projectPath string) (string, error) {
 	for _, python := range candidates {
 		cmd := exec.CommandContext(ctx, python, "-c", "import pytest_cov")
 		cmd.Dir = projectPath
-		if cmd.Run() == nil {
+		done := logging.Command("coverage", cmd)
+		err := cmd.Run()
+		done(err)
+		if err == nil {
 			return python, nil
 		}
 	}
@@ -175,7 +179,9 @@ func (p *pytestRun) execute(ctx context.Context) error {
 	cmd.Env = append(os.Environ(), "COVERAGE_FILE="+filepath.Join(p.reportDir, ".coverage"))
 	cmd.WaitDelay = pipeDrainDelay
 
+	done := logging.Command("coverage", cmd)
 	output, err := cmd.CombinedOutput()
+	done(err)
 	p.output = string(output)
 	if errors.Is(err, exec.ErrWaitDelay) {
 		return nil // pytest succeeded, but a process that a test started is still running

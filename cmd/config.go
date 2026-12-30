@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
+	"github.com/daniel-munoz/code-review-assistant/internal/logging"
 	"github.com/spf13/cobra"
 )
 
@@ -100,9 +101,12 @@ func runConfigShow(cmd *cobra.Command, _ []string) error {
 
 // loadConfig loads the configuration and prints its warnings to stderr.
 func loadConfig(cmd *cobra.Command, preset string) (*config.Loaded, error) {
+	log := logging.Default()
+	end := log.Phase("config")
 	loaded, err := config.Load(GetConfigFile(), preset)
+	end()
 	for _, w := range loaded.Warnings {
-		fmt.Fprintf(cmd.ErrOrStderr(), "Warning: %s\n", w)
+		fmt.Fprintf(log.Copy(cmd.ErrOrStderr(), "config"), "Warning: %s\n", w)
 	}
 	if err != nil {
 		var invalid *config.InvalidError
@@ -112,5 +116,6 @@ func loadConfig(cmd *cobra.Command, preset string) (*config.Loaded, error) {
 		}
 		return nil, fmt.Errorf("failed to load configuration: %w", err)
 	}
+	log.Debug("config", "loaded", "file", loaded.File, "preset", loaded.Config.Preset)
 	return loaded, nil
 }

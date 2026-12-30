@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/daniel-munoz/code-review-assistant/internal/logging"
 )
 
 // Mode selects which change set diff-based analysis looks at.
@@ -200,7 +202,9 @@ func runGitInput(dir string, env []string, stdin io.Reader, args ...string) (str
 	cmd.Stdin = stdin
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
+	done := logging.Command("git", cmd)
 	out, err := cmd.Output()
+	done(err)
 	if err != nil {
 		return "", fmt.Errorf("%w: %s", err, strings.TrimSpace(stderr.String()))
 	}

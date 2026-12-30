@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/coverage"
+	"github.com/daniel-munoz/code-review-assistant/internal/logging"
 	"github.com/daniel-munoz/code-review-assistant/internal/status"
 )
 
@@ -142,7 +143,9 @@ func (r *CoverageRunner) runTestsWithCoverage(projectPath string, runner *testRu
 	cmd.Dir = projectPath
 	cmd.Env = append(os.Environ(), "CI=true") // Ensures non-interactive mode
 
+	done := logging.Command("coverage", cmd)
 	output, err := cmd.CombinedOutput()
+	done(err)
 	if err != nil {
 		if ctx.Err() == context.DeadlineExceeded {
 			return fmt.Errorf("test timeout exceeded")

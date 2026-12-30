@@ -19,6 +19,7 @@ func (o *Orchestrator) addBlame(result *analyzer.AnalysisResult, targetPath stri
 		return
 	}
 	o.status.Update("[BLAME] Reading who changed the code with issues...")
+	defer o.log.Phase("blame")()
 	blamer, err := git.NewBlamer(targetPath)
 	if err = cmp.Or(err, peopleErr); err != nil { // Without people, names could get into an anonymous report
 		o.note("Note: blame skipped: %v\n", err)

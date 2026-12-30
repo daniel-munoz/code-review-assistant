@@ -20,6 +20,7 @@ type JavaScriptDetectorRunner struct {
 	config      *config.AnalysisConfig
 	tsLanguage  *sitter.Language
 	tsxLanguage *sitter.Language
+	timings     *detectors.Timings // nil unless the log needs them
 }
 
 // NewDetectorRunner creates a new detector runner for JavaScript/TypeScript source code.
@@ -30,6 +31,9 @@ func NewDetectorRunner(cfg *config.AnalysisConfig) *JavaScriptDetectorRunner {
 		tsxLanguage: sitter.NewLanguage(tsts.LanguageTSX()),
 	}
 }
+
+// SetTimings implements language.TimedDetectors.
+func (r *JavaScriptDetectorRunner) SetTimings(timings *detectors.Timings) { r.timings = timings }
 
 // RunDetectors parses a JavaScript/TypeScript file and runs all enabled detectors.
 func (r *JavaScriptDetectorRunner) RunDetectors(cfg *config.AnalysisConfig, file *parser.FileMetrics) []*detectors.Issue {
@@ -83,9 +87,7 @@ func (r *JavaScriptDetectorRunner) detectFunctionIssues(cfg *config.AnalysisConf
 	var issues []*detectors.Issue
 
 	// Parameter count detector (doesn't need AST)
-	if issue := detectTooManyParameters(cfg, file, fn); issue != nil {
-		issues = append(issues, issue)
-	}
+	issues = append(issues, r.timings.RunOne("parameter_count", func() *detectors.Issue { return detectTooManyParameters(cfg, file, fn) })...)
 
 	// Find function body for AST-based detectors
 	bodyNode := findFunctionBody(root, content, fn.Name, fn.StartLine)
@@ -94,19 +96,16 @@ func (r *JavaScriptDetectorRunner) detectFunctionIssues(cfg *config.AnalysisConf
 	}
 
 	// Nesting depth detector
-	if issue := detectDeepNesting(cfg, file, fn, bodyNode); issue != nil {
-		issues = append(issues, issue)
-	}
+	issues = append(issues, r.timings.RunOne("nesting_depth", func() *detectors.Issue { return detectDeepNesting(cfg, file, fn, bodyNode) })...)
 
 	// Return count detector
-	if issue := detectTooManyReturns(cfg, file, fn, bodyNode); issue != nil {
-		issues = append(issues, issue)
-	}
+	issues = append(issues, r.timings.RunOne("return_count", func() *detectors.Issue { return detectTooManyReturns(cfg, file, fn, bodyNode) })...)
 
 	// Magic number detector
 	if cfg.DetectMagicNumbers {
-		magicIssues := detectMagicNumbers(bodyNode, content, file.FilePath, fn)
-		issues = append(issues, magicIssues...)
+		issues = append(issues, r.timings.Run("magic_numbers", func() []*detectors.Issue {
+			return detectMagicNumbers(bodyNode, content, file.FilePath, fn)
+		})...)
 	}
 
 	return issues

@@ -17,6 +17,7 @@ import (
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
 	"github.com/daniel-munoz/code-review-assistant/internal/git"
 	"github.com/daniel-munoz/code-review-assistant/internal/ignore"
+	"github.com/daniel-munoz/code-review-assistant/internal/logging"
 	"github.com/daniel-munoz/code-review-assistant/internal/monorepo"
 	"github.com/daniel-munoz/code-review-assistant/internal/status"
 	"github.com/daniel-munoz/code-review-assistant/internal/storage"
@@ -146,7 +147,7 @@ func (a *CommitAnalyzer) analyzeCommit(tree *git.Tree, commit git.Commit) (compa
 	var result *analyzer.AnalysisResult
 	err := tree.CheckOut(commit.Hash)
 	if err == nil {
-		result, err = a.analyzeDir(tree.Dir())
+		result, err = a.analyzeDir(tree.Dir(), logging.Default().With("commit", commit.Hash))
 	}
 	run := comparison.NewRun(&storage.StoredReport{
 		ID: commit.Hash, GitCommit: commit.Hash, Timestamp: commit.Time, Result: result,
@@ -157,7 +158,7 @@ func (a *CommitAnalyzer) analyzeCommit(tree *git.Tree, commit git.Commit) (compa
 }
 
 // analyzeDir returns nil if there is nothing to analyze in the directory.
-func (a *CommitAnalyzer) analyzeDir(dir string) (*analyzer.AnalysisResult, error) {
+func (a *CommitAnalyzer) analyzeDir(dir string, log *logging.Logger) (*analyzer.AnalysisResult, error) {
 	if !isDir(dir) {
 		return nil, nil
 	}
@@ -167,7 +168,7 @@ func (a *CommitAnalyzer) analyzeDir(dir string) (*analyzer.AnalysisResult, error
 			return nil, nil // An empty list would mean that projects are detected
 		}
 	}
-	o, err := New(&cfg, dir)
+	o, err := newOrchestrator(&cfg, dir, nil, log)
 	if errors.Is(err, monorepo.ErrNoProjects) || errors.Is(err, monorepo.ErrUnknownProject) {
 		return nil, nil
 	}

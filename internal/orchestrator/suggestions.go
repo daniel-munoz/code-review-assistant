@@ -14,6 +14,7 @@ func (o *Orchestrator) addSuggestions(result *analyzer.AnalysisResult) {
 		return
 	}
 	o.status.Update("[SUGGESTIONS] Looking for code to refactor...")
+	defer o.log.Phase("suggestions")()
 	analyzer.AddSuggestions(result, analyzer.SuggestionOptions{
 		Files: o.filesOf(result), Limits: o.functionLimits, Workers: o.config.Analysis.Workers,
 	})

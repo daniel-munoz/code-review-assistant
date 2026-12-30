@@ -22,6 +22,7 @@ func (o *Orchestrator) readHistory(targetPath string) {
 		return
 	}
 	o.status.Update("[CHURN] Reading the git history...")
+	defer o.log.Phase("history")()
 	opts := git.HistoryOptions{MaxCommits: cfg.ChurnMaxCommits}
 	if cfg.ChurnDays > 0 {
 		opts.Since = time.Now().Add(-time.Duration(cfg.ChurnDays) * hoursPerDay * time.Hour)

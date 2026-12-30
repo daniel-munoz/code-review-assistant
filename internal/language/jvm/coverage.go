@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/coverage"
+	"github.com/daniel-munoz/code-review-assistant/internal/logging"
 	"github.com/daniel-munoz/code-review-assistant/internal/status"
 )
 
@@ -247,7 +248,9 @@ func (r *CoverageRunner) run(projectPath string, tool buildTool) (string, error)
 	// making the timeout error arrive arbitrarily late.
 	cmd.WaitDelay = pipeDrainDelay
 
+	done := logging.Command("coverage", cmd)
 	combined, err := cmd.CombinedOutput()
+	done(err)
 	out := string(combined)
 	// With ErrWaitDelay, the build tool itself exited successfully; only an
 	// orphaned child (e.g. the Gradle daemon) held our pipe past the drain delay.

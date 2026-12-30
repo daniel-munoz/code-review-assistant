@@ -37,6 +37,7 @@ type regexRunner struct {
 	detectors language.DetectorRunner // nil when the language has none
 	rules     []regexRule
 	root      string
+	timings   *detectors.Timings // nil unless the log needs them
 }
 
 // NewRegexRunner adds the enabled rules to a language's detectors, which may be
@@ -60,6 +61,14 @@ func NewRegexRunner(runner language.DetectorRunner, rules []config.RegexRule, ro
 	return &regexRunner{detectors: runner, rules: enabled, root: root}, nil
 }
 
+// SetTimings implements language.TimedDetectors, for the rules and the detectors.
+func (r *regexRunner) SetTimings(timings *detectors.Timings) {
+	r.timings = timings
+	if timed, ok := r.detectors.(language.TimedDetectors); ok {
+		timed.SetTimings(timings)
+	}
+}
+
 // RunDetectors implements language.DetectorRunner.
 func (r *regexRunner) RunDetectors(cfg *config.AnalysisConfig, file *parser.FileMetrics) []*detectors.Issue {
 	var issues []*detectors.Issue
@@ -80,7 +89,7 @@ func (r *regexRunner) RunDetectors(cfg *config.AnalysisConfig, file *parser.File
 			}
 			text = newContent(data)
 		}
-		issues = append(issues, rule.check(file.FilePath, text)...)
+		issues = append(issues, r.timings.Run(rule.Name, func() []*detectors.Issue { return rule.check(file.FilePath, text) })...)
 	}
 	return issues
 }

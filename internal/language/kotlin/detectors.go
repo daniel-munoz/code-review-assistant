@@ -16,6 +16,7 @@ import (
 type KotlinDetectorRunner struct {
 	config   *config.AnalysisConfig
 	language *sitter.Language
+	timings  *detectors.Timings // nil unless the log needs them
 }
 
 // NewDetectorRunner creates a new detector runner for Kotlin source code.
@@ -25,6 +26,9 @@ func NewDetectorRunner(cfg *config.AnalysisConfig) *KotlinDetectorRunner {
 		language: sitter.NewLanguage(kotlinlang.Language()),
 	}
 }
+
+// SetTimings implements language.TimedDetectors.
+func (r *KotlinDetectorRunner) SetTimings(timings *detectors.Timings) { r.timings = timings }
 
 // RunDetectors parses a Kotlin file and runs all enabled detectors.
 func (r *KotlinDetectorRunner) RunDetectors(cfg *config.AnalysisConfig, file *parser.FileMetrics) []*detectors.Issue {
@@ -66,9 +70,7 @@ func (r *KotlinDetectorRunner) detectFunctionIssues(cfg *config.AnalysisConfig, 
 	var issues []*detectors.Issue
 
 	// Parameter count detector (doesn't need AST)
-	if issue := detectTooManyParameters(cfg, file, fn); issue != nil {
-		issues = append(issues, issue)
-	}
+	issues = append(issues, r.timings.RunOne("parameter_count", func() *detectors.Issue { return detectTooManyParameters(cfg, file, fn) })...)
 
 	// Find function body for AST-based detectors
 	bodyNode := findFunctionBody(root, content, fn.Name, fn.StartLine)
@@ -76,27 +78,29 @@ func (r *KotlinDetectorRunner) detectFunctionIssues(cfg *config.AnalysisConfig, 
 		return issues
 	}
 
-	if issue := detectDeepNesting(cfg, file, fn, bodyNode); issue != nil {
-		issues = append(issues, issue)
-	}
+	issues = append(issues, r.timings.RunOne("nesting_depth", func() *detectors.Issue { return detectDeepNesting(cfg, file, fn, bodyNode) })...)
 
-	if issue := detectTooManyReturns(cfg, file, fn, bodyNode); issue != nil {
-		issues = append(issues, issue)
-	}
+	issues = append(issues, r.timings.RunOne("return_count", func() *detectors.Issue { return detectTooManyReturns(cfg, file, fn, bodyNode) })...)
 
 	if cfg.DetectMagicNumbers {
-		issues = append(issues, detectMagicNumbers(bodyNode, content, file.FilePath, fn)...)
+		issues = append(issues, r.timings.Run("magic_numbers", func() []*detectors.Issue {
+			return detectMagicNumbers(bodyNode, content, file.FilePath, fn)
+		})...)
 	}
 
 	if cfg.DetectNonNullAssertions {
-		issues = append(issues, detectNonNullAssertions(file, fn, bodyNode)...)
+		issues = append(issues, r.timings.Run("non_null_assertions", func() []*detectors.Issue {
+			return detectNonNullAssertions(file, fn, bodyNode)
+		})...)
 	}
 
 	// runBlocking inside a top-level fun main is the legitimate idiom - don't flag it there.
 	// (A @JvmStatic main in a companion object is also an entry point, but rare; the
 	// top-level check is the safer default.)
 	if cfg.DetectRunBlocking && !(fn.Name == "main" && fn.ReceiverType == "") {
-		issues = append(issues, detectRunBlocking(file, fn, bodyNode, content)...)
+		issues = append(issues, r.timings.Run("run_blocking", func() []*detectors.Issue {
+			return detectRunBlocking(file, fn, bodyNode, content)
+		})...)
 	}
 
 	return issues

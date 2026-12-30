@@ -7,6 +7,7 @@ import (
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
 	"github.com/daniel-munoz/code-review-assistant/internal/ignore"
 	"github.com/daniel-munoz/code-review-assistant/internal/language"
+	"github.com/daniel-munoz/code-review-assistant/internal/logging"
 	"github.com/daniel-munoz/code-review-assistant/internal/monorepo"
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
 )
@@ -15,7 +16,7 @@ import (
 // and again with Rerun or Analyze. The language, the projects and the settings are those
 // at the start.
 func NewForWatch(cfg *config.Config, targetPath string) (*Orchestrator, error) {
-	return newOrchestrator(cfg, targetPath, newReuse())
+	return newOrchestrator(cfg, targetPath, newReuse(), logging.Default())
 }
 
 // RunStats says how much work a run was.
