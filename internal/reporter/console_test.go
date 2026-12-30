@@ -1,6 +1,8 @@
 package reporter
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer"
@@ -307,4 +309,21 @@ func TestConsoleReporter_ReportFormat(t *testing.T) {
 
 		assert.NoError(t, err, "should report all sections without error")
 	})
+}
+
+func TestReports_NameThePercentile(t *testing.T) {
+	result := &analyzer.AnalysisResult{Metrics: &analyzer.AggregateMetrics{FunctionLengthP95: 20, ComplexityP95: 6}}
+	for _, format := range []string{"console", "markdown"} {
+		t.Run(format, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "report")
+			reporter, err := NewReporter(&config.OutputConfig{Format: format, OutputFile: path})
+			require.NoError(t, err)
+			require.NoError(t, reporter.Report(result, nil))
+
+			report, err := os.ReadFile(path)
+			require.NoError(t, err)
+			assert.Contains(t, string(report), "Function Length (95th %ile)")
+			assert.Contains(t, string(report), "Complexity (95th %ile)")
+		})
+	}
 }
