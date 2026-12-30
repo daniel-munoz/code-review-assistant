@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 )
 
@@ -75,11 +76,24 @@ func find(err error) []*Error {
 	case interface{ Problem() *Error }:
 		all = append(all, e.Problem())
 	case interface{ Unwrap() []error }:
-		for _, inner := range e.Unwrap() {
-			all = append(all, find(inner)...)
-		}
+		all = findJoined(e.Unwrap())
 	case interface{ Unwrap() error }:
 		all = find(e.Unwrap())
+	}
+	return all
+}
+
+// findJoined returns the problems of errors that belong together, or nil if there
+// are none. Next to a problem, each error without one is unexpected, so that it
+// isn't lost.
+func findJoined(errs []error) []*Error {
+	isProblem := func(err error) bool { return len(find(err)) > 0 }
+	if !slices.ContainsFunc(errs, isProblem) {
+		return nil
+	}
+	var all []*Error
+	for _, err := range errs {
+		all = append(all, All(err)...)
 	}
 	return all
 }

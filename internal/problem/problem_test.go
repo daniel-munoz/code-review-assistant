@@ -47,7 +47,16 @@ func (describesItself) Problem() *Error { return New(ConfigSetting, "of its own"
 func TestAll(t *testing.T) {
 	a, b := New(BadValue, "a", "fix a"), New(BadValue, "b", "fix b")
 	assert.Equal(t, []*Error{a, b}, All(errors.Join(a, nil, fmt.Errorf("in: %w", b))))
-	assert.Equal(t, []*Error{a}, All(errors.Join(errors.New("boom"), a)), "the one with a fix is enough")
+
+	boom := errors.New("boom")
+	mixed := All(fmt.Errorf("in: %w", errors.Join(boom, a)))
+	require.Len(t, mixed, 2, "none is lost")
+	assert.Equal(t, Unexpected, mixed[0].Code)
+	assert.Equal(t, boom, mixed[0].Cause)
+	assert.Equal(t, a, mixed[1])
+	plain := fmt.Errorf("%w: %w", errors.New("outside"), boom)
+	require.Len(t, All(plain), 1)
+	assert.Contains(t, All(plain)[0].Lines[0], "outside: boom")
 	assert.Equal(t, "of its own", All(fmt.Errorf("in: %w", describesItself{errors.New("x")}))[0].Message)
 }
 
