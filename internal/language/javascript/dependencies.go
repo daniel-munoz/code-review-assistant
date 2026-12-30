@@ -51,47 +51,42 @@ func (a *DependencyAnalyzer) Analyze(files []*parser.FileMetrics) ([]*dependenci
 	var results []*dependencies.PackageDependencies
 
 	for _, pkgDir := range slices.Sorted(maps.Keys(packageFiles)) {
-		// Collect unique imports across all files in directory
-		importSet := make(map[string]bool)
-		for _, file := range packageFiles[pkgDir] {
-			for _, imp := range file.Imports {
-				importSet[imp] = true
-			}
-		}
-
-		// Categorize imports
-		var stdlibImports []string
-		var internalImports []string
-		var externalImports []string
-
-		for _, imp := range slices.Sorted(maps.Keys(importSet)) {
-			category := a.categorizeImport(imp)
-			switch category {
-			case "stdlib":
-				stdlibImports = append(stdlibImports, imp)
-			case "internal":
-				internalImports = append(internalImports, imp)
-			case "external":
-				externalImports = append(externalImports, imp)
-			}
-		}
-
-		pkgName := pkgDir
-		if pkgName == "." {
-			pkgName = "(root)"
-		}
-
-		results = append(results, &dependencies.PackageDependencies{
-			PackageName:         pkgName,
-			StdlibImports:       stdlibImports,
-			InternalImports:     internalImports,
-			ExternalImports:     externalImports,
-			TotalImports:        len(importSet),
-			ExternalImportCount: len(externalImports),
-		})
+		results = append(results, a.packageDependencies(pkgDir, packageFiles[pkgDir]))
 	}
 
 	return results, nil
+}
+
+// packageDependencies sorts the unique imports of a directory's files by where
+// they come from.
+func (a *DependencyAnalyzer) packageDependencies(pkgDir string, files []*parser.FileMetrics) *dependencies.PackageDependencies {
+	importSet := make(map[string]bool)
+	for _, file := range files {
+		for _, imp := range file.Imports {
+			importSet[imp] = true
+		}
+	}
+
+	pkgName := pkgDir
+	if pkgName == "." {
+		pkgName = "(root)"
+	}
+	result := &dependencies.PackageDependencies{
+		PackageName:  pkgName,
+		TotalImports: len(importSet),
+	}
+	for _, imp := range slices.Sorted(maps.Keys(importSet)) {
+		switch a.categorizeImport(imp) {
+		case "stdlib":
+			result.StdlibImports = append(result.StdlibImports, imp)
+		case "internal":
+			result.InternalImports = append(result.InternalImports, imp)
+		case "external":
+			result.ExternalImports = append(result.ExternalImports, imp)
+		}
+	}
+	result.ExternalImportCount = len(result.ExternalImports)
+	return result
 }
 
 // DetectCircularDependencies finds circular import chains in JavaScript/TypeScript code.
