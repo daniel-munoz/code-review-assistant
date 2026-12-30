@@ -6,6 +6,7 @@ import (
 
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer"
 	"github.com/daniel-munoz/code-review-assistant/internal/git"
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 )
 
 // addBlame adds who introduced and last changed each issue, if asked for. It
@@ -22,7 +23,7 @@ func (o *Orchestrator) addBlame(result *analyzer.AnalysisResult, targetPath stri
 	defer o.log.Phase("blame")()
 	blamer, err := git.NewBlamer(targetPath)
 	if err = cmp.Or(err, peopleErr); err != nil { // Without people, names could get into an anonymous report
-		o.note("Note: blame skipped: %v\n", err)
+		o.note("Note: blame skipped: %s\n", problem.Line(err))
 		return
 	}
 	errs := analyzer.AddBlame(result, blamer, people, cfg.Workers, func(done, total int) {

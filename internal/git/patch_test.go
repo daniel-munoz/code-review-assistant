@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -233,11 +234,11 @@ func TestPatchChanges_Errors(t *testing.T) {
 	writeFile(t, dir, "a.go", "a\nb\n")
 
 	_, err := PatchChanges(dir, filepath.Join(dir, "missing.diff"))
-	assert.ErrorContains(t, err, "--diff-file")
+	assert.Contains(t, problem.Line(err), "--diff-file")
 
 	_, err = PatchChanges(dir, writePatch(t, "--- a/a.go\n+++ b/a.go\n@@ -2 +2 @@\n-b\n+c"))
 	assert.ErrorContains(t, err, "a.go:2")
-	assert.ErrorContains(t, err, "apply the patch")
+	assert.Contains(t, problem.Line(err), "apply the patch")
 
 	_, err = PatchChanges(dir, writePatch(t, "--- a/a.go\n+++ b/a.go\n@@ -9 +9 @@\n-b\n+c"))
 	assert.ErrorContains(t, err, "a.go:9")

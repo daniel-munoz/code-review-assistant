@@ -6,6 +6,7 @@ import (
 	"math"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/formula"
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 )
 
 // CustomMetric is a number that users define with a formula. With a threshold,
@@ -89,7 +90,7 @@ func (c *ruleChecker) checkFormula(key string, metric CustomMetric) {
 	message := err.Error()
 	var unknown *formula.UnknownNameError
 	if errors.As(err, &unknown) {
-		message += suggestName(unknown.Name, unknown.Known)
+		message += problem.DidYouMean(unknown.Name, unknown.Known)
 	}
 	c.fail(key, message)
 }

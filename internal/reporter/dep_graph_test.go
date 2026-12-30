@@ -13,6 +13,7 @@ import (
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer"
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
 	"github.com/daniel-munoz/code-review-assistant/internal/dependencies"
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -53,8 +54,11 @@ func TestDepGraphReporter_NoGraph(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "graph.dot")
 	r, err := NewReporter(&config.OutputConfig{DepGraphFormat: "dot", OutputFile: out})
 	require.NoError(t, err)
-	require.ErrorContains(t, r.Report(&analyzer.AnalysisResult{}, nil), "dependency graph")
+	err = r.Report(&analyzer.AnalysisResult{}, nil)
+	require.ErrorContains(t, err, "dependency graph")
 	assert.NoFileExists(t, out)
+	assert.Equal(t, problem.NoGraph, problem.All(err)[0].Code)
+	assert.Contains(t, problem.Line(err), "see the warnings above")
 }
 
 // fakeGraphviz puts a dot command with the given script on an empty PATH.

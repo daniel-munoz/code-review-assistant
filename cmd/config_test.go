@@ -37,7 +37,7 @@ func runCRA(t *testing.T, configYAML string, args ...string) (stdout, stderr str
 		configPreset = ""
 		SetConfigFile("")
 	})
-	err = rootCmd.Execute()
+	err = Execute()
 	return out.String(), errOut.String(), err
 }
 

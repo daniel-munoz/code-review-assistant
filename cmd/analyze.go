@@ -8,6 +8,7 @@ import (
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
 	"github.com/daniel-munoz/code-review-assistant/internal/constants"
 	"github.com/daniel-munoz/code-review-assistant/internal/orchestrator"
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 	"github.com/spf13/cobra"
 )
 
@@ -211,9 +212,6 @@ func runAnalyze(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	// The flags are valid, so a usage dump would only bury the reason of a failure.
-	cmd.SilenceUsage = true
-
 	// Load and configure
 	cfg, err := loadAndMergeConfig(cmd)
 	if err != nil {
@@ -237,7 +235,7 @@ func getTargetPath(args []string) string {
 // validatePath verifies that the target path exists
 func validatePath(path string) error {
 	if _, err := os.Stat(path); os.IsNotExist(err) {
-		return fmt.Errorf("path does not exist: %s", path)
+		return problem.New(problem.PathNotFound, "path does not exist: "+path, "check the path, which is relative to the current directory unless it starts with /")
 	}
 	return nil
 }
@@ -407,7 +405,7 @@ func validateDiffFlags(cmd *cobra.Command) error {
 		{"diff-file", diffFile, "a patch file (e.g. --diff-file=patch.diff)"},
 	} {
 		if cmd.Flags().Changed(f.name) && f.value == "" {
-			return fmt.Errorf("--%s requires %s", f.name, f.needs)
+			return problem.New(problem.BadValue, fmt.Sprintf("--%s requires %s", f.name, f.needs), "give one, or leave the flag out")
 		}
 	}
 	mode, _ := diffMode()
@@ -425,11 +423,11 @@ func validateLineFlags(cmd *cobra.Command, mode string) error {
 	var err error
 	switch {
 	case changedLines && mode == "":
-		err = errors.New("--changed-lines needs a diff flag: --staged, --since, --branch or --diff-file")
+		err = problem.New(problem.FlagConflict, "--changed-lines needs a diff flag: --staged, --since, --branch or --diff-file", "add one of those")
 	case cmd.Flags().Changed("diff-context") && !changedLines:
-		err = errors.New("--diff-context needs --changed-lines")
+		err = needs("--diff-context", "--changed-lines")
 	case diffContext < 0:
-		err = errors.New("--diff-context can't be negative")
+		err = outOfRange("--diff-context", "can't be negative", "0 or more")
 	}
 	return err
 }
@@ -447,7 +445,7 @@ func validateHistoryFlags(mode string) error {
 	if mode == "" || flag == "" {
 		return nil
 	}
-	return fmt.Errorf("--%s cannot be combined with --%s: partial runs are kept out of history", flag, mode)
+	return problem.New(problem.FlagConflict, fmt.Sprintf("--%s cannot be combined with --%s: partial runs are kept out of history", flag, mode), "leave one of them out")
 }
 
 // addDiffOverrides adds diff-based analysis overrides
@@ -471,7 +469,7 @@ func addDiffOverrides(overrides map[string]interface{}) {
 func executeAnalysis(cfg *config.Config, targetPath string) error {
 	orch, err := orchestrator.New(cfg, targetPath)
 	if err != nil {
-		return fmt.Errorf("failed to create orchestrator: %w", err)
+		return err
 	}
 	defer orch.Close() // Phase 3: Close storage resources
 

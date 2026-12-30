@@ -2,7 +2,6 @@ package reporter
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -14,6 +13,7 @@ import (
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
 	"github.com/daniel-munoz/code-review-assistant/internal/dependencies"
 	"github.com/daniel-munoz/code-review-assistant/internal/logging"
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 )
 
 // DepGraphFormats lists what the dependency graph can be exported as.
@@ -47,7 +47,7 @@ func newDepGraphReporter(cfg *config.OutputConfig) (*DepGraphReporter, error) {
 	}
 	path, err := exec.LookPath("dot")
 	if err != nil {
-		return nil, errors.New("SVG export needs the dot command of Graphviz (https://graphviz.org/download/); --dep-graph-format dot works without it")
+		return nil, problem.New(problem.MissingTool, "SVG export needs the dot command of Graphviz, which was not found in PATH", "install Graphviz from https://graphviz.org/download/, or use --dep-graph-format dot")
 	}
 	r.graphviz = path
 	return r, nil
@@ -67,7 +67,7 @@ func (r *DepGraphReporter) write(content []byte) error {
 	if r.config.OutputFile != "" {
 		file, err := CreateOutputFile(r.config.OutputFile)
 		if err != nil {
-			return fmt.Errorf("failed to create output file: %w", err)
+			return CantWrite(r.config.OutputFile, err)
 		}
 		defer file.Close()
 		r.output = file
@@ -80,7 +80,7 @@ func (r *DepGraphReporter) write(content []byte) error {
 
 func (r *DepGraphReporter) render(deps *analyzer.DependencyReport) ([]byte, error) {
 	if deps == nil || deps.Graph == nil {
-		return nil, errors.New("there is no dependency graph to export")
+		return nil, problem.New(problem.NoGraph, "there is no dependency graph to export", "see the warnings above for the reason, and correct that first")
 	}
 	dot := []byte(dependencyGraphDOT(deps.Graph.Filter(r.config.DepGraphTypes)))
 	if r.config.DepGraphFormat == "svg" {

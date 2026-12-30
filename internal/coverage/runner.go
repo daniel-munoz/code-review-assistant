@@ -73,7 +73,7 @@ func (r *Runner) findPackages(projectPath string, excludePatterns []string) ([]s
 	output, err := cmd.Output()
 	done(err)
 	if err != nil {
-		return nil, fmt.Errorf("go list failed: %w", err)
+		return nil, fmt.Errorf("go list failed: %w", ToolError(err, "the go command", "Go", "https://go.dev/dl/"))
 	}
 
 	var packages []string

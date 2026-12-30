@@ -118,7 +118,8 @@ func TestProjectsCLI_Errors(t *testing.T) {
 
 	res = runCRA(t, dir, "--project", "nope")
 	assert.Equal(t, 3, res.exitCode)
-	assert.Contains(t, res.stderr, `no project named "nope" (projects: services/api, services/broken, worker)`)
+	assert.Contains(t, res.stderr, `no project named "nope"`)
+	assert.Contains(t, res.stderr, "Fix: use all, or one of services/api, services/broken, worker\n")
 	assert.Equal(t, 1, strings.Count(res.stderr, "Error:"))
 }
 

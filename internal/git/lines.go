@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 )
 
 // FileLines is the changed part of one file.
@@ -67,7 +69,7 @@ func PatchChanges(dir, patchPath string) (*ChangeSet, error) {
 	target := resolveDir(dir)
 	base, err := patchBase(target, files)
 	if err != nil {
-		return nil, fmt.Errorf("--diff-file %s: %w", patchPath, err)
+		return nil, problem.Within("--diff-file "+patchPath, err)
 	}
 	return patchChangeSet(base, target, files), nil
 }
@@ -75,11 +77,11 @@ func PatchChanges(dir, patchPath string) (*ChangeSet, error) {
 func readPatch(path string) ([]*patchFile, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("cannot read the patch for --diff-file: %w", err)
+		return nil, problem.Unreadable(problem.BadPatch, path, path, "check the path given with --diff-file", err)
 	}
 	files, err := parsePatch(string(data))
 	if err != nil {
-		return nil, fmt.Errorf("cannot parse --diff-file %s: %w", path, err)
+		return nil, problem.New(problem.BadPatch, fmt.Sprintf("--diff-file %s: %v", path, err), "create the patch with git diff > "+path).Because(err)
 	}
 	return files, nil
 }
@@ -128,7 +130,7 @@ func patchBase(target string, files []*patchFile) (string, error) {
 	rootErr = checkAllApplied(root, files)
 	switch {
 	case rootErr == nil && err == nil && hasLiveFile(files):
-		err = fmt.Errorf("ambiguous paths: the patch matches files under both %s and %s; analyze the repository root instead", root, target)
+		err = problem.New(problem.BadPatch, fmt.Sprintf("ambiguous paths: the patch matches files under both %s and %s", root, target), "analyze the repository root instead")
 	case rootErr == nil:
 		base, err = root, nil
 	case err != nil && !errors.Is(err, ErrPatchMismatch):
@@ -164,7 +166,7 @@ func checkAllApplied(base string, files []*patchFile) error {
 func (f *patchFile) checkApplied(path string) error {
 	info, err := os.Lstat(path)
 	if err != nil {
-		return fmt.Errorf("%w; apply the patch before analyzing", err)
+		return problem.New(problem.BadPatch, fmt.Sprintf("can't read %s: %s", f.path, problem.Reason(err)), applyPatch).Because(err)
 	}
 	if !info.Mode().IsRegular() {
 		return nil // symlink or submodule: never analyzed
@@ -179,11 +181,13 @@ func (f *patchFile) checkApplied(path string) error {
 func (f *patchFile) matchLines(onDisk []string) error {
 	for _, l := range f.lines {
 		if l.number < 1 || l.number > len(onDisk) || strings.TrimSuffix(onDisk[l.number-1], "\r") != l.text {
-			return fmt.Errorf("%w at %s:%d; apply the patch before analyzing", ErrPatchMismatch, f.path, l.number)
+			return problem.New(problem.BadPatch, fmt.Sprintf("%v at %s:%d", ErrPatchMismatch, f.path, l.number), applyPatch).Because(ErrPatchMismatch)
 		}
 	}
 	return nil
 }
+
+const applyPatch = "apply the patch before analyzing, or create it again if the files have changed since"
 
 // ErrPatchMismatch means a --diff-file patch doesn't match the files on disk.
 var ErrPatchMismatch = errors.New("the patch doesn't match the file on disk")

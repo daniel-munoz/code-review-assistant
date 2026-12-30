@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -18,6 +17,7 @@ import (
 	"github.com/daniel-munoz/code-review-assistant/internal/logging"
 	"github.com/daniel-munoz/code-review-assistant/internal/notify"
 	"github.com/daniel-munoz/code-review-assistant/internal/orchestrator"
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 	"github.com/daniel-munoz/code-review-assistant/internal/status"
 	"github.com/daniel-munoz/code-review-assistant/internal/watch"
 	"github.com/spf13/cobra"
@@ -51,11 +51,11 @@ func addWatchFlags(cmd *cobra.Command) {
 
 func validateWatchFlags(cmd *cobra.Command) error {
 	if watchOptions.enabled && watchOptions.debounce <= 0 {
-		return errors.New("--debounce must be more than 0")
+		return outOfRange("--debounce", "must be more than 0", "a duration, such as 500ms or 2s")
 	}
 	for _, name := range []string{"debounce", "no-clear", "notify"} {
 		if cmd.Flags().Changed(name) && !watchOptions.enabled {
-			return fmt.Errorf("--%s needs --watch", name)
+			return needs("--"+name, "--watch")
 		}
 	}
 	return nil
@@ -106,7 +106,7 @@ func newWatchOrchestrator(cfg *config.Config, targetPath string) (*orchestrator.
 	}
 	orch, err := orchestrator.NewForWatch(cfg, targetPath)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create orchestrator: %w", err)
+		return nil, err
 	}
 	return orch, nil
 }
@@ -156,7 +156,8 @@ func (s *watchSession) loop(batches <-chan []string) error {
 	}
 	for changed := range batches {
 		if err := s.run(changed); err != nil {
-			fmt.Fprintf(s.status, "Error: %v\nWaiting for changes. Press Ctrl+C to stop.\n", err)
+			problem.Print(s.status, err)
+			fmt.Fprintln(s.status, "Waiting for changes. Press Ctrl+C to stop.")
 		}
 	}
 	fmt.Fprintln(s.status, "Stopped watching.")

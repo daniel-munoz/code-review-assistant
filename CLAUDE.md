@@ -30,6 +30,7 @@ A run goes `cmd` → `orchestrator` → language provider (parse) → `analyzer`
 | `internal/language/jvm/` | What Java and Kotlin share: coverage with Gradle and Maven, JaCoCo reports, package dependencies |
 | `internal/language/treescore/` | Scores tree-sitter functions for the maintainability index. The Go parser has its own version |
 | `internal/maintainability/` | The index's formula, token counter and categories |
+| `internal/problem/` | Errors for the user: message, code and fix, "did you mean", and mistakes in YAML |
 | `internal/parser/` | Shared file metrics and exclude patterns, plus the Go parser |
 | `internal/monorepo/` | Finds the projects of a repository for `--project`, and rebases exclude patterns to them |
 | `internal/analyzer/` | Applies thresholds, aggregates metrics, collects issues |
@@ -56,6 +57,16 @@ A run goes `cmd` → `orchestrator` → language provider (parse) → `analyzer`
 With `--language all` or `--project all`, each language of each project gets its own pipeline and `internal/analyzer/combine.go` merges the results. A new field in `AnalysisResult`, or in one of its reports, has to be merged there too, unless it is added to the merged result, like blame, authors and duplicates.
 
 Tests sit next to the code. The CLI and end-to-end tests are the `*_test.go` files in the root.
+
+## Adding an error
+
+An error that the user can fix is a `problem.Error`, with what went wrong, a code and what to do. `cmd/root.go` prints it. Any other error gets `CRA-E900` and looks like a bug to the user.
+
+1. Use `problem.New` with the closest code in `internal/problem/codes.go`, and `Because` for the original error, which only goes to the log. `problem.UnknownValue`, `Unwritable` and `Unreadable` cover the common cases.
+2. For a new code, add it to `Codes` and a section to `docs/errors.md`. Never change or reuse a code.
+3. Add a case to `errors_cli_test.go`.
+
+A notice that doesn't stop the run has no code. Print the error in it with `problem.Line`, which includes the fix.
 
 ## Adding a detector
 

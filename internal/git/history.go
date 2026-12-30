@@ -78,7 +78,7 @@ func hasCommits(dir string) bool {
 // slash at the end. It is empty for the root.
 func repoPrefix(dir string) (string, error) {
 	if _, err := exec.LookPath("git"); err != nil {
-		return "", fmt.Errorf("git was not found in PATH: %w", err)
+		return "", ErrGitNotFound
 	}
 	prefix, err := runGit(dir, "rev-parse", "--show-prefix")
 	switch {

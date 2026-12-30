@@ -45,7 +45,7 @@ func TestNewReporter(t *testing.T) {
 
 		assert.Error(t, err, "should return error for unsupported format")
 		assert.Nil(t, reporter, "reporter should be nil on error")
-		assert.Contains(t, err.Error(), "unsupported output format", "error message should indicate unsupported format")
+		assert.Contains(t, err.Error(), `invalid --format value`, "error message should indicate unsupported format")
 	})
 }
 

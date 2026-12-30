@@ -12,6 +12,7 @@ import (
 	"sync"
 	"syscall"
 
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 	"github.com/fsnotify/fsnotify"
 )
 
@@ -46,7 +47,7 @@ type Watcher struct {
 func Start(scope Scope) (*Watcher, error) {
 	notifier, err := fsnotify.NewWatcher()
 	if err != nil {
-		return nil, fmt.Errorf("can't watch files: %w", err)
+		return nil, problem.New(problem.CantWatch, "can't watch files: "+problem.Reason(err), "close other programs that watch files, or run analyze without --watch").Because(err)
 	}
 	w := &Watcher{
 		scope:   scope,
@@ -149,7 +150,7 @@ func (w *Watcher) addTree(root string) ([]string, error) {
 	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 		switch {
 		case err != nil && path == root:
-			return fmt.Errorf("can't watch %s: %w", path, err)
+			return problem.New(problem.CantWatch, fmt.Sprintf("can't watch %s: %s", path, problem.Reason(err)), "check the path and its permissions").Because(err)
 		case err != nil:
 			return nil // The analysis warns of what it can't read
 		case !entry.IsDir():
@@ -174,12 +175,17 @@ func (w *Watcher) add(dir string) error {
 		w.mu.Unlock()
 	case errors.Is(err, fs.ErrNotExist), errors.Is(err, fs.ErrPermission):
 		err = nil // Nothing to watch there
-	case errors.Is(err, syscall.ENOSPC):
-		err = errors.New("can't watch every directory: the system's limit is reached; raise fs.inotify.max_user_watches, or exclude directories")
 	default:
-		err = fmt.Errorf("can't watch %s: %w", dir, err)
+		err = cantWatchDir(dir, err)
 	}
 	return err
+}
+
+func cantWatchDir(dir string, err error) error {
+	if errors.Is(err, syscall.ENOSPC) {
+		return problem.New(problem.CantWatch, "can't watch every directory: the system's limit is reached", "raise it with sudo sysctl fs.inotify.max_user_watches=524288, or exclude directories").Because(err)
+	}
+	return problem.New(problem.CantWatch, fmt.Sprintf("can't watch %s: %s", dir, problem.Reason(err)), "check the directory, or exclude it").Because(err)
 }
 
 // removeTree stops watching a directory and those below it. It returns false

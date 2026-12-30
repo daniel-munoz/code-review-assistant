@@ -10,6 +10,7 @@ import (
 
 	"github.com/daniel-munoz/code-review-assistant/internal/analyzer"
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -238,5 +239,5 @@ func TestSARIF_WritesOnlyTheDocumentToStdout(t *testing.T) {
 func TestNewReporter_ListsSarifInError(t *testing.T) {
 	_, err := NewReporter(&config.OutputConfig{Format: "xml"})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "sarif")
+	assert.Contains(t, problem.Line(err), "sarif")
 }

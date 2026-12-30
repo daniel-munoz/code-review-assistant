@@ -180,11 +180,11 @@ func TestDiffCLI_FlagErrors(t *testing.T) {
 		args []string
 		want string
 	}{
-		{"mutually exclusive", []string{"--staged", "--since=HEAD"}, "none of the others can be"},
+		{"mutually exclusive", []string{"--staged", "--since=HEAD"}, "can't be used together"},
 		{"history flag", []string{"--staged", "--save-report"}, "--save-report cannot be combined with --staged"},
 		{"empty since", []string{"--since="}, "--since requires a ref"},
 		{"unknown ref", []string{"--since=nope"}, `unknown ref "nope" for --since`},
-		{"diff-file with another diff flag", []string{"--staged", "--diff-file=x.diff"}, "none of the others can be"},
+		{"diff-file with another diff flag", []string{"--staged", "--diff-file=x.diff"}, "can't be used together"},
 		{"empty diff-file", []string{"--diff-file="}, "--diff-file requires a patch file"},
 		{"missing diff-file", []string{"--diff-file=nope.diff"}, "nope.diff"},
 		{"changed-lines alone", []string{"--changed-lines"}, "--changed-lines needs a diff flag"},

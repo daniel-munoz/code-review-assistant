@@ -63,7 +63,7 @@ func (hr *HTMLReporter) Report(result *analyzer.AnalysisResult, comp *comparison
 	if hr.config.OutputFile != "" {
 		file, err := hr.createOutputFile(hr.config.OutputFile)
 		if err != nil {
-			return fmt.Errorf("failed to create output file: %w", err)
+			return CantWrite(hr.config.OutputFile, err)
 		}
 		defer file.Close()
 		hr.output = file

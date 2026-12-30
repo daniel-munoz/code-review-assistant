@@ -172,8 +172,8 @@ func TestDepGraphCLI_BadFlags(t *testing.T) {
 		args []string
 		want string
 	}{
-		"unknown format":       {[]string{"--dep-graph-format", "png"}, "dot, svg"},
-		"unknown type":         {[]string{"--dep-graph-format", "dot", "--dep-graph-types", "vendor"}, "internal, external, stdlib"},
+		"unknown format":       {[]string{"--dep-graph-format", "png"}, "dot or svg"},
+		"unknown type":         {[]string{"--dep-graph-format", "dot", "--dep-graph-types", "vendor"}, "internal, external or stdlib"},
 		"types without format": {[]string{"--dep-graph-types", "external"}, "--dep-graph-format"},
 		"with a report format": {[]string{"--dep-graph-format", "dot", "-f", "json"}, "format"},
 		"quick":                {[]string{"--dep-graph-format", "dot", "--quick"}, "quick"},

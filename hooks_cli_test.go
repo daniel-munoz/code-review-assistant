@@ -205,7 +205,7 @@ func TestInstallHooks_FlagErrors(t *testing.T) {
 	dir := hookRepo(t)
 	for want, args := range map[string][]string{
 		"invalid --fail-on value": {"--fail-on=bad"},
-		"unknown hook":            {"--hook=post-commit"},
+		"invalid --hook value":    {"--hook=post-commit"},
 		"path does not exist":     {"nowhere"},
 	} {
 		out, ok := run(t, dir, "code-review-assistant", append([]string{"install-hooks"}, args...)...)

@@ -3,14 +3,13 @@ package cmd
 import (
 	"errors"
 	"fmt"
-	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
 	"time"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/logging"
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 	"github.com/spf13/cobra"
 )
 
@@ -41,8 +40,6 @@ func startLog(cmd *cobra.Command, _ []string) error {
 	}
 	log, err := logging.Open(logOptions.Options)
 	if err != nil {
-		var badFile *fs.PathError
-		cmd.SilenceUsage = errors.As(err, &badFile) // The flags are right then
 		return err
 	}
 	logging.SetDefault(log)
@@ -58,11 +55,11 @@ func validateLogFlags(cmd *cobra.Command) error {
 	var err error
 	switch {
 	case !level && !file && cmd.Flags().Changed("log-format"):
-		err = errors.New("--log-format needs --log-level or --log-file")
+		err = problem.New(problem.FlagConflict, "--log-format needs --log-level or --log-file", "add --log-file with a path, or leave --log-format out")
 	case file && logOptions.File == "":
-		err = errors.New("--log-file needs a path")
+		err = problem.New(problem.BadValue, "--log-file needs a path", "give one, such as --log-file cra.log")
 	case file && output != nil && samePath(output.Value.String(), logOptions.File):
-		err = errors.New("--log-file and --output-file are the same file")
+		err = problem.New(problem.FlagConflict, "--log-file and --output-file are the same file", "choose another path for one of them")
 	}
 	return err
 }
@@ -77,12 +74,25 @@ func finishLog(err error) {
 	}
 	var found *ExitError
 	if err != nil && !errors.As(err, &found) {
-		// Cobra has printed the error, so only a file needs it
-		fmt.Fprintf(log.Copy(io.Discard, "cra"), "Error: %v", err)
+		logProblems(log, err)
 	}
 	log.Info("cra", "finished", "duration", time.Since(logOptions.started), "exit_code", ExitCode(err))
 	logging.SetDefault(nil)
 	if err := log.Close(); err != nil {
 		fmt.Fprintf(os.Stderr, "Warning: the log is incomplete: %v\n", err)
+	}
+}
+
+// logProblems logs what was printed about an error, with its cause, which wasn't.
+func logProblems(log *logging.Logger, err error) {
+	for _, p := range problem.All(err) {
+		var attrs []any
+		if p.Code != "" {
+			attrs = append(attrs, "code", string(p.Code))
+		}
+		if p.Cause != nil {
+			attrs = append(attrs, "cause", p.Cause.Error())
+		}
+		log.Error("cra", p.Message, attrs...)
 	}
 }

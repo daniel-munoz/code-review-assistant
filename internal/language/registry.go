@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 )
 
 var (
@@ -82,7 +83,12 @@ func DetectLanguage(projectPath string) (Language, error) {
 	if languages := DetectLanguages(projectPath); len(languages) > 0 {
 		return languages[0], nil
 	}
-	return nil, fmt.Errorf("could not detect language in %s: no supported manifest files found (supported: Go, Python, JavaScript/TypeScript, Java, Kotlin)", projectPath)
+	message := "could not detect language in " + projectPath
+	if info, err := os.Stat(projectPath); err == nil && !info.IsDir() {
+		return nil, problem.New(problem.NoLanguage, message+": it is a file", "analyze the directory that it is in")
+	}
+	return nil, problem.New(problem.NoLanguage, message+": no supported manifest files found",
+		"choose one with --language, or add its manifest file, such as go.mod, requirements.txt, package.json or pom.xml")
 }
 
 // DetectLanguages returns every language with a manifest file in the project

@@ -1,8 +1,6 @@
 package cmd
 
 import (
-	"errors"
-
 	"github.com/spf13/cobra"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/constants"
@@ -20,7 +18,7 @@ func addMaintainabilityFlags(cmd *cobra.Command) {
 
 func validateMaintainabilityFlags() error {
 	if minMaintainability < 0 || minMaintainability > maintainability.MaxScore {
-		return errors.New("--min-maintainability must be between 0 and 100")
+		return outOfRange("--min-maintainability", "must be between 0 and 100", "a number from 0 to 100; 0 turns it off")
 	}
 	return nil
 }

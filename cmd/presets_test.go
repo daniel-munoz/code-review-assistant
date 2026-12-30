@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -73,7 +74,7 @@ func TestShowPreset_File(t *testing.T) {
 func TestShowPreset_Unknown(t *testing.T) {
 	_, err := runPresetCmd(t, showPresetCmd, "nope")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "available:")
+	assert.Contains(t, problem.Line(err), "use strict, standard or relaxed")
 }
 
 func TestShowPreset_RequiresOneArg(t *testing.T) {

@@ -8,13 +8,14 @@ package logging
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"os"
 	"slices"
 	"sync/atomic"
 	"time"
+
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 )
 
 // LevelTrace is below slog's own levels.
@@ -40,10 +41,10 @@ type Options struct {
 
 func (o Options) validate() error {
 	if _, ok := levels[o.Level]; !ok {
-		return fmt.Errorf("invalid --log-level value %q (want error, warn, info, debug or trace)", o.Level)
+		return problem.UnknownValue("--log-level", o.Level, Levels)
 	}
 	if !slices.Contains(Formats, o.Format) {
-		return fmt.Errorf("invalid --log-format value %q (want text or json)", o.Format)
+		return problem.UnknownValue("--log-format", o.Format, Formats)
 	}
 	return nil
 }
@@ -65,7 +66,7 @@ func Open(opts Options) (*Logger, error) {
 	if opts.File != "" {
 		file, err := os.Create(opts.File)
 		if err != nil {
-			return nil, fmt.Errorf("failed to open the log file: %w", err)
+			return nil, problem.Unwritable(opts.File, "choose another path with --log-file, in a directory that exists", err)
 		}
 		l.file = &logFile{File: file}
 		out = l.file
@@ -135,6 +136,11 @@ func (l *Logger) With(key, value string) *Logger {
 // lines that aren't.
 func (l *Logger) Enabled(level slog.Level) bool {
 	return l != nil && l.log.Enabled(context.Background(), level)
+}
+
+// Error logs why a run failed.
+func (l *Logger) Error(component, message string, attrs ...any) {
+	l.write(slog.LevelError, component, message, attrs)
 }
 
 // Info logs the course of a run. attrs are pairs of a name and a value, as in

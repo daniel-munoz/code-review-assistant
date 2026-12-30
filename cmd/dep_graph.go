@@ -4,10 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
 	"github.com/daniel-munoz/code-review-assistant/internal/dependencies"
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 	"github.com/daniel-munoz/code-review-assistant/internal/reporter"
 	"github.com/spf13/cobra"
 )
@@ -32,7 +32,7 @@ func validateDepGraphFlags(cmd *cobra.Command) error {
 		return errors.Join(validateDepGraphOptions(), validateDepGraphRun())
 	}
 	if cmd.Flags().Changed("dep-graph-types") {
-		return errors.New("--dep-graph-types needs --dep-graph-format")
+		return needs("--dep-graph-types", "--dep-graph-format")
 	}
 	return nil
 }
@@ -40,7 +40,7 @@ func validateDepGraphFlags(cmd *cobra.Command) error {
 func validateDepGraphOptions() error {
 	errs := []error{checkOption("--dep-graph-format", depGraphFormat, reporter.DepGraphFormats)}
 	if len(depGraphTypes) == 0 {
-		errs = append(errs, errors.New("--dep-graph-types can't be empty"))
+		errs = append(errs, outOfRange("--dep-graph-types", "can't be empty", problem.Or(dependencies.GraphKinds)))
 	}
 	for _, kind := range depGraphTypes {
 		errs = append(errs, checkOption("--dep-graph-types", kind, dependencies.GraphKinds))
@@ -51,7 +51,7 @@ func validateDepGraphOptions() error {
 // validateDepGraphRun rejects runs that have no graph, or that go to history.
 func validateDepGraphRun() error {
 	if mode, _ := diffMode(); mode != "" && !withDeps {
-		return fmt.Errorf("--dep-graph-format needs --with-deps when combined with --%s", mode)
+		return problem.New(problem.FlagConflict, fmt.Sprintf("--dep-graph-format needs --with-deps when combined with --%s", mode), "add --with-deps")
 	}
 	return validateHistoryFlags("dep-graph-format")
 }
@@ -60,7 +60,7 @@ func checkOption(flag, value string, options []string) error {
 	if slices.Contains(options, value) {
 		return nil
 	}
-	return fmt.Errorf("invalid %s value %q (valid: %s)", flag, value, strings.Join(options, ", "))
+	return problem.UnknownValue(flag, value, options)
 }
 
 // applyDepGraphFlags passes the flags on. The graph goes to stdout unless

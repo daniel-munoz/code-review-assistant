@@ -43,7 +43,7 @@ func (jr *JSONReporter) Report(result *analyzer.AnalysisResult, comp *comparison
 	if jr.config.OutputFile != "" {
 		file, err := jr.createOutputFile(jr.config.OutputFile)
 		if err != nil {
-			return fmt.Errorf("failed to create output file: %w", err)
+			return CantWrite(jr.config.OutputFile, err)
 		}
 		defer file.Close()
 		jr.output = file

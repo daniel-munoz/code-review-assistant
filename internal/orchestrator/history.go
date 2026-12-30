@@ -9,6 +9,7 @@ import (
 	"github.com/daniel-munoz/code-review-assistant/internal/comparison"
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
 	"github.com/daniel-munoz/code-review-assistant/internal/git"
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 	"github.com/daniel-munoz/code-review-assistant/internal/reporter"
 	"github.com/daniel-munoz/code-review-assistant/internal/storage"
 	"github.com/google/uuid"
@@ -22,7 +23,7 @@ func (o *Orchestrator) setUpHistory() error {
 		var err error
 		o.storage, err = OpenStorage(&cfg.Storage)
 		if err != nil {
-			return fmt.Errorf("failed to create storage: %w", err)
+			return err
 		}
 	}
 
@@ -58,16 +59,21 @@ func OpenStorage(cfg *config.StorageConfig) (storage.Storage, error) {
 		}
 	}
 
-	// Create backend based on type
+	var opened storage.Storage
+	var err error
 	switch cfg.Backend {
 	case "file":
-		return storage.NewFileStorage(storagePath)
+		opened, err = storage.NewFileStorage(storagePath)
 	case "sqlite":
 		// For SQLite, append database filename
-		return storage.NewSQLiteStorage(storagePath + "/history.db")
+		opened, err = storage.NewSQLiteStorage(storagePath + "/history.db")
 	default:
-		return nil, fmt.Errorf("unsupported storage backend: %s", cfg.Backend)
+		return nil, problem.UnknownValue("--storage-backend", cfg.Backend, config.Options("storage.backend"))
 	}
+	if err != nil {
+		return nil, problem.ClosedStorage(storagePath, err)
+	}
+	return opened, nil
 }
 
 // warnOfMismatch says so when the compared runs used different settings.

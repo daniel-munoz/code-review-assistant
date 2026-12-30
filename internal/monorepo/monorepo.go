@@ -11,6 +11,7 @@ import (
 
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
 	"github.com/daniel-munoz/code-review-assistant/internal/language"
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 )
 
 // Project is one project of a repository. Paths use slashes.
@@ -61,7 +62,8 @@ func Find(cfg *config.Config, root string) (*Layout, error) {
 // given name.
 func (l *Layout) Select(name string) ([]*Project, error) {
 	if len(l.Projects) == 0 {
-		return nil, fmt.Errorf(`%w: a project needs a manifest file, such as go.mod or package.json, and source files, or an entry under "projects" in the config file`, ErrNoProjects)
+		return nil, problem.New(problem.NoProjects, ErrNoProjects.Error(),
+			`a project needs source files and a manifest file, such as go.mod or package.json, or an entry under "projects" in the config file`).Because(ErrNoProjects)
 	}
 	if name == config.AllProjects {
 		return l.Projects, nil
@@ -73,7 +75,7 @@ func (l *Layout) Select(name string) ([]*Project, error) {
 		}
 		names = append(names, p.Name)
 	}
-	return nil, fmt.Errorf("%w %q (projects: %s)", ErrUnknownProject, name, strings.Join(names, ", "))
+	return nil, problem.New(problem.UnknownProject, fmt.Sprintf("%v %q%s", ErrUnknownProject, name, problem.DidYouMean(name, names)), "use all, or one of "+strings.Join(names, ", ")).Because(ErrUnknownProject)
 }
 
 // Dir returns the directory of the project.
@@ -85,7 +87,7 @@ func (f *finder) configured() ([]*Project, error) {
 	for _, entry := range f.cfg.Projects {
 		p := &Project{Name: entry.Name, Path: entry.Path, Config: entry}
 		if err := f.checkDirs(entry); err != nil {
-			return nil, fmt.Errorf("project %q: %w", p.Name, err)
+			return nil, problem.Within(fmt.Sprintf("project %q", p.Name), err)
 		}
 		projects = append(projects, p)
 	}
@@ -96,10 +98,10 @@ func (f *finder) configured() ([]*Project, error) {
 			name = f.cfg.Language
 		}
 		if err := f.setLanguages(p, name); err != nil {
-			return nil, fmt.Errorf("project %q: %w", p.Name, err)
+			return nil, problem.Within(fmt.Sprintf("project %q", p.Name), err)
 		}
 		if len(p.Languages) == 0 {
-			return nil, fmt.Errorf("project %q: no manifest file tells its language; set \"language\" for it", p.Name)
+			return nil, problem.New(problem.ConfigSetting, fmt.Sprintf("project %q: no manifest file tells its language", p.Name), `set "language" for it in the config file`)
 		}
 	}
 	return projects, nil
@@ -108,7 +110,7 @@ func (f *finder) configured() ([]*Project, error) {
 func (f *finder) checkDirs(entry config.ProjectConfig) error {
 	for _, dir := range append([]string{entry.Path}, entry.Shared...) {
 		if info, err := os.Stat(filepath.Join(f.root, dir)); err != nil || !info.IsDir() {
-			return fmt.Errorf("%s is not a directory in %s", dir, f.root)
+			return problem.New(problem.ConfigSetting, fmt.Sprintf("%s is not a directory in %s", dir, f.root), "correct the path or shared directories of the project in the config file")
 		}
 	}
 	return nil

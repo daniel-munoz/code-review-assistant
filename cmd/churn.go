@@ -48,10 +48,10 @@ type numberFlag struct {
 }
 
 // checkNumbers returns an error for the first number below the minimum.
-func checkNumbers(flags []numberFlag, minimum int, problem string) error {
+func checkNumbers(flags []numberFlag, minimum int, rule string) error {
 	for _, n := range flags {
 		if *n.value < minimum {
-			return fmt.Errorf("--%s %s", n.flag, problem)
+			return outOfRange("--"+n.flag, rule, fmt.Sprintf("%d or more", minimum))
 		}
 	}
 	return nil

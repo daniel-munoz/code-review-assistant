@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/constants"
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 	"gopkg.in/yaml.v3"
 )
 
@@ -248,7 +249,15 @@ func (s setting) checkOption(value string) string {
 			return ""
 		}
 	}
-	return fmt.Sprintf("unknown value %q (valid: %s)", value, strings.Join(options, ", "))
+	return unknownOption(value, options)
+}
+
+func unknownOption(value string, options []string) string {
+	hint := ""
+	if suggestion := problem.Closest(value, options); suggestion != "" {
+		hint = fmt.Sprintf("did you mean %s? ", suggestion)
+	}
+	return fmt.Sprintf("unknown value %q (%svalid: %s)", value, hint, strings.Join(options, ", "))
 }
 
 func (r numberRule) check(v float64) (invalid, unusual string) {

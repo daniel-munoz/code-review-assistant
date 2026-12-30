@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 	"github.com/spf13/viper"
 	"gopkg.in/yaml.v3"
 )
@@ -43,6 +44,31 @@ func (e *InvalidError) Error() string {
 		lines = append(lines, "  "+p.String())
 	}
 	return strings.Join(lines, "\n")
+}
+
+// Problem describes the error with the lines of the files that it is about.
+func (e *InvalidError) Problem() *problem.Error {
+	count := "1 setting"
+	if len(e.Problems) != 1 {
+		count = fmt.Sprintf("%d settings", len(e.Problems))
+	}
+	files := map[string][]byte{}
+	var lines []string
+	for _, p := range e.Problems {
+		content, read := files[p.File]
+		if !read && p.File != "" {
+			content, _ = os.ReadFile(p.File) // Without it, only the line is missing
+			files[p.File] = content
+		}
+		lines = append(lines, p.String())
+		if p.File != "" {
+			lines = append(lines, problem.Quote(content, p.Line)...)
+		}
+	}
+	return &problem.Error{
+		Code: problem.ConfigSetting, Message: count + " can't be used", Lines: lines, Cause: e,
+		Fix: "correct what is listed, and check it with code-review-assistant config validate",
+	}
 }
 
 // findings collects the problems of one load by severity.
@@ -237,48 +263,13 @@ func lastPart(key string) string {
 	return key[strings.LastIndex(key, ".")+1:]
 }
 
-// maxTypos is how many edits may separate a name from the one suggested for it.
-const maxTypos = 2
-
-// closest returns the setting name within maxTypos edits of name, or "".
+// closest returns the setting name that name was probably meant to be, or "".
 func closest(name string, nameOf func(setting) string) string {
 	names := make([]string, 0, len(settings))
 	for _, s := range settings {
 		names = append(names, nameOf(s))
 	}
-	return closestOf(name, names)
-}
-
-// closestOf returns the candidate within maxTypos edits of name, or "".
-func closestOf(name string, candidates []string) string {
-	best, bestDistance := "", maxTypos+1
-	for _, candidate := range candidates {
-		if d := editDistance(name, candidate); d < bestDistance {
-			best, bestDistance = candidate, d
-		}
-	}
-	return best
-}
-
-// editDistance returns the Levenshtein distance between a and b.
-func editDistance(a, b string) int {
-	row := make([]int, len(b)+1)
-	for j := range row {
-		row[j] = j
-	}
-	for i := 1; i <= len(a); i++ {
-		diagonal := row[0]
-		row[0] = i
-		for j := 1; j <= len(b); j++ {
-			substitute := diagonal
-			if a[i-1] != b[j-1] {
-				substitute++
-			}
-			diagonal = row[j]
-			row[j] = min(substitute, row[j]+1, row[j-1]+1)
-		}
-	}
-	return row[len(b)]
+	return problem.Closest(name, names)
 }
 
 // checkPreset checks the values a preset file sets.
