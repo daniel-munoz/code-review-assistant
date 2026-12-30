@@ -68,22 +68,20 @@ func All(err error) []*Error {
 }
 
 func find(err error) []*Error {
-	if found, ok := err.(*Error); ok { //nolint:errorlint // The tree is walked here
-		return []*Error{found}
-	}
-	switch wrapper := err.(type) { //nolint:errorlint // The same
+	var all []*Error
+	switch e := err.(type) { //nolint:errorlint // The tree is walked here
+	case *Error:
+		all = append(all, e)
 	case interface{ Problem() *Error }:
-		return []*Error{wrapper.Problem()}
+		all = append(all, e.Problem())
 	case interface{ Unwrap() []error }:
-		var all []*Error
-		for _, inner := range wrapper.Unwrap() {
+		for _, inner := range e.Unwrap() {
 			all = append(all, find(inner)...)
 		}
-		return all
 	case interface{ Unwrap() error }:
-		return find(wrapper.Unwrap())
+		all = find(e.Unwrap())
 	}
-	return nil
+	return all
 }
 
 // Print writes the problems in err, each with its fix and where to read more.

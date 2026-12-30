@@ -36,7 +36,7 @@ var usageErrors = []struct {
 	{regexp.MustCompile(`^bad flag syntax: (.*)$`), badFlagSyntax},
 	{regexp.MustCompile(`^flag needs an argument: (?:'(.)' in )?(-.*)$`), missingValue},
 	{regexp.MustCompile(`^invalid argument (".*") for "(?:-., )?--([\w-]+)" flag: `), badFlagValue},
-	{regexp.MustCompile(`^(?:accepts|requires) (at most|at least|between)? ?(\d+)(?: and (\d+))? arg\(s\),(?: only)? received (\d+)$`), wrongCount},
+	{regexp.MustCompile(`^(?:accepts|requires) ((?:at most |at least |between )?\d+(?: and \d+)?) arg\(s\),(?: only)? received (\d+)$`), wrongCount},
 	{regexp.MustCompile(`^if any flags in the group \[.*\] are set none of the others can be; \[(.*)\] were all set$`), exclusiveFlags},
 }
 
@@ -123,17 +123,10 @@ func badFlagValue(cmd *cobra.Command, groups []string) *problem.Error {
 }
 
 func wrongCount(cmd *cobra.Command, groups []string) *problem.Error {
-	bound, count, upper, got := groups[0], groups[1], groups[2], groups[3]
+	want, got := groups[0], groups[1]
 	noun := "arguments"
-	if count == "1" && upper == "" {
+	if want == "1" || want == "at most 1" || want == "at least 1" {
 		noun = "argument"
-	}
-	want := count
-	if upper != "" {
-		want += " and " + upper
-	}
-	if bound != "" {
-		want = bound + " " + want
 	}
 	return problem.New(problem.BadArguments, fmt.Sprintf("%s takes %s %s, got %s", nameOf(cmd), want, noun, got), seeHelp(cmd, "how to use it"))
 }

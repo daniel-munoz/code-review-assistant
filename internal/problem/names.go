@@ -38,6 +38,7 @@ func DidYouMean(name string, candidates []string) string {
 // editDistance returns how many letters to add, remove or replace, or pairs of
 // neighbors to swap, to get from a to b.
 func editDistance(a, b string) int {
+	const pair = 2
 	rows := make([][]int, len(a)+1)
 	for i := range rows {
 		rows[i] = make([]int, len(b)+1)
@@ -53,8 +54,8 @@ func editDistance(a, b string) int {
 				replace++
 			}
 			rows[i][j] = min(replace, rows[i-1][j]+1, rows[i][j-1]+1)
-			if i > 1 && j > 1 && a[i-1] == b[j-2] && a[i-2] == b[j-1] {
-				rows[i][j] = min(rows[i][j], rows[i-2][j-2]+1)
+			if i >= pair && j >= pair && a[i-1] == b[j-pair] && a[i-pair] == b[j-1] {
+				rows[i][j] = min(rows[i][j], rows[i-pair][j-pair]+1)
 			}
 		}
 	}

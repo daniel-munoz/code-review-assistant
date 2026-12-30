@@ -130,7 +130,10 @@ func fileProblem(path string, err error) error {
 	case !errors.As(err, &badSyntax):
 		return problem.Unreadable(problem.ConfigFile, "the config file "+path, path, "check the path given with --config, or create a file with code-review-assistant init", err)
 	}
+	return syntaxProblem(path, err)
+}
 
+func syntaxProblem(path string, err error) error {
 	content, readErr := os.ReadFile(path)
 	if kind := strings.ToLower(filepath.Ext(path)); readErr != nil || kind != ".yaml" && kind != ".yml" {
 		reason := strings.TrimPrefix(err.Error(), "While parsing config: ")
