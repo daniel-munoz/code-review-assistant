@@ -1,7 +1,9 @@
 package dependencies
 
 import (
+	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
@@ -22,10 +24,10 @@ func (a *Analyzer) DetectCircularDependencies(files []*parser.FileMetrics) ([]*C
 // The graph maps each package to the packages it imports. Language providers
 // build their own graph and delegate cycle detection here.
 //
-// Results are order-dependent: the algorithm reports a representative set of
-// cycles per strongly-connected component, not all simple cycles, and both
-// the reported set and each cycle's starting node depend on Go's randomized
-// map iteration order.
+// Packages that depend on each other in many ways can have more cycles than
+// anyone can list, so the result is a sample: one for each import that leads
+// back to a package that the search came from. The search goes by name, so the
+// same graph always gives the same cycles, each starting at its first name.
 func FindCycles(graph map[string][]string) []*CircularDependency {
 	return newCycleDetector(graph).findCycles()
 }
@@ -111,27 +113,20 @@ func (a *Analyzer) extractInternalImports(files []*parser.FileMetrics) []string 
 
 // cycleDetector encapsulates DFS state for cycle detection
 type cycleDetector struct {
-	graph    map[string][]string
-	visited  map[string]bool
-	recStack map[string]bool
-	path     []string
-	cycles   []*CircularDependency
+	graph   map[string][]string
+	visited map[string]bool
+	path    []string // From the start of the search to the current package
+	cycles  []*CircularDependency
 }
 
 // newCycleDetector creates a new cycle detector
 func newCycleDetector(graph map[string][]string) *cycleDetector {
-	return &cycleDetector{
-		graph:    graph,
-		visited:  make(map[string]bool),
-		recStack: make(map[string]bool),
-		path:     []string{},
-		cycles:   []*CircularDependency{},
-	}
+	return &cycleDetector{graph: graph, visited: make(map[string]bool), cycles: []*CircularDependency{}}
 }
 
-// findCycles finds all cycles in the graph using DFS
+// findCycles starts a search at each package that no other one has reached
 func (d *cycleDetector) findCycles() []*CircularDependency {
-	for node := range d.graph {
+	for _, node := range slices.Sorted(maps.Keys(d.graph)) {
 		if !d.visited[node] {
 			d.dfs(node)
 		}
@@ -140,106 +135,27 @@ func (d *cycleDetector) findCycles() []*CircularDependency {
 }
 
 // dfs performs depth-first search to detect cycles
-func (d *cycleDetector) dfs(node string) bool {
+func (d *cycleDetector) dfs(node string) {
 	d.visited[node] = true
-	d.recStack[node] = true
 	d.path = append(d.path, node)
 
-	for _, neighbor := range d.graph[node] {
+	for _, neighbor := range slices.Compact(slices.Sorted(slices.Values(d.graph[node]))) {
 		if !d.visited[neighbor] {
-			if d.dfs(neighbor) {
-				return true
-			}
-		} else if d.recStack[neighbor] {
-			d.addCycleIfNew(neighbor)
+			d.dfs(neighbor)
+		} else if start := slices.Index(d.path, neighbor); start >= 0 {
+			cycle := append(slices.Clone(d.path[start:]), neighbor) // Close the cycle
+			d.cycles = append(d.cycles, &CircularDependency{Cycle: normalizeCycle(cycle)})
 		}
 	}
 
 	d.path = d.path[:len(d.path)-1]
-	d.recStack[node] = false
-	return false
 }
 
-// addCycleIfNew extracts and adds a cycle if it's not a duplicate
-func (d *cycleDetector) addCycleIfNew(neighbor string) {
-	cycle := d.extractCycle(neighbor)
-	if cycle != nil && !isDuplicateCycle(d.cycles, cycle) {
-		d.cycles = append(d.cycles, &CircularDependency{Cycle: cycle})
-	}
-}
-
-// extractCycle extracts the cycle from the current path
-func (d *cycleDetector) extractCycle(neighbor string) []string {
-	cycleStart := -1
-	for i, p := range d.path {
-		if p == neighbor {
-			cycleStart = i
-			break
-		}
-	}
-
-	if cycleStart < 0 {
-		return nil
-	}
-
-	cycle := make([]string, len(d.path)-cycleStart)
-	copy(cycle, d.path[cycleStart:])
-	cycle = append(cycle, neighbor) // Close the cycle
-	return cycle
-}
-
-// isDuplicateCycle checks if a cycle already exists in the list
-func isDuplicateCycle(cycles []*CircularDependency, newCycle []string) bool {
-	for _, existing := range cycles {
-		if areCyclesEquivalent(existing.Cycle, newCycle) {
-			return true
-		}
-	}
-	return false
-}
-
-// areCyclesEquivalent checks if two cycles are the same (accounting for rotation)
-func areCyclesEquivalent(cycle1, cycle2 []string) bool {
-	if len(cycle1) != len(cycle2) {
-		return false
-	}
-
-	// Normalize cycles by starting from the lexicographically smallest element
-	norm1 := normalizeCycle(cycle1)
-	norm2 := normalizeCycle(cycle2)
-
-	if len(norm1) != len(norm2) {
-		return false
-	}
-
-	for i := range norm1 {
-		if norm1[i] != norm2[i] {
-			return false
-		}
-	}
-
-	return true
-}
-
-// normalizeCycle rotates the cycle to start with the smallest element
+// normalizeCycle rotates a closed cycle to start and end with the smallest element
 func normalizeCycle(cycle []string) []string {
-	if len(cycle) == 0 {
-		return cycle
-	}
-
-	minIdx := 0
-	for i := 1; i < len(cycle); i++ {
-		if cycle[i] < cycle[minIdx] {
-			minIdx = i
-		}
-	}
-
-	normalized := make([]string, len(cycle))
-	for i := range cycle {
-		normalized[i] = cycle[(minIdx+i)%len(cycle)]
-	}
-
-	return normalized
+	open := cycle[:len(cycle)-1]
+	first := slices.Index(open, slices.Min(open))
+	return append(slices.Concat(open[first:], open[:first]), open[first])
 }
 
 // FormatCycle returns a human-readable representation of a circular dependency

@@ -351,3 +351,19 @@ func TestPackageDependencies_Struct(t *testing.T) {
 		assert.Empty(t, pkg.ExternalImports)
 	})
 }
+
+func TestAnalyze_InOrder(t *testing.T) {
+	analyzer := &Analyzer{moduleName: "example.com/m"}
+	imports := []string{"example.com/m/b", "example.com/m/a", "os", "fmt", "github.com/b/b", "github.com/a/a"}
+	for range 20 {
+		results, err := analyzer.Analyze([]*parser.FileMetrics{
+			{PackageName: "c", Imports: imports}, {PackageName: "a"}, {PackageName: "b"},
+		})
+		require.NoError(t, err)
+		require.Len(t, results, 3)
+		assert.Equal(t, []string{"a", "b", "c"}, []string{results[0].PackageName, results[1].PackageName, results[2].PackageName})
+		assert.Equal(t, []string{"example.com/m/a", "example.com/m/b"}, results[2].InternalImports)
+		assert.Equal(t, []string{"fmt", "os"}, results[2].StdlibImports)
+		assert.Equal(t, []string{"github.com/a/a", "github.com/b/b"}, results[2].ExternalImports)
+	}
+}

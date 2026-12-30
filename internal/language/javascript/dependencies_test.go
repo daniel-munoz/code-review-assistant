@@ -1,6 +1,7 @@
 package javascript
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -143,94 +144,29 @@ func TestAnalyze(t *testing.T) {
 	assert.ElementsMatch(t, []string{"react", "lodash", "express"}, srcPkg.External, "should have external imports")
 }
 
-func TestCycleDetection(t *testing.T) {
-	detector := newJSCycleDetector(map[string][]string{
-		"a.ts": {"b.ts"},
-		"b.ts": {"c.ts"},
-		"c.ts": {"a.ts"}, // Creates cycle: a -> b -> c -> a
-	})
-
-	cycles := detector.findCycles()
-	require.Len(t, cycles, 1, "should detect one cycle")
-
-	// The cycle should contain a, b, c
-	assert.Len(t, cycles[0].Cycle, 4, "cycle should have 4 elements (including closing)")
-}
-
-func TestNoCycle(t *testing.T) {
-	detector := newJSCycleDetector(map[string][]string{
-		"a.ts": {"b.ts"},
-		"b.ts": {"c.ts"},
-		"c.ts": {}, // No cycle
-	})
-
-	cycles := detector.findCycles()
-	assert.Empty(t, cycles, "should not detect any cycles")
-}
-
-func TestNormalizeCycle(t *testing.T) {
-	tests := []struct {
-		name     string
-		input    []string
-		expected []string
-	}{
-		{
-			name:     "already normalized",
-			input:    []string{"a", "b", "c", "a"},
-			expected: []string{"a", "b", "c", "a"},
-		},
-		{
-			name:     "needs rotation",
-			input:    []string{"c", "a", "b", "c"},
-			expected: []string{"a", "b", "c", "a"}, // Rotates to start with 'a', closes with 'a'
-		},
-		{
-			name:     "empty",
-			input:    []string{},
-			expected: []string{},
-		},
+// The files import each other in more ways than the report has cycles.
+func TestDetectCircularDependencies_SameEveryTime(t *testing.T) {
+	const size = 8
+	dir := t.TempDir()
+	var files []*parser.FileMetrics
+	for i := range size {
+		file := &parser.FileMetrics{FilePath: filepath.Join(dir, fmt.Sprintf("m%d.ts", i))}
+		write(t, file.FilePath, "", 0o644)
+		for _, step := range []int{1, 2, 3} {
+			addImport(file, fmt.Sprintf("./m%d", (i+step)%size), false)
+		}
+		files = append(files, file)
 	}
+	analyzer, err := NewDependencyAnalyzer(dir)
+	require.NoError(t, err)
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result := normalizeCycle(tt.input)
-			assert.Equal(t, tt.expected, result)
-		})
-	}
-}
-
-func TestAreCyclesEquivalent(t *testing.T) {
-	tests := []struct {
-		name     string
-		cycle1   []string
-		cycle2   []string
-		expected bool
-	}{
-		{
-			name:     "identical",
-			cycle1:   []string{"a", "b", "c", "a"},
-			cycle2:   []string{"a", "b", "c", "a"},
-			expected: true,
-		},
-		{
-			name:     "different",
-			cycle1:   []string{"a", "b", "c", "a"},
-			cycle2:   []string{"a", "b", "d", "a"},
-			expected: false,
-		},
-		{
-			name:     "different lengths",
-			cycle1:   []string{"a", "b", "a"},
-			cycle2:   []string{"a", "b", "c", "a"},
-			expected: false,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result := areCyclesEquivalent(tt.cycle1, tt.cycle2)
-			assert.Equal(t, tt.expected, result)
-		})
+	want, err := analyzer.DetectCircularDependencies(files)
+	require.NoError(t, err)
+	require.Greater(t, len(want), 5)
+	for range 20 {
+		got, err := analyzer.DetectCircularDependencies(files)
+		require.NoError(t, err)
+		require.Equal(t, want, got)
 	}
 }
 
@@ -328,5 +264,20 @@ func TestDetectCircularDependencies_TypeImports(t *testing.T) {
 				t.Errorf("imports = %v, the report still has to list ./b", files[0].Imports)
 			}
 		})
+	}
+}
+
+func TestAnalyze_InOrder(t *testing.T) {
+	analyzer := &DependencyAnalyzer{projectPath: "/p"}
+	for range 20 {
+		results, err := analyzer.Analyze([]*parser.FileMetrics{
+			{FilePath: "/p/c/x.js", Imports: []string{"./b", "./a", "path", "fs", "react", "lodash"}}, {FilePath: "/p/a/x.js"}, {FilePath: "/p/b/x.js"},
+		})
+		require.NoError(t, err)
+		require.Len(t, results, 3)
+		assert.Equal(t, []string{"a", "b", "c"}, []string{results[0].PackageName, results[1].PackageName, results[2].PackageName})
+		assert.Equal(t, []string{"./a", "./b"}, results[2].InternalImports)
+		assert.Equal(t, []string{"fs", "path"}, results[2].StdlibImports)
+		assert.Equal(t, []string{"lodash", "react"}, results[2].ExternalImports)
 	}
 }
