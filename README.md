@@ -1143,7 +1143,8 @@ Tree-sitter based parsing with:
   `coverage-final.json`, if the run wrote it to `coverage/`). Vitest needs its
   coverage provider, such as `@vitest/coverage-v8`
 - Dependency analysis with Node.js builtin detection. `import`, `require()` and
-  `export ... from` count as imports
+  `export ... from` count as imports. An import of a directory (`./ui`, `.` or `..`)
+  loads its index file
 - Circular dependency detection. Imports and re-exports of types (`import type`,
   `export type ... from`, or `type` before every name) don't count, because TypeScript
   removes them

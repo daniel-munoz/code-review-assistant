@@ -37,6 +37,8 @@ func TestCategorizeImport(t *testing.T) {
 		{"relative current dir", "./utils", "internal"},
 		{"relative parent dir", "../components", "internal"},
 		{"deep relative", "../../lib/helpers", "internal"},
+		{"this directory", ".", "internal"},
+		{"parent directory", "..", "internal"},
 
 		// Node.js built-ins are stdlib
 		{"fs", "fs", "stdlib"},
@@ -278,6 +280,82 @@ func TestDetectCircularDependencies_TypeImports(t *testing.T) {
 			}
 		})
 	}
+}
+
+// An import loads a file first, and the index file of a directory second.
+func TestDetectCircularDependencies_DirectoryImports(t *testing.T) {
+	for name, tc := range map[string]struct {
+		files map[string]string
+		want  bool
+	}{
+		"import":             {map[string]string{"a.ts": `import { b } from "./b"`, "b/index.ts": `import { a } from "../a"`}, true},
+		"re-export":          {map[string]string{"a.ts": `export { b } from "./b"`, "b/index.ts": `export * from "../a"`}, true},
+		"require":            {map[string]string{"a.js": `const b = require("./b")`, "b/index.js": `const a = require("../a")`}, true},
+		"tsx":                {map[string]string{"a.ts": `import { b } from "./b"`, "b/index.tsx": `import { a } from "../a"`}, true},
+		"slash at the end":   {map[string]string{"a.ts": `import { b } from "./b/"`, "b/index.ts": `import { a } from "../a"`}, true},
+		"this directory":     {map[string]string{"index.ts": `import { a } from "./a"`, "a.ts": `import { i } from "."`}, true},
+		"parent directory":   {map[string]string{"index.ts": `import { a } from "./b/a"`, "b/a.ts": `import { i } from ".."`}, true},
+		"types only":         {map[string]string{"a.ts": `import type { B } from "./b"`, "b/index.ts": `import { a } from "../a"`}, false},
+		"one direction":      {map[string]string{"a.ts": `import { b } from "./b"`, "b/index.ts": `export const b = 1`}, false},
+		"no index file":      {map[string]string{"a.ts": `import { b } from "./b"`, "b/c.ts": `import { a } from "../a"`}, false},
+		"file and directory": {map[string]string{"a.ts": `import { b } from "./b"`, "b.ts": `import { a } from "./a"`, "b/index.ts": ``}, true},
+		"file wins":          {map[string]string{"a.ts": `import { b } from "./b"`, "b.ts": ``, "b/index.ts": `import { a } from "../a"`}, false},
+		"slash skips a file": {map[string]string{"a.ts": `import { b } from "./b/"`, "b.ts": `import { a } from "./a"`, "b/index.ts": ``}, false},
+		"dots skip a file":   {map[string]string{"b.ts": `import { a } from "./b/c/a"`, "b/c/a.ts": `import { b } from ".."`, "b/index.ts": ``}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			var files []*parser.FileMetrics
+			for file, content := range tc.files {
+				path := filepath.Join(dir, filepath.FromSlash(file))
+				require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+				write(t, path, content+"\n", 0o644)
+				metrics, err := NewParser(1).ParseFile(path)
+				require.NoError(t, err)
+				files = append(files, metrics)
+			}
+			analyzer, err := NewDependencyAnalyzer(dir)
+			require.NoError(t, err)
+
+			cycles, err := analyzer.DetectCircularDependencies(files)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, len(cycles) > 0, "cycles = %v", cycles)
+		})
+	}
+}
+
+// The graph links to the directory that the imported file is in.
+func TestDependencyGraph_DirectoryImports(t *testing.T) {
+	dir := t.TempDir()
+	var files []*parser.FileMetrics
+	for file, imports := range map[string][]string{
+		"app/main.ts":    {"../ui", "../both", "../noindex", ".."},
+		"ui/index.ts":    {"../app/main"},
+		"both.ts":        nil,
+		"both/index.ts":  nil,
+		"noindex/one.ts": nil,
+		"index.ts":       nil,
+	} {
+		path := filepath.Join(dir, filepath.FromSlash(file))
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+		write(t, path, "", 0o644)
+		metrics := &parser.FileMetrics{FilePath: path}
+		for _, module := range imports {
+			addImport(metrics, module, false)
+		}
+		files = append(files, metrics)
+	}
+	analyzer, err := NewDependencyAnalyzer(dir)
+	require.NoError(t, err)
+	graph, err := analyzer.DependencyGraph(files)
+	require.NoError(t, err)
+
+	assert.Equal(t, []dependencies.GraphEdge{
+		{From: "app", To: "(root)"},
+		{From: "app", To: "noindex"},
+		{From: "app", To: "ui", Cyclic: true},
+		{From: "ui", To: "app", Cyclic: true},
+	}, graph.Edges)
 }
 
 func TestAnalyze_InOrder(t *testing.T) {

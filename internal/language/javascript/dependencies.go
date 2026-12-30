@@ -128,11 +128,12 @@ func (a *DependencyAnalyzer) DependencyGraph(files []*parser.FileMetrics) (*depe
 
 // importedDirectory returns the directory that a relative import loads from.
 func (a *DependencyAnalyzer) importedDirectory(fromDir, imp string) string {
-	path := a.resolveImport(fromDir, imp)
-	if path == "" {
-		path = filepath.Join(fromDir, imp)
-	} else if !source.IsFile(path) {
-		return path // its index file
+	if file := a.resolveImport(fromDir, imp); file != "" {
+		return filepath.Dir(file)
+	}
+	path := filepath.Join(fromDir, imp)
+	if namesDirectory(imp) || source.Exists(path) {
+		return path // A directory without an index file
 	}
 	return filepath.Dir(path)
 }
@@ -167,7 +168,7 @@ func directoryName(rel string) string {
 // categorizeImport determines if an import is stdlib (Node.js built-in), internal, or external.
 func (a *DependencyAnalyzer) categorizeImport(importPath string) string {
 	// Relative imports are internal
-	if strings.HasPrefix(importPath, "./") || strings.HasPrefix(importPath, "../") {
+	if first, _, _ := strings.Cut(importPath, "/"); first == "." || first == ".." {
 		return "internal"
 	}
 
@@ -299,20 +300,39 @@ func (a *DependencyAnalyzer) relativePath(path string) string {
 	return path
 }
 
-// resolveImport resolves a relative import to an absolute file path.
+// sourceExtensions are the endings that an import can leave out, in the order
+// in which they are tried.
+var sourceExtensions = []string{".ts", ".tsx", ".js", ".jsx"}
+
+// resolveImport returns the file that a relative import loads, or "" if there
+// is none: the file itself, with or without its extension, or else the index
+// file of the directory.
 func (a *DependencyAnalyzer) resolveImport(fromDir, importPath string) string {
-	// Resolve relative path
-	resolved := filepath.Join(fromDir, importPath)
+	path := filepath.Join(fromDir, importPath)
+	index := filepath.Join(path, "index")
 
-	// Try with various extensions
-	extensions := []string{"", ".ts", ".tsx", ".js", ".jsx", "/index.ts", "/index.tsx", "/index.js", "/index.jsx"}
+	var candidates []string
+	if !namesDirectory(importPath) {
+		candidates = append(candidates, path)
+		for _, ext := range sourceExtensions {
+			candidates = append(candidates, path+ext)
+		}
+	}
+	for _, ext := range sourceExtensions {
+		candidates = append(candidates, index+ext)
+	}
 
-	for _, ext := range extensions {
-		candidate := resolved + ext
-		if source.Exists(candidate) {
+	for _, candidate := range candidates {
+		if source.IsFile(candidate) {
 			return candidate
 		}
 	}
-
 	return ""
+}
+
+// namesDirectory reports whether an import can only mean a directory, such as
+// "..", "../.." or "./ui/". It never loads a file next to it, such as ui.ts.
+func namesDirectory(importPath string) bool {
+	last := importPath[strings.LastIndex(importPath, "/")+1:]
+	return last == "" || last == "." || last == ".."
 }
