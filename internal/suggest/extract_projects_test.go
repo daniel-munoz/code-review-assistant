@@ -1,6 +1,7 @@
 package suggest
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -423,4 +424,15 @@ function F(a) {
   // ]
   return helper(2);
 }`, stays}})
+}
+
+// The complexity stays too high here, which is no reason to extract more than
+// the length needs.
+func TestExtract_StopsWhenShortEnough(t *testing.T) {
+	code := "package p\nfunc F(a int) int {\n\tswitch a {\n" + strings.Repeat("\tcase a + 1:\n\t\treturn 1\n", 8) + "\t}\n" +
+		strings.Repeat(strings.Repeat("\tprintln(a)\n", 8)+"\n", 3) + "\treturn 2\n}\n"
+	f := Function{Name: "F", Line: 2, EndLine: strings.Count(code, "\n"), Complexity: 9}
+	hint := parse(t, "go", code).Extract(f, Limits{Lines: f.lines() - 5, Complexity: 8, ForLength: true})
+	require.NotNil(t, hint)
+	assert.Len(t, hint.Regions, 1)
 }

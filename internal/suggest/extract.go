@@ -43,6 +43,14 @@ func (l Limits) allow(lines, complexity int) bool {
 	return l.allowLines(lines) && (l.Complexity <= 0 || complexity <= l.Complexity)
 }
 
+// reachedBy reports whether a function of this size needs no other hint.
+func (l Limits) reachedBy(lines, complexity int) bool {
+	if l.ForLength {
+		return l.allowLines(lines)
+	}
+	return l.allow(lines, complexity)
+}
+
 func (l Limits) allowLines(lines int) bool { return l.Lines <= 0 || lines <= l.Lines }
 
 // run is a list of statements, next to each other, that can be a function.
@@ -78,7 +86,7 @@ func (s *Source) parts(f Function, limits Limits) (parts []run, lines, complexit
 	}
 	runs := s.runs(node, f, limits)
 	for _, r := range runs {
-		if len(parts) == maxParts || limits.allow(lines, complexity) {
+		if len(parts) == maxParts || limits.reachedBy(lines, complexity) {
 			break
 		}
 		if slices.ContainsFunc(parts, func(p run) bool { return r.first <= p.last && p.first <= r.last }) {
@@ -357,7 +365,7 @@ func (s *search) rate(r *run) {
 	left, leftComplexity := r.after(lines, complexity)
 	r.score = evenness(r.last-r.first+1, lines) + evenness(r.complexity, complexity) -
 		perInput*float64(len(r.inputs)) - perOutput*float64(len(r.outputs)) + s.source.paragraph(*r)
-	if s.limits.allow(left, leftComplexity) {
+	if s.limits.reachedBy(left, leftComplexity) {
 		r.score += withinLimits
 	}
 }
