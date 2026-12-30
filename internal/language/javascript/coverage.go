@@ -64,75 +64,57 @@ type testRunner struct {
 	args    []string
 }
 
+// manifest is what the choice of a test runner needs from package.json.
+type manifest struct {
+	Scripts struct {
+		Test         string `json:"test"`
+		TestCoverage string `json:"test:coverage"`
+	} `json:"scripts"`
+	DevDependencies map[string]string `json:"devDependencies"`
+}
+
+func (m *manifest) uses(name string) bool {
+	_, ok := m.DevDependencies[name]
+	return ok
+}
+
 // detectTestRunner determines which test runner to use.
 func (r *CoverageRunner) detectTestRunner(projectPath string) (*testRunner, error) {
-	// Check for package.json
-	pkgPath := filepath.Join(projectPath, "package.json")
-	pkgData, err := os.ReadFile(pkgPath)
+	data, err := os.ReadFile(filepath.Join(projectPath, "package.json"))
 	if err != nil {
 		return nil, fmt.Errorf("no package.json found: %w", err)
 	}
-
-	var pkg struct {
-		Scripts struct {
-			Test         string `json:"test"`
-			TestCoverage string `json:"test:coverage"`
-		} `json:"scripts"`
-		DevDependencies map[string]string `json:"devDependencies"`
-		Dependencies    map[string]string `json:"dependencies"`
-	}
-
-	if err := json.Unmarshal(pkgData, &pkg); err != nil {
+	var pkg manifest
+	if err := json.Unmarshal(data, &pkg); err != nil {
 		return nil, fmt.Errorf("failed to parse package.json: %w", err)
 	}
-
-	// Check for test:coverage script first
-	if pkg.Scripts.TestCoverage != "" {
-		return &testRunner{
-			name:    "npm test:coverage",
-			command: "npm",
-			args:    []string{"run", "test:coverage"},
-		}, nil
+	if runner := pkg.testRunner(); runner != nil {
+		return runner, nil
 	}
-
-	// Check for vitest
-	if _, hasVitest := pkg.DevDependencies["vitest"]; hasVitest {
-		return &testRunner{
-			name:    "vitest",
-			command: "npx",
-			args:    []string{"vitest", "run", "--coverage", "--reporter=json", "--outputFile=coverage/coverage-summary.json"},
-		}, nil
-	}
-
-	// Check for jest
-	if _, hasJest := pkg.DevDependencies["jest"]; hasJest {
-		return &testRunner{
-			name:    "jest",
-			command: "npx",
-			args:    []string{"jest", "--coverage", "--coverageReporters=json-summary", "--silent"},
-		}, nil
-	}
-
-	// Check for @jest/core (sometimes jest is a transitive dependency)
-	if _, hasJestCore := pkg.DevDependencies["@jest/core"]; hasJestCore {
-		return &testRunner{
-			name:    "jest",
-			command: "npx",
-			args:    []string{"jest", "--coverage", "--coverageReporters=json-summary", "--silent"},
-		}, nil
-	}
-
-	// Fall back to npm test if it contains coverage-related keywords
-	if pkg.Scripts.Test != "" {
-		// Check if test script already includes coverage
-		return &testRunner{
-			name:    "npm test",
-			command: "npm",
-			args:    []string{"test", "--", "--coverage", "--coverageReporters=json-summary"},
-		}, nil
-	}
-
 	return nil, fmt.Errorf("no supported test runner found (jest or vitest required)")
+}
+
+// testRunner returns the command that measures coverage, or nil if there is
+// none. The project's own script for coverage comes first.
+func (m *manifest) testRunner() *testRunner {
+	switch {
+	case m.Scripts.TestCoverage != "":
+		return &testRunner{name: "npm test:coverage", command: "npm", args: []string{"run", "test:coverage"}}
+	case m.uses("vitest"):
+		// --reporter and --outputFile are for the results of the tests, not for
+		// the coverage. The directory is where findCoverageFile looks, also if
+		// the project's own settings have another one. Without reportOnFailure,
+		// one failing test leaves no coverage at all.
+		return &testRunner{name: "vitest", command: "npx", args: []string{
+			"vitest", "run", "--coverage.enabled", "--coverage.reporter=json-summary",
+			"--coverage.reportsDirectory=coverage", "--coverage.reportOnFailure",
+		}}
+	case m.uses("jest"), m.uses("@jest/core"):
+		return &testRunner{name: "jest", command: "npx", args: []string{"jest", "--coverage", "--coverageReporters=json-summary", "--silent"}}
+	case m.Scripts.Test != "":
+		return &testRunner{name: "npm test", command: "npm", args: []string{"test", "--", "--coverage", "--coverageReporters=json-summary"}}
+	}
+	return nil
 }
 
 // runTestsWithCoverage executes the test runner with coverage enabled.
