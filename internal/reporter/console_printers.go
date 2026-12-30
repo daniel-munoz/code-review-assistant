@@ -2,7 +2,6 @@ package reporter
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -14,8 +13,8 @@ import (
 
 // printSummary prints the summary statistics
 func (cr *ConsoleReporter) printSummary(result *analyzer.AnalysisResult) {
-	fmt.Println("SUMMARY")
-	fmt.Println(strings.Repeat("-", ruleWidth))
+	fmt.Fprintln(cr.output, "SUMMARY")
+	fmt.Fprintln(cr.output, strings.Repeat("-", ruleWidth))
 
 	data := [][]string{
 		{"Total Files", formatNumber(result.TotalFiles)},
@@ -29,7 +28,7 @@ func (cr *ConsoleReporter) printSummary(result *analyzer.AnalysisResult) {
 		data = append(data, []string{"Maintainability Index", describeScore(m.Score)})
 	}
 
-	table := tablewriter.NewWriter(os.Stdout)
+	table := tablewriter.NewWriter(cr.output)
 	table.SetHeader([]string{"Metric", "Value"})
 	table.SetBorder(false)
 	table.SetColumnSeparator("")
@@ -40,10 +39,10 @@ func (cr *ConsoleReporter) printSummary(result *analyzer.AnalysisResult) {
 
 // printBreakdown prints the numbers of each language or project side by side.
 func (cr *ConsoleReporter) printBreakdown(b breakdown) {
-	fmt.Println(strings.ToUpper(b.Title))
-	fmt.Println(strings.Repeat("-", ruleWidth))
+	fmt.Fprintln(cr.output, strings.ToUpper(b.Title))
+	fmt.Fprintln(cr.output, strings.Repeat("-", ruleWidth))
 
-	table := tablewriter.NewWriter(os.Stdout)
+	table := tablewriter.NewWriter(cr.output)
 	table.SetHeader(b.Columns)
 	table.SetAutoWrapText(false)
 	table.SetBorder(false)
@@ -55,8 +54,8 @@ func (cr *ConsoleReporter) printBreakdown(b breakdown) {
 
 // printAggregateMetrics prints aggregate code quality metrics
 func (cr *ConsoleReporter) printAggregateMetrics(metrics *analyzer.AggregateMetrics) {
-	fmt.Println("AGGREGATE METRICS")
-	fmt.Println(strings.Repeat("-", ruleWidth))
+	fmt.Fprintln(cr.output, "AGGREGATE METRICS")
+	fmt.Fprintln(cr.output, strings.Repeat("-", ruleWidth))
 
 	data := [][]string{
 		{"Average Function Length", fmt.Sprintf("%.1f lines", metrics.AverageFunctionLength)},
@@ -66,7 +65,7 @@ func (cr *ConsoleReporter) printAggregateMetrics(metrics *analyzer.AggregateMetr
 		{"Complexity (95th %%ile)", fmt.Sprintf("%d", metrics.ComplexityP95)},
 	}
 
-	table := tablewriter.NewWriter(os.Stdout)
+	table := tablewriter.NewWriter(cr.output)
 	table.SetBorder(false)
 	table.SetColumnSeparator("")
 	table.SetAlignment(tablewriter.ALIGN_LEFT)
@@ -88,18 +87,18 @@ func (cr *ConsoleReporter) printAggregateMetrics(metrics *analyzer.AggregateMetr
 // The function adapts its output based on issue type to provide the most
 // relevant information for each category.
 func (cr *ConsoleReporter) printIssues(result *analyzer.AnalysisResult) {
-	fmt.Printf("ISSUES FOUND (%d)\n", len(result.Issues))
-	fmt.Println(strings.Repeat("-", ruleWidth))
+	fmt.Fprintf(cr.output, "ISSUES FOUND (%d)\n", len(result.Issues))
+	fmt.Fprintln(cr.output, strings.Repeat("-", ruleWidth))
 
 	for _, group := range groupIssues(result) {
 		if group.Title != "" {
-			fmt.Printf("%s\n\n", group.Title)
+			fmt.Fprintf(cr.output, "%s\n\n", group.Title)
 		}
-		printIssueList(group.Issues)
+		cr.printIssueList(group.Issues)
 	}
 }
 
-func printIssueList(issues []*analyzer.Issue) {
+func (cr *ConsoleReporter) printIssueList(issues []*analyzer.Issue) {
 	for _, issue := range issues {
 		// Icon based on severity
 		icon := ""
@@ -112,36 +111,36 @@ func printIssueList(issues []*analyzer.Issue) {
 			icon = "ℹ️ "
 		}
 
-		fmt.Printf("%s [%s] %s\n", icon, strings.ToUpper(issue.Severity), issue.Message)
+		fmt.Fprintf(cr.output, "%s [%s] %s\n", icon, strings.ToUpper(issue.Severity), issue.Message)
 
 		if issue.File != "" {
-			fmt.Printf("  File: %s", formatPath(issue.File))
+			fmt.Fprintf(cr.output, "  File: %s", formatPath(issue.File))
 			if issue.Line > 0 {
-				fmt.Printf(":%d", issue.Line)
+				fmt.Fprintf(cr.output, ":%d", issue.Line)
 			}
-			fmt.Println()
+			fmt.Fprintln(cr.output)
 		}
 
 		if issue.Function != "" {
-			fmt.Printf("  Function: %s\n", issue.Function)
+			fmt.Fprintf(cr.output, "  Function: %s\n", issue.Function)
 		}
 
 		if label, value := IssueDetail(issue); label != "" {
-			fmt.Printf("  %s: %s\n", label, value)
+			fmt.Fprintf(cr.output, "  %s: %s\n", label, value)
 		}
-		printSuggestions(issue)
+		cr.printSuggestions(issue)
 		for _, d := range BlameDetails(issue) {
-			fmt.Printf("  %s: %s\n", d.Label, d)
+			fmt.Fprintf(cr.output, "  %s: %s\n", d.Label, d)
 		}
 
-		fmt.Println()
+		fmt.Fprintln(cr.output)
 	}
 }
 
 // printLargestFiles prints the largest files by line count
 func (cr *ConsoleReporter) printLargestFiles(files []*analyzer.FileSize) {
-	fmt.Println("LARGEST FILES")
-	fmt.Println(strings.Repeat("-", ruleWidth))
+	fmt.Fprintln(cr.output, "LARGEST FILES")
+	fmt.Fprintln(cr.output, strings.Repeat("-", ruleWidth))
 
 	data := make([][]string, 0, len(files))
 	for i, file := range files {
@@ -152,7 +151,7 @@ func (cr *ConsoleReporter) printLargestFiles(files []*analyzer.FileSize) {
 		})
 	}
 
-	table := tablewriter.NewWriter(os.Stdout)
+	table := tablewriter.NewWriter(cr.output)
 	table.SetBorder(false)
 	table.SetColumnSeparator("")
 	table.SetAlignment(tablewriter.ALIGN_LEFT)
@@ -162,8 +161,8 @@ func (cr *ConsoleReporter) printLargestFiles(files []*analyzer.FileSize) {
 
 // printMostComplexFunctions prints functions with highest cyclomatic complexity
 func (cr *ConsoleReporter) printMostComplexFunctions(functions []*analyzer.FunctionInfo) {
-	fmt.Println("MOST COMPLEX FUNCTIONS")
-	fmt.Println(strings.Repeat("-", ruleWidth))
+	fmt.Fprintln(cr.output, "MOST COMPLEX FUNCTIONS")
+	fmt.Fprintln(cr.output, strings.Repeat("-", ruleWidth))
 
 	data := make([][]string, 0, len(functions))
 	for i, fn := range functions {
@@ -176,7 +175,7 @@ func (cr *ConsoleReporter) printMostComplexFunctions(functions []*analyzer.Funct
 		})
 	}
 
-	table := tablewriter.NewWriter(os.Stdout)
+	table := tablewriter.NewWriter(cr.output)
 	table.SetBorder(false)
 	table.SetColumnSeparator("")
 	table.SetAlignment(tablewriter.ALIGN_LEFT)
@@ -186,8 +185,8 @@ func (cr *ConsoleReporter) printMostComplexFunctions(functions []*analyzer.Funct
 
 // printCoverageReport prints test coverage statistics
 func (cr *ConsoleReporter) printCoverageReport(coverage *analyzer.CoverageReport) {
-	fmt.Println("TEST COVERAGE")
-	fmt.Println(strings.Repeat("-", ruleWidth))
+	fmt.Fprintln(cr.output, "TEST COVERAGE")
+	fmt.Fprintln(cr.output, strings.Repeat("-", ruleWidth))
 
 	// Summary
 	data := [][]string{
@@ -199,7 +198,7 @@ func (cr *ConsoleReporter) printCoverageReport(coverage *analyzer.CoverageReport
 		data = append(data, []string{"Packages Below Threshold", fmt.Sprintf("%d", coverage.LowCoverageCount)})
 	}
 
-	table := tablewriter.NewWriter(os.Stdout)
+	table := tablewriter.NewWriter(cr.output)
 	table.SetBorder(false)
 	table.SetAutoWrapText(false) // keep the incomplete marker on one line
 	table.SetColumnSeparator("")
@@ -211,9 +210,9 @@ func (cr *ConsoleReporter) printCoverageReport(coverage *analyzer.CoverageReport
 
 	// Verbose mode: per-package details
 	if cr.config.Verbose && len(coverage.Packages) > 0 {
-		fmt.Println()
-		fmt.Println("Package Coverage Details:")
-		fmt.Println()
+		fmt.Fprintln(cr.output)
+		fmt.Fprintln(cr.output, "Package Coverage Details:")
+		fmt.Fprintln(cr.output)
 
 		packageData := make([][]string, 0, len(coverage.Packages))
 		for _, pkg := range coverage.Packages {
@@ -232,7 +231,7 @@ func (cr *ConsoleReporter) printCoverageReport(coverage *analyzer.CoverageReport
 			})
 		}
 
-		pkgTable := tablewriter.NewWriter(os.Stdout)
+		pkgTable := tablewriter.NewWriter(cr.output)
 		pkgTable.SetHeader([]string{"Package", "Coverage"})
 		pkgTable.SetBorder(false)
 		pkgTable.SetColumnSeparator(" | ")
@@ -247,10 +246,10 @@ func (cr *ConsoleReporter) printMissingModules(incomplete *coverage.Incomplete) 
 	if incomplete == nil || len(incomplete.MissingModules) == 0 {
 		return
 	}
-	fmt.Println()
-	fmt.Println("Modules without coverage:")
+	fmt.Fprintln(cr.output)
+	fmt.Fprintln(cr.output, "Modules without coverage:")
 	for _, m := range incomplete.MissingModules {
-		fmt.Printf("  %s: %s\n", m.Name, m.Reason)
+		fmt.Fprintf(cr.output, "  %s: %s\n", m.Name, m.Reason)
 	}
 }
 
@@ -258,7 +257,7 @@ func (cr *ConsoleReporter) printMissingModules(incomplete *coverage.Incomplete) 
 // coverage is partial, because its section is easy to miss in a long report.
 func (cr *ConsoleReporter) printIncompleteCoverageReminder(coverage *analyzer.CoverageReport) {
 	if coverage != nil && coverage.Incomplete != nil {
-		fmt.Printf("⚠️  Coverage is incomplete: %s.\n", coverage.Incomplete.Summary())
+		fmt.Fprintf(cr.output, "⚠️  Coverage is incomplete: %s.\n", coverage.Incomplete.Summary())
 	}
 }
 
@@ -277,8 +276,8 @@ func (cr *ConsoleReporter) printIncompleteCoverageReminder(coverage *analyzer.Co
 // Circular dependencies are highlighted with warning icons and formatted
 // as dependency chains (A -> B -> C -> A) for easy identification.
 func (cr *ConsoleReporter) printDependencyReport(dependencies *analyzer.DependencyReport) {
-	fmt.Println("DEPENDENCIES")
-	fmt.Println(strings.Repeat("-", ruleWidth))
+	fmt.Fprintln(cr.output, "DEPENDENCIES")
+	fmt.Fprintln(cr.output, strings.Repeat("-", ruleWidth))
 
 	// Summary
 	data := [][]string{
@@ -301,7 +300,7 @@ func (cr *ConsoleReporter) printDependencyReport(dependencies *analyzer.Dependen
 		data = append(data, []string{"Circular Dependencies", fmt.Sprintf("%d", len(dependencies.CircularDependencies))})
 	}
 
-	table := tablewriter.NewWriter(os.Stdout)
+	table := tablewriter.NewWriter(cr.output)
 	table.SetBorder(false)
 	table.SetColumnSeparator("")
 	table.SetAlignment(tablewriter.ALIGN_LEFT)
@@ -309,97 +308,97 @@ func (cr *ConsoleReporter) printDependencyReport(dependencies *analyzer.Dependen
 	table.Render()
 
 	if len(dependencies.DeclaredDependencies) > 0 {
-		fmt.Printf("\nDeclared: %s\n", strings.Join(dependencies.DeclaredDependencies, ", "))
+		fmt.Fprintf(cr.output, "\nDeclared: %s\n", strings.Join(dependencies.DeclaredDependencies, ", "))
 	}
 
 	// Show circular dependencies if found
 	if len(dependencies.CircularDependencies) > 0 {
-		fmt.Println()
-		fmt.Println("⚠️  Circular Dependencies Detected:")
+		fmt.Fprintln(cr.output)
+		fmt.Fprintln(cr.output, "⚠️  Circular Dependencies Detected:")
 		for i, cd := range dependencies.CircularDependencies {
-			fmt.Printf("  %d. %s\n", i+1, formatDependencyCycle(cd.Cycle))
+			fmt.Fprintf(cr.output, "  %d. %s\n", i+1, formatDependencyCycle(cd.Cycle))
 		}
 	}
 
 	if cr.config.Verbose && len(dependencies.Packages) > 0 {
-		printPackageDependencies(dependencies.Packages)
+		cr.printPackageDependencies(dependencies.Packages)
 	}
 }
 
 // printPackageDependencies prints the imports of each package (verbose mode).
-func printPackageDependencies(packages []*analyzer.PackageDependencies) {
-	fmt.Println()
-	fmt.Println("Package Dependency Details:")
-	fmt.Println()
+func (cr *ConsoleReporter) printPackageDependencies(packages []*analyzer.PackageDependencies) {
+	fmt.Fprintln(cr.output)
+	fmt.Fprintln(cr.output, "Package Dependency Details:")
+	fmt.Fprintln(cr.output)
 
 	for _, pkg := range packages {
-		fmt.Printf("%s:\n", pkg.PackageName)
-		fmt.Printf("  Total Imports: %d (Stdlib: %d, Internal: %d, External: %d)\n",
+		fmt.Fprintf(cr.output, "%s:\n", pkg.PackageName)
+		fmt.Fprintf(cr.output, "  Total Imports: %d (Stdlib: %d, Internal: %d, External: %d)\n",
 			pkg.TotalImports,
 			len(pkg.StdlibImports),
 			len(pkg.InternalImports),
 			len(pkg.ExternalImports))
 
 		if len(pkg.ExternalImports) > 0 {
-			fmt.Printf("  External Dependencies: %s\n", strings.Join(pkg.ExternalImports, ", "))
+			fmt.Fprintf(cr.output, "  External Dependencies: %s\n", strings.Join(pkg.ExternalImports, ", "))
 		}
-		fmt.Println()
+		fmt.Fprintln(cr.output)
 	}
 }
 
 // printFileDetails prints detailed per-file metrics (verbose mode)
 func (cr *ConsoleReporter) printFileDetails(files []*analyzer.FileAnalysis) {
-	fmt.Println("FILE DETAILS")
-	fmt.Println(strings.Repeat("-", ruleWidth))
+	fmt.Fprintln(cr.output, "FILE DETAILS")
+	fmt.Fprintln(cr.output, strings.Repeat("-", ruleWidth))
 
 	for _, file := range files {
-		fmt.Printf("\n%s\n", formatPath(file.Path))
-		fmt.Printf("  Lines: %d (Code: %d, Comments: %d, Blank: %d)\n",
+		fmt.Fprintf(cr.output, "\n%s\n", formatPath(file.Path))
+		fmt.Fprintf(cr.output, "  Lines: %d (Code: %d, Comments: %d, Blank: %d)\n",
 			file.Metrics.TotalLines,
 			file.Metrics.CodeLines,
 			file.Metrics.CommentLines,
 			file.Metrics.BlankLines)
-		fmt.Printf("  Functions: %d\n", len(file.Metrics.Functions))
-		fmt.Printf("  Comment Ratio: %.1f%%\n", file.Metrics.CommentRatio()*100)
+		fmt.Fprintf(cr.output, "  Functions: %d\n", len(file.Metrics.Functions))
+		fmt.Fprintf(cr.output, "  Comment Ratio: %.1f%%\n", file.Metrics.CommentRatio()*100)
 		if file.Maintainability != nil {
-			fmt.Printf("  Maintainability: %s\n", describeScore(*file.Maintainability))
+			fmt.Fprintf(cr.output, "  Maintainability: %s\n", describeScore(*file.Maintainability))
 		}
 		if file.Churn != nil {
-			fmt.Printf("  Churn: %s\n", describeChurn(file.Churn))
+			fmt.Fprintf(cr.output, "  Churn: %s\n", describeChurn(file.Churn))
 		}
 		if file.Hotspot != nil {
-			fmt.Printf("  Hotspot Score: %s\n", describeHotspot(file.Hotspot))
+			fmt.Fprintf(cr.output, "  Hotspot Score: %s\n", describeHotspot(file.Hotspot))
 		}
 		if owners := describeOwners(file); owners != "" {
-			fmt.Printf("  Owners: %s\n", owners)
+			fmt.Fprintf(cr.output, "  Owners: %s\n", owners)
 		}
 
 		if file.LargeFile {
-			fmt.Println("  ⚠️  Large file")
+			fmt.Fprintln(cr.output, "  ⚠️  Large file")
 		}
 	}
 }
 
 // printComparisonSummary prints a summary of changes compared to the previous report
 func (cr *ConsoleReporter) printComparisonSummary(comp *comparison.ComparisonResult) {
-	fmt.Println("COMPARISON WITH PREVIOUS REPORT")
-	fmt.Println(strings.Repeat("-", ruleWidth))
-	fmt.Printf("Previous: %s\n", comp.PreviousTimestamp.Format("2006-01-02 15:04:05"))
+	fmt.Fprintln(cr.output, "COMPARISON WITH PREVIOUS REPORT")
+	fmt.Fprintln(cr.output, strings.Repeat("-", ruleWidth))
+	fmt.Fprintf(cr.output, "Previous: %s\n", comp.PreviousTimestamp.Format("2006-01-02 15:04:05"))
 	for _, note := range []string{comp.PresetMismatchNote(), comp.LanguageMismatchNote(), comp.CoverageIncompleteNote()} {
 		if note != "" {
-			fmt.Printf("Note: %s\n", note)
+			fmt.Fprintf(cr.output, "Note: %s\n", note)
 		}
 	}
-	fmt.Println()
+	fmt.Fprintln(cr.output)
 
 	// Trends summary
-	fmt.Printf("Complexity:    %s  %s\n", comp.Trends.Complexity.Icon(), comp.Trends.Complexity.String())
-	fmt.Printf("Coverage:      %s  %s\n", comp.Trends.Coverage.Icon(), comp.Trends.Coverage.String())
-	fmt.Printf("Issue Count:   %s  %s\n", comp.Trends.IssueCount.Icon(), comp.Trends.IssueCount.String())
-	fmt.Println()
+	fmt.Fprintf(cr.output, "Complexity:    %s  %s\n", comp.Trends.Complexity.Icon(), comp.Trends.Complexity.String())
+	fmt.Fprintf(cr.output, "Coverage:      %s  %s\n", comp.Trends.Coverage.Icon(), comp.Trends.Coverage.String())
+	fmt.Fprintf(cr.output, "Issue Count:   %s  %s\n", comp.Trends.IssueCount.Icon(), comp.Trends.IssueCount.String())
+	fmt.Fprintln(cr.output)
 
 	// Key metrics table
-	table := tablewriter.NewWriter(os.Stdout)
+	table := tablewriter.NewWriter(cr.output)
 	table.SetHeader([]string{"Metric", "Previous", "Current", "Change"})
 	table.SetBorder(false)
 
@@ -447,11 +446,11 @@ func (cr *ConsoleReporter) printComparisonSummary(comp *comparison.ComparisonRes
 func (cr *ConsoleReporter) printDetailedComparison(comp *comparison.ComparisonResult) {
 	// New Issues
 	if len(comp.NewIssues) > 0 {
-		fmt.Println("NEW ISSUES")
-		fmt.Println(strings.Repeat("-", ruleWidth))
-		fmt.Printf("Found %d new issue(s) since last analysis:\n\n", len(comp.NewIssues))
+		fmt.Fprintln(cr.output, "NEW ISSUES")
+		fmt.Fprintln(cr.output, strings.Repeat("-", ruleWidth))
+		fmt.Fprintf(cr.output, "Found %d new issue(s) since last analysis:\n\n", len(comp.NewIssues))
 
-		table := tablewriter.NewWriter(os.Stdout)
+		table := tablewriter.NewWriter(cr.output)
 		table.SetHeader([]string{"Severity", "Type", "File", "Line", "Function"})
 		table.SetBorder(false)
 
@@ -466,16 +465,16 @@ func (cr *ConsoleReporter) printDetailedComparison(comp *comparison.ComparisonRe
 		}
 
 		table.Render()
-		fmt.Println()
+		fmt.Fprintln(cr.output)
 	}
 
 	// Fixed Issues
 	if len(comp.FixedIssues) > 0 {
-		fmt.Println("FIXED ISSUES")
-		fmt.Println(strings.Repeat("-", ruleWidth))
-		fmt.Printf("Fixed %d issue(s) since last analysis:\n\n", len(comp.FixedIssues))
+		fmt.Fprintln(cr.output, "FIXED ISSUES")
+		fmt.Fprintln(cr.output, strings.Repeat("-", ruleWidth))
+		fmt.Fprintf(cr.output, "Fixed %d issue(s) since last analysis:\n\n", len(comp.FixedIssues))
 
-		table := tablewriter.NewWriter(os.Stdout)
+		table := tablewriter.NewWriter(cr.output)
 		table.SetHeader([]string{"Severity", "Type", "File", "Line", "Function"})
 		table.SetBorder(false)
 

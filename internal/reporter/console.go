@@ -2,6 +2,8 @@ package reporter
 
 import (
 	"fmt"
+	"io"
+	"os"
 	"strings"
 	"time"
 
@@ -45,16 +47,18 @@ const ruleWidth = 60
 // - console_formatters.go: Formatting helper functions
 type ConsoleReporter struct {
 	config *config.OutputConfig
+	output io.Writer
 }
 
 // NewConsoleReporter creates a new ConsoleReporter with the given configuration.
 func NewConsoleReporter(cfg *config.OutputConfig) *ConsoleReporter {
 	return &ConsoleReporter{
 		config: cfg,
+		output: os.Stdout,
 	}
 }
 
-// Report outputs the analysis results to the console.
+// Report outputs the analysis results to the console, or to the output file.
 //
 // This is the main orchestration method that coordinates all report sections.
 // It sorts issues by severity, prints a formatted header, then delegates to
@@ -68,99 +72,109 @@ func (cr *ConsoleReporter) Report(result *analyzer.AnalysisResult, comp *compari
 	// Sort issues by severity
 	analyzer.SortIssuesBySeverity(result.Issues)
 
-	printHeader(result)
+	cr.output = os.Stdout
+	if cr.config.OutputFile != "" {
+		file, err := CreateOutputFile(cr.config.OutputFile)
+		if err != nil {
+			return CantWrite(cr.config.OutputFile, err)
+		}
+		defer file.Close()
+		cr.output = file
+	}
+
+	cr.printHeader(result)
 
 	// Phase 3: Comparison Summary (if available)
 	if comp != nil {
 		cr.printComparisonSummary(comp)
-		fmt.Println()
+		fmt.Fprintln(cr.output)
 	}
 
 	// Summary
 	cr.printSummary(result)
-	fmt.Println()
+	fmt.Fprintln(cr.output)
 
 	// Projects and languages (if the run was over several)
 	for _, table := range breakdowns(result) {
 		cr.printBreakdown(table)
-		fmt.Println()
+		fmt.Fprintln(cr.output)
 	}
 
 	// Aggregate Metrics
 	cr.printAggregateMetrics(result.Metrics)
-	fmt.Println()
+	fmt.Fprintln(cr.output)
 
 	// Issues
 	if len(result.Issues) > 0 {
 		cr.printIssues(result)
-		fmt.Println()
+		fmt.Fprintln(cr.output)
 	}
 	cr.printPeople(result)
 
 	// Largest Files
 	if len(result.Metrics.LargestFiles) > 0 {
 		cr.printLargestFiles(result.Metrics.LargestFiles)
-		fmt.Println()
+		fmt.Fprintln(cr.output)
 	}
 
 	// Most Complex Functions
 	if len(result.Metrics.MostComplexFunctions) > 0 {
 		cr.printMostComplexFunctions(result.Metrics.MostComplexFunctions)
-		fmt.Println()
+		fmt.Fprintln(cr.output)
 	}
 
 	// Maintainability, Hotspots, Code Churn, Duplicate Code and Custom Metrics
 	cr.printMaintainability(result.Maintainability)
 	cr.printHotspots(result.Hotspots)
 	cr.printChurn(result.Churn)
-	printDuplicates(result.Duplicates)
+	cr.printDuplicates(result.Duplicates)
 	cr.printCustomMetrics(result.CustomMetrics)
 
 	// Coverage Report
 	if result.Coverage != nil {
 		cr.printCoverageReport(result.Coverage)
-		fmt.Println()
+		fmt.Fprintln(cr.output)
 	}
 
 	// Dependency Report
 	if result.Dependencies != nil {
 		cr.printDependencyReport(result.Dependencies)
-		fmt.Println()
+		fmt.Fprintln(cr.output)
 	}
 
 	// Phase 3: Detailed Comparison (if available and verbose)
 	if comp != nil && cr.config.Verbose {
 		cr.printDetailedComparison(comp)
-		fmt.Println()
+		fmt.Fprintln(cr.output)
 	}
 
 	// Verbose mode: per-file details
 	if cr.config.Verbose {
 		cr.printFileDetails(result.Files)
-		fmt.Println()
+		fmt.Fprintln(cr.output)
 	}
 
 	cr.printIncompleteCoverageReminder(result.Coverage)
-	fmt.Println("Analysis complete.")
+	fmt.Fprintln(cr.output, "Analysis complete.")
 
 	return nil
 }
 
 // printHeader prints the title and what was analyzed, and when.
-func printHeader(result *analyzer.AnalysisResult) {
-	fmt.Println("Code Review Assistant - Analysis Report")
-	fmt.Println(strings.Repeat("=", ruleWidth))
-	fmt.Println()
-	fmt.Printf("Project: %s\n", result.ProjectPath)
+func (cr *ConsoleReporter) printHeader(result *analyzer.AnalysisResult) {
+	fmt.Fprintln(cr.output, "Code Review Assistant - Analysis Report")
+	fmt.Fprintln(cr.output, strings.Repeat("=", ruleWidth))
+	fmt.Fprintln(cr.output)
+	fmt.Fprintf(cr.output, "Project: %s\n", result.ProjectPath)
 	if scope := formatScope(result.Scope); scope != "" {
-		fmt.Printf("Scope: %s\n", scope)
+		fmt.Fprintf(cr.output, "Scope: %s\n", scope)
 	}
 	if result.Preset != "" {
-		fmt.Printf("Preset: %s\n", result.Preset)
+		fmt.Fprintf(cr.output, "Preset: %s\n", result.Preset)
 	}
 	if ignored := formatIgnored(result); ignored != "" {
-		fmt.Printf("Ignored: %s\n", ignored)
+		fmt.Fprintf(cr.output, "Ignored: %s\n", ignored)
 	}
-	fmt.Printf("Analyzed: %s\n", time.Now().Format("2006-01-02 15:04:05"))
-	fmt.Println()
+	fmt.Fprintf(cr.output, "Analyzed: %s\n", time.Now().Format("2006-01-02 15:04:05"))
+	fmt.Fprintln(cr.output)
 }

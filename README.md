@@ -345,6 +345,9 @@ A shared file counts in each of its projects, so their numbers can add up to mor
 # Console output (default)
 code-review-assistant analyze .
 
+# The same report as a text file
+code-review-assistant analyze . --output-file report.txt
+
 # Markdown report
 code-review-assistant analyze . --format markdown --output-file report.md
 

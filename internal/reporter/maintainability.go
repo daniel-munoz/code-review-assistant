@@ -48,33 +48,33 @@ func (cr *ConsoleReporter) printMaintainability(report *analyzer.Maintainability
 	if report == nil {
 		return
 	}
-	defer fmt.Println()
-	fmt.Println("MAINTAINABILITY")
-	fmt.Println(strings.Repeat("-", ruleWidth))
-	fmt.Printf("Overall: %s\n", describeScore(report.Score))
-	fmt.Printf("Functions: %s high, %s medium, %s low\n",
+	defer fmt.Fprintln(cr.output)
+	fmt.Fprintln(cr.output, "MAINTAINABILITY")
+	fmt.Fprintln(cr.output, strings.Repeat("-", ruleWidth))
+	fmt.Fprintf(cr.output, "Overall: %s\n", describeScore(report.Score))
+	fmt.Fprintf(cr.output, "Functions: %s high, %s medium, %s low\n",
 		formatNumber(report.Functions.High), formatNumber(report.Functions.Medium), formatNumber(report.Functions.Low))
 
-	fmt.Println()
+	fmt.Fprintln(cr.output)
 	if len(report.LowestFunctions) == 0 {
-		fmt.Println(allMaintainable)
+		fmt.Fprintln(cr.output, allMaintainable)
 	} else {
-		fmt.Println("Lowest functions:")
+		fmt.Fprintln(cr.output, "Lowest functions:")
 		rows := make([][]string, 0, len(report.LowestFunctions))
 		for i, fn := range report.LowestFunctions {
 			rows = append(rows, []string{fmt.Sprintf("%d.", i+1), fn.Function, describeScore(fn.Score), fmt.Sprintf("CC=%d", fn.Complexity),
 				fmt.Sprintf("%d lines", fn.Lines), fmt.Sprintf("%s:%d", formatPath(fn.File), fn.Line)})
 		}
-		printPlainTable(rows)
+		cr.printPlainTable(rows)
 	}
 
 	if cr.config.Verbose {
-		fmt.Println("\nPackages:")
+		fmt.Fprintln(cr.output, "\nPackages:")
 		rows := make([][]string, 0, len(report.Packages))
 		for _, pkg := range report.Packages {
 			rows = append(rows, []string{formatPath(pkg.Path), describeScore(pkg.Score), countFiles(pkg.Files)})
 		}
-		printPlainTable(rows)
+		cr.printPlainTable(rows)
 	}
 }
 

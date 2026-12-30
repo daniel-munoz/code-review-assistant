@@ -51,11 +51,11 @@ func relatedPlaces(places []analyzer.Place) string {
 	return text
 }
 
-func printSuggestions(issue *analyzer.Issue) {
+func (cr *ConsoleReporter) printSuggestions(issue *analyzer.Issue) {
 	for _, s := range issue.Suggestions {
-		fmt.Printf("  Suggestion: %s\n", SuggestionTitle(s))
+		fmt.Fprintf(cr.output, "  Suggestion: %s\n", SuggestionTitle(s))
 		for _, line := range SuggestionDetails(s) {
-			fmt.Printf("    %s\n", line)
+			fmt.Fprintf(cr.output, "    %s\n", line)
 		}
 	}
 }

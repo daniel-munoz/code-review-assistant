@@ -44,23 +44,23 @@ func (cr *ConsoleReporter) printHotspots(report *analyzer.HotspotReport) {
 	if report == nil {
 		return
 	}
-	defer fmt.Println()
-	fmt.Printf("HOTSPOTS (%s)\n", hotspotBasis(report))
-	fmt.Println(strings.Repeat("-", ruleWidth))
+	defer fmt.Fprintln(cr.output)
+	fmt.Fprintf(cr.output, "HOTSPOTS (%s)\n", hotspotBasis(report))
+	fmt.Fprintln(cr.output, strings.Repeat("-", ruleWidth))
 	if len(report.TopFiles) == 0 {
-		fmt.Println(noHotspots)
+		fmt.Fprintln(cr.output, noHotspots)
 		return
 	}
 
-	fmt.Println("Files that change often and are complex: score, churn, total complexity")
+	fmt.Fprintln(cr.output, "Files that change often and are complex: score, churn, total complexity")
 	rows := make([][]string, 0, len(report.TopFiles))
 	for i, file := range report.TopFiles {
 		rows = append(rows, []string{fmt.Sprintf("%d.", i+1), formatPath(file.Path), formatFloat(file.Score), formatChurnRank(file), formatComplexityRank(file)})
 	}
-	printPlainTable(rows)
-	fmt.Println("\nRecommendations:")
+	cr.printPlainTable(rows)
+	fmt.Fprintln(cr.output, "\nRecommendations:")
 	for i, file := range report.TopFiles {
-		fmt.Printf("  %d. %s\n", i+1, file.Recommendation)
+		fmt.Fprintf(cr.output, "  %d. %s\n", i+1, file.Recommendation)
 	}
 }
 

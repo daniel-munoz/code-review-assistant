@@ -324,10 +324,7 @@ func TestIntegration_AllFormatsWithComparison(t *testing.T) {
 
 	for _, format := range formats {
 		t.Run("format_"+format, func(t *testing.T) {
-			outputFile := ""
-			if format != "console" {
-				outputFile = filepath.Join(t.TempDir(), "report."+format)
-			}
+			outputFile := filepath.Join(t.TempDir(), "report."+format)
 
 			cfg := config.Default()
 			cfg.Output.Format = format
@@ -345,11 +342,7 @@ func TestIntegration_AllFormatsWithComparison(t *testing.T) {
 			err = orch.Run(projectPath)
 			assert.NoError(t, err, "should complete with "+format+" format and comparison")
 
-			// Verify output file if not console
-			if format != "console" {
-				_, err := os.Stat(outputFile)
-				assert.NoError(t, err, "output file should exist for "+format)
-			}
+			assert.FileExists(t, outputFile)
 		})
 	}
 }

@@ -51,22 +51,22 @@ func listedPlaces(group *analyzer.DuplicateGroup, format func(analyzer.Place) st
 }
 
 // printDuplicates prints the largest groups of duplicates with their places.
-func printDuplicates(report *analyzer.DuplicateReport) {
+func (cr *ConsoleReporter) printDuplicates(report *analyzer.DuplicateReport) {
 	if report == nil {
 		return
 	}
-	defer fmt.Println()
-	fmt.Println("DUPLICATE CODE")
-	fmt.Println(strings.Repeat("-", ruleWidth))
-	fmt.Println(describeDuplicates(report))
+	defer fmt.Fprintln(cr.output)
+	fmt.Fprintln(cr.output, "DUPLICATE CODE")
+	fmt.Fprintln(cr.output, strings.Repeat("-", ruleWidth))
+	fmt.Fprintln(cr.output, describeDuplicates(report))
 	for i, group := range largestDuplicates(report) {
 		rank := fmt.Sprintf("%d. ", i+1)
-		fmt.Printf("\n%s%s, %d lines, %d places\n", rank, group.Kind, group.Lines, len(group.Places))
+		fmt.Fprintf(cr.output, "\n%s%s, %d lines, %d places\n", rank, group.Kind, group.Lines, len(group.Places))
 		for _, line := range listedPlaces(group, func(p analyzer.Place) string {
 			p.File = formatPath(p.File)
 			return formatPlace(p)
 		}) {
-			fmt.Printf("%s%s\n", strings.Repeat(" ", len(rank)), line)
+			fmt.Fprintf(cr.output, "%s%s\n", strings.Repeat(" ", len(rank)), line)
 		}
 	}
 }
