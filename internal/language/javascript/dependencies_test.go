@@ -3,6 +3,8 @@ package javascript
 import (
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -238,7 +240,11 @@ func TestDependencyGraph(t *testing.T) {
 		path := filepath.Join(dir, filepath.FromSlash(name))
 		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
 		require.NoError(t, os.WriteFile(path, nil, 0o644))
-		return &parser.FileMetrics{FilePath: path, Imports: imports}
+		metrics := &parser.FileMetrics{FilePath: path}
+		for _, module := range imports {
+			addImport(metrics, module, false)
+		}
+		return metrics
 	}
 	files := []*parser.FileMetrics{
 		write("app.ts", "./src/ui", "./helper", "lodash/fp", "lodash", "@scope/kit/button"),
@@ -269,4 +275,58 @@ func TestDependencyGraph(t *testing.T) {
 		{From: "src/ui", To: "src/missing"},
 		{From: "two", To: "one"},
 	}, graph.Edges)
+}
+
+// TypeScript removes the imports of types, so they can't make a cycle when the
+// code runs.
+func TestDetectCircularDependencies_TypeImports(t *testing.T) {
+	for statement, isCycle := range map[string]bool{
+		`import type { B } from "./b"`:                          false,
+		`import type B from "./b"`:                              false,
+		`import type * as b from "./b"`:                         false,
+		`import { type B } from "./b"`:                          false,
+		`import { type B, type C as D } from "./b"`:             false,
+		`export type { B } from "./b"`:                          false,
+		`import { B } from "./b"`:                               true,
+		`import { type B, c } from "./b"`:                       true,
+		`import b, { type B } from "./b"`:                       true,
+		`import * as b from "./b"`:                              true,
+		`import type from "./b"`:                                true, // A name like any other
+		`import { type } from "./b"`:                            true,
+		`import {} from "./b"`:                                  true,
+		"import { type B, /* c */ } from './b'":                 false,
+		"import /* c */ { type B } from './b'":                  false,
+		`import "./b"`:                                          true,
+		`const b = require("./b")`:                              true,
+		"import type { B } from './b'\nimport { c } from './b'": true,
+	} {
+		t.Run(statement, func(t *testing.T) {
+			dir := t.TempDir()
+			write(t, filepath.Join(dir, "a.ts"), statement+"\nexport const a = 1\n", 0o644)
+			write(t, filepath.Join(dir, "b.ts"), "import { a } from './a'\nexport const c = a\n", 0o644)
+			var files []*parser.FileMetrics
+			for _, name := range []string{"a.ts", "b.ts"} {
+				file, err := NewParser(1).ParseFile(filepath.Join(dir, name))
+				if err != nil {
+					t.Fatal(err)
+				}
+				files = append(files, file)
+			}
+			analyzer, err := NewDependencyAnalyzer(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			cycles, err := analyzer.DetectCircularDependencies(files)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(cycles) > 0 != isCycle {
+				t.Errorf("cycles = %v, want a cycle: %t", cycles, isCycle)
+			}
+			if !strings.HasPrefix(statement, "export") && !slices.Contains(files[0].Imports, "./b") {
+				t.Errorf("imports = %v, the report still has to list ./b", files[0].Imports)
+			}
+		})
+	}
 }
