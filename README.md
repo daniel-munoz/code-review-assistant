@@ -1173,7 +1173,9 @@ Tree-sitter based parsing with:
   `detect_run_blocking`)
 - Test coverage via Gradle: runs `koverXmlReport` (Kover) or `test jacocoTestReport`
   (JaCoCo), auto-detected from the build files (including `gradle/libs.versions.toml`
-  version catalogs); Kover wins when both are applied. Requires the Gradle wrapper or
+  version catalogs); Kover wins when both are applied. If they name neither, CRA looks
+  in the project's own plugins, in `buildSrc` and in builds from `includeBuild`. For
+  JaCoCo, those or the build files must turn on its XML report. Requires the Gradle wrapper or
   a `gradle` binary, and one of the two plugins. For real Gradle builds raise
   `coverage_timeout_seconds` well above the 30s default (e.g. 300): the budget
   covers the whole Gradle run including daemon startup and compilation.
@@ -1216,7 +1218,8 @@ Tree-sitter based parsing with:
   local variable is set to is not a magic number.
 - Test coverage via Maven: runs `mvn test org.jacoco:jacoco-maven-plugin:report`, with
   the Maven wrapper if there is one. The build must have the `jacoco-maven-plugin`
-  with its `prepare-agent` goal, in the root `pom.xml` or in a module.
+  with its `prepare-agent` goal, in the root `pom.xml`, in a module or in a parent POM.
+  For a parent from outside the project, CRA first asks Maven for the effective POM.
 - Test coverage via Gradle: runs `test jacocoTestReport` (JaCoCo) or `koverXmlReport`
   (Kover). JaCoCo's XML report is off by default in Gradle, so turn it on:
   `jacocoTestReport { reports { xml.required = true } }`.

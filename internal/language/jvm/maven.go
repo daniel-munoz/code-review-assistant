@@ -2,16 +2,22 @@ package jvm
 
 import (
 	"bytes"
+	"context"
 	"encoding/xml"
 	"errors"
+	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/coverage"
+	"github.com/daniel-munoz/code-review-assistant/internal/logging"
 )
 
 const (
@@ -45,7 +51,53 @@ func newMavenBuild(projectPath string) (*mavenBuild, error) {
 			return b, nil
 		}
 	}
+	if b.hasOtherParent() {
+		inherits, err := b.inheritsJacoco()
+		if err != nil {
+			return nil, &coverage.UnavailableError{Reason: fmt.Sprintf("no %s in pom.xml, and Maven couldn't say if a parent has it: %v", jacocoMaven, err)}
+		}
+		if inherits {
+			return b, nil
+		}
+	}
 	return nil, &coverage.UnavailableError{Reason: "no coverage plugin detected in the Maven build; add " + jacocoMaven + " to pom.xml to enable coverage"}
+}
+
+// hasOtherParent reports whether a module has a parent that isn't in the project.
+func (b *mavenBuild) hasOtherParent() bool {
+	own := map[string]bool{"": true}
+	for _, module := range b.modules {
+		own[module.pom.artifactID] = true
+	}
+	return slices.ContainsFunc(b.modules, func(m mavenModule) bool { return !own[m.pom.parentID] })
+}
+
+// effectivePomTimeout leaves time to download the parents and the help plugin.
+const effectivePomTimeout = 2 * time.Minute
+
+// inheritsJacoco asks Maven for the poms with everything that their parents add,
+// and reports whether one of them runs the JaCoCo plugin.
+func (b *mavenBuild) inheritsJacoco() (bool, error) {
+	dir, err := os.MkdirTemp("", "cra-maven-")
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	path := filepath.Join(dir, "effective-pom.xml")
+
+	ctx, cancel := context.WithTimeout(context.Background(), effectivePomTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, b.executable, "--batch-mode", "org.apache.maven.plugins:maven-help-plugin:effective-pom", "-Doutput="+path)
+	cmd.Dir = b.projectPath
+	cmd.WaitDelay = pipeDrainDelay
+	done := logging.Command("coverage", cmd)
+	output, err := cmd.CombinedOutput()
+	done(err)
+	if err != nil {
+		return false, fmt.Errorf("%w\n%s", err, outputTail(string(output)))
+	}
+	effective, err := readPom(path)
+	return effective.runsJacoco, err
 }
 
 func (b *mavenBuild) name() string { return "Maven" }
@@ -164,8 +216,10 @@ func MavenModules(projectPath string) []string {
 // pom holds what coverage needs to know of a pom.xml.
 type pom struct {
 	artifactID string
+	parentID   string // The artifact ID of its parent, or ""
 	modules    []string
 	usesJacoco bool // Names the JaCoCo plugin anywhere, also in a profile
+	runsJacoco bool // Has the JaCoCo plugin in its build
 }
 
 // readPom reads a pom.xml. With an error it returns what comes before it.
@@ -204,10 +258,13 @@ func (p *pom) setValue(path, value string) {
 	case value == "":
 	case path == "project/artifactId":
 		p.artifactID = value
+	case path == "project/parent/artifactId":
+		p.parentID = value
 	case path == "project/modules/module":
 		p.modules = append(p.modules, value)
 	case strings.HasSuffix(path, "/plugin/artifactId") && value == jacocoMaven:
 		p.usesJacoco = true
+		p.runsJacoco = p.runsJacoco || strings.HasSuffix(path, "project/build/plugins/plugin/artifactId")
 	}
 }
 
