@@ -1,6 +1,9 @@
 package dependencies
 
 import (
+	"fmt"
+	"math/rand"
+	"slices"
 	"testing"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
@@ -202,123 +205,14 @@ func TestDetectCircularDependencies(t *testing.T) {
 }
 
 func TestNormalizeCycle(t *testing.T) {
-	testCases := []struct {
-		name     string
-		cycle    []string
-		expected []string
-	}{
-		{
-			name:     "normalizes cycle starting with smallest",
-			cycle:    []string{"pkg2", "pkg3", "pkg1"},
-			expected: []string{"pkg1", "pkg2", "pkg3"},
-		},
-		{
-			name:     "handles already normalized cycle",
-			cycle:    []string{"pkg1", "pkg2", "pkg3"},
-			expected: []string{"pkg1", "pkg2", "pkg3"},
-		},
-		{
-			name:     "normalizes single element",
-			cycle:    []string{"pkg1"},
-			expected: []string{"pkg1"},
-		},
-		{
-			name:     "normalizes empty cycle",
-			cycle:    []string{},
-			expected: []string{},
-		},
-		{
-			name:     "normalizes 2-element cycle",
-			cycle:    []string{"pkg2", "pkg1"},
-			expected: []string{"pkg1", "pkg2"},
-		},
+	for name, tc := range map[string]struct{ cycle, expected []string }{
+		"already starts with the smallest": {[]string{"a", "c", "b", "a"}, []string{"a", "c", "b", "a"}},
+		"rotates":                          {[]string{"c", "a", "b", "c"}, []string{"a", "b", "c", "a"}},
+		"two packages":                     {[]string{"b", "a", "b"}, []string{"a", "b", "a"}},
+		"imports itself":                   {[]string{"a", "a"}, []string{"a", "a"}},
+	} {
+		t.Run(name, func(t *testing.T) { assert.Equal(t, tc.expected, normalizeCycle(tc.cycle)) })
 	}
-
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			result := normalizeCycle(tc.cycle)
-			assert.Equal(t, tc.expected, result)
-		})
-	}
-}
-
-func TestAreCyclesEquivalent(t *testing.T) {
-	testCases := []struct {
-		name     string
-		cycle1   []string
-		cycle2   []string
-		expected bool
-	}{
-		{
-			name:     "identical cycles are equivalent",
-			cycle1:   []string{"pkg1", "pkg2", "pkg3"},
-			cycle2:   []string{"pkg1", "pkg2", "pkg3"},
-			expected: true,
-		},
-		{
-			name:     "rotated cycles are equivalent",
-			cycle1:   []string{"pkg1", "pkg2", "pkg3"},
-			cycle2:   []string{"pkg2", "pkg3", "pkg1"},
-			expected: true,
-		},
-		{
-			name:     "another rotation is equivalent",
-			cycle1:   []string{"pkg1", "pkg2", "pkg3"},
-			cycle2:   []string{"pkg3", "pkg1", "pkg2"},
-			expected: true,
-		},
-		{
-			name:     "different cycles are not equivalent",
-			cycle1:   []string{"pkg1", "pkg2", "pkg3"},
-			cycle2:   []string{"pkg1", "pkg3", "pkg2"},
-			expected: false,
-		},
-		{
-			name:     "different length cycles are not equivalent",
-			cycle1:   []string{"pkg1", "pkg2"},
-			cycle2:   []string{"pkg1", "pkg2", "pkg3"},
-			expected: false,
-		},
-		{
-			name:     "empty cycles are equivalent",
-			cycle1:   []string{},
-			cycle2:   []string{},
-			expected: true,
-		},
-	}
-
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			result := areCyclesEquivalent(tc.cycle1, tc.cycle2)
-			assert.Equal(t, tc.expected, result)
-		})
-	}
-}
-
-func TestIsDuplicateCycle(t *testing.T) {
-	existingCycles := []*CircularDependency{
-		{Cycle: []string{"pkg1", "pkg2", "pkg3"}},
-		{Cycle: []string{"pkg4", "pkg5"}},
-	}
-
-	t.Run("detects duplicate cycle", func(t *testing.T) {
-		newCycle := []string{"pkg2", "pkg3", "pkg1"} // Rotation of existing cycle
-		result := isDuplicateCycle(existingCycles, newCycle)
-		assert.True(t, result, "should detect duplicate (rotated) cycle")
-	})
-
-	t.Run("detects non-duplicate cycle", func(t *testing.T) {
-		newCycle := []string{"pkg6", "pkg7"}
-		result := isDuplicateCycle(existingCycles, newCycle)
-		assert.False(t, result, "should not consider unique cycle as duplicate")
-	})
-
-	t.Run("handles empty existing cycles", func(t *testing.T) {
-		emptyList := []*CircularDependency{}
-		newCycle := []string{"pkg1", "pkg2"}
-		result := isDuplicateCycle(emptyList, newCycle)
-		assert.False(t, result, "should not find duplicates in empty list")
-	})
 }
 
 func TestCircularDependency_FormatCycle(t *testing.T) {
@@ -393,4 +287,46 @@ func TestFindCycles_TwoDisjointCycles(t *testing.T) {
 	cycles := FindCycles(graph)
 
 	assert.Len(t, cycles, 2)
+}
+
+// Packages that depend on each other in many ways have more cycles than the
+// report. Which ones it has can't depend on the order of a map or of imports.
+func TestFindCycles_SameEveryTime(t *testing.T) {
+	const size = 12
+	graph := func(shuffle bool) map[string][]string {
+		g := map[string][]string{}
+		for from := range size {
+			name := fmt.Sprintf("p%02d", from)
+			for _, step := range []int{1, 3, 5, 7} {
+				g[name] = append(g[name], fmt.Sprintf("p%02d", (from+step)%size))
+			}
+			g[name] = append(g[name], g[name][0]) // Two files of it have the same import
+			if shuffle {
+				rand.Shuffle(len(g[name]), func(i, j int) { g[name][i], g[name][j] = g[name][j], g[name][i] })
+			}
+		}
+		return g
+	}
+	format := func(cycles []*CircularDependency) []string {
+		var all []string
+		for _, c := range cycles {
+			assert.Equal(t, slices.Min(c.Cycle), c.Cycle[0], "it starts with the first name")
+			assert.Equal(t, c.Cycle[0], c.Cycle[len(c.Cycle)-1], "it is closed")
+			all = append(all, c.FormatCycle())
+		}
+		return all
+	}
+
+	want := format(FindCycles(graph(false)))
+	require.Greater(t, len(want), 10)
+	assert.Len(t, slices.Compact(slices.Sorted(slices.Values(want))), len(want), "each cycle is there once")
+	for range 20 {
+		require.Equal(t, want, format(FindCycles(graph(true))))
+	}
+}
+
+func TestFindCycles_LeavesTheGraphAlone(t *testing.T) {
+	graph := map[string][]string{"a": {"c", "b", "b"}, "b": {"a"}, "c": {"a"}}
+	FindCycles(graph)
+	assert.Equal(t, []string{"c", "b", "b"}, graph["a"])
 }

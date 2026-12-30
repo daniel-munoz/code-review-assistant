@@ -3,7 +3,9 @@ package javascript
 
 import (
 	"encoding/json"
+	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/dependencies"
@@ -48,10 +50,10 @@ func (a *DependencyAnalyzer) Analyze(files []*parser.FileMetrics) ([]*dependenci
 
 	var results []*dependencies.PackageDependencies
 
-	for pkgDir, pkgFiles := range packageFiles {
+	for _, pkgDir := range slices.Sorted(maps.Keys(packageFiles)) {
 		// Collect unique imports across all files in directory
 		importSet := make(map[string]bool)
-		for _, file := range pkgFiles {
+		for _, file := range packageFiles[pkgDir] {
 			for _, imp := range file.Imports {
 				importSet[imp] = true
 			}
@@ -62,7 +64,7 @@ func (a *DependencyAnalyzer) Analyze(files []*parser.FileMetrics) ([]*dependenci
 		var internalImports []string
 		var externalImports []string
 
-		for imp := range importSet {
+		for _, imp := range slices.Sorted(maps.Keys(importSet)) {
 			category := a.categorizeImport(imp)
 			switch category {
 			case "stdlib":
@@ -95,9 +97,7 @@ func (a *DependencyAnalyzer) Analyze(files []*parser.FileMetrics) ([]*dependenci
 // DetectCircularDependencies finds circular import chains in JavaScript/TypeScript code.
 // Imports of types don't count, because they are gone when the code runs.
 func (a *DependencyAnalyzer) DetectCircularDependencies(files []*parser.FileMetrics) ([]*dependencies.CircularDependency, error) {
-	graph := a.buildDependencyGraph(files)
-	detector := newJSCycleDetector(graph)
-	return detector.findCycles(), nil
+	return dependencies.FindCycles(a.buildDependencyGraph(files)), nil
 }
 
 // DependencyGraph returns the graph of the project's directories and the
@@ -315,144 +315,4 @@ func (a *DependencyAnalyzer) resolveImport(fromDir, importPath string) string {
 	}
 
 	return ""
-}
-
-// jsCycleDetector encapsulates DFS state for cycle detection.
-type jsCycleDetector struct {
-	graph    map[string][]string
-	visited  map[string]bool
-	recStack map[string]bool
-	path     []string
-	cycles   []*dependencies.CircularDependency
-}
-
-// newJSCycleDetector creates a new cycle detector.
-func newJSCycleDetector(graph map[string][]string) *jsCycleDetector {
-	return &jsCycleDetector{
-		graph:    graph,
-		visited:  make(map[string]bool),
-		recStack: make(map[string]bool),
-		path:     []string{},
-		cycles:   []*dependencies.CircularDependency{},
-	}
-}
-
-// findCycles finds all cycles in the graph using DFS.
-func (d *jsCycleDetector) findCycles() []*dependencies.CircularDependency {
-	for node := range d.graph {
-		if !d.visited[node] {
-			d.dfs(node)
-		}
-	}
-	return d.cycles
-}
-
-// dfs performs depth-first search to detect cycles.
-func (d *jsCycleDetector) dfs(node string) bool {
-	d.visited[node] = true
-	d.recStack[node] = true
-	d.path = append(d.path, node)
-
-	for _, neighbor := range d.graph[node] {
-		if !d.visited[neighbor] {
-			if d.dfs(neighbor) {
-				return true
-			}
-		} else if d.recStack[neighbor] {
-			d.addCycleIfNew(neighbor)
-		}
-	}
-
-	d.path = d.path[:len(d.path)-1]
-	d.recStack[node] = false
-	return false
-}
-
-// addCycleIfNew extracts and adds a cycle if it's not a duplicate.
-func (d *jsCycleDetector) addCycleIfNew(neighbor string) {
-	cycle := d.extractCycle(neighbor)
-	if cycle != nil && !d.isDuplicateCycle(cycle) {
-		d.cycles = append(d.cycles, &dependencies.CircularDependency{Cycle: cycle})
-	}
-}
-
-// extractCycle extracts the cycle from the current path.
-func (d *jsCycleDetector) extractCycle(neighbor string) []string {
-	cycleStart := -1
-	for i, p := range d.path {
-		if p == neighbor {
-			cycleStart = i
-			break
-		}
-	}
-
-	if cycleStart < 0 {
-		return nil
-	}
-
-	cycle := make([]string, len(d.path)-cycleStart)
-	copy(cycle, d.path[cycleStart:])
-	cycle = append(cycle, neighbor) // Close the cycle
-	return cycle
-}
-
-// isDuplicateCycle checks if a cycle already exists in the list.
-func (d *jsCycleDetector) isDuplicateCycle(newCycle []string) bool {
-	for _, existing := range d.cycles {
-		if areCyclesEquivalent(existing.Cycle, newCycle) {
-			return true
-		}
-	}
-	return false
-}
-
-// areCyclesEquivalent checks if two cycles are the same (accounting for rotation).
-func areCyclesEquivalent(cycle1, cycle2 []string) bool {
-	if len(cycle1) != len(cycle2) {
-		return false
-	}
-
-	norm1 := normalizeCycle(cycle1)
-	norm2 := normalizeCycle(cycle2)
-
-	if len(norm1) != len(norm2) {
-		return false
-	}
-
-	for i := range norm1 {
-		if norm1[i] != norm2[i] {
-			return false
-		}
-	}
-
-	return true
-}
-
-// normalizeCycle rotates the cycle to start with the smallest element.
-// Cycles are represented as [a, b, c, a] where the last element closes the cycle.
-func normalizeCycle(cycle []string) []string {
-	if len(cycle) <= 1 {
-		return cycle
-	}
-
-	// The last element is the closing element (same as first), so we only
-	// consider the first n-1 elements when finding the minimum
-	n := len(cycle) - 1
-
-	minIdx := 0
-	for i := 1; i < n; i++ {
-		if cycle[i] < cycle[minIdx] {
-			minIdx = i
-		}
-	}
-
-	// Build normalized cycle: rotate to start with min element, then close with it
-	normalized := make([]string, len(cycle))
-	for i := 0; i < n; i++ {
-		normalized[i] = cycle[(minIdx+i)%n]
-	}
-	// Close the cycle with the starting element
-	normalized[n] = normalized[0]
-
-	return normalized
 }

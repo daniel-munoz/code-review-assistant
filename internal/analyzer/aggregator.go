@@ -139,7 +139,7 @@ func findMostComplexFunctions(fileMetrics []*parser.FileMetrics, limit int) []*F
 	return functions[:limit]
 }
 
-// SortIssuesBySeverity sorts issues by severity and then by file
+// SortIssuesBySeverity sorts issues by severity and then by file. The others stay in order.
 func SortIssuesBySeverity(issues []*Issue) {
 	severityOrder := map[string]int{
 		"error":   0,
@@ -147,7 +147,7 @@ func SortIssuesBySeverity(issues []*Issue) {
 		"info":    2,
 	}
 
-	sort.Slice(issues, func(i, j int) bool {
+	sort.SliceStable(issues, func(i, j int) bool {
 		// First by severity
 		if severityOrder[issues[i].Severity] != severityOrder[issues[j].Severity] {
 			return severityOrder[issues[i].Severity] < severityOrder[issues[j].Severity]

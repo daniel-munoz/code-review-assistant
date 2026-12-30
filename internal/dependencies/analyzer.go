@@ -2,7 +2,9 @@ package dependencies
 
 import (
 	"fmt"
+	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
@@ -52,10 +54,10 @@ func (a *Analyzer) Analyze(files []*parser.FileMetrics) ([]*PackageDependencies,
 	var results []*PackageDependencies
 
 	// Analyze each package
-	for pkgName, pkgFiles := range packageFiles {
+	for _, pkgName := range slices.Sorted(maps.Keys(packageFiles)) {
 		// Collect unique imports across all files in package
 		importSet := make(map[string]bool)
-		for _, file := range pkgFiles {
+		for _, file := range packageFiles[pkgName] {
 			for _, imp := range file.Imports {
 				importSet[imp] = true
 			}
@@ -66,7 +68,7 @@ func (a *Analyzer) Analyze(files []*parser.FileMetrics) ([]*PackageDependencies,
 		var internalImports []string
 		var externalImports []string
 
-		for imp := range importSet {
+		for _, imp := range slices.Sorted(maps.Keys(importSet)) {
 			category := a.categorizeImport(imp)
 			switch category {
 			case "stdlib":
