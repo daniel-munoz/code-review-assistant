@@ -1136,7 +1136,8 @@ Tree-sitter based parsing with:
 - Function declarations, arrow functions, and methods
 - Class field extraction with initializers
 - JSX/TSX support
-- Test coverage via Jest or Vitest (reads coverage-summary.json)
+- Test coverage via Jest or Vitest (reads coverage-summary.json). Vitest needs its
+  coverage provider, such as `@vitest/coverage-v8`
 - Dependency analysis with Node.js builtin detection
 - Circular dependency detection
 

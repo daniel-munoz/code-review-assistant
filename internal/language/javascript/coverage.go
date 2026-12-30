@@ -100,7 +100,14 @@ func (r *CoverageRunner) detectTestRunner(projectPath string) (*testRunner, erro
 		return &testRunner{
 			name:    "vitest",
 			command: "npx",
-			args:    []string{"vitest", "run", "--coverage", "--reporter=json", "--outputFile=coverage/coverage-summary.json"},
+			// --reporter and --outputFile are for the results of the tests, not for
+			// the coverage. The directory is where findCoverageFile looks, also if
+			// the project's own settings have another one. Without reportOnFailure,
+			// one failing test leaves no coverage at all.
+			args: []string{
+				"vitest", "run", "--coverage.enabled", "--coverage.reporter=json-summary",
+				"--coverage.reportsDirectory=coverage", "--coverage.reportOnFailure",
+			},
 		}, nil
 	}
 
