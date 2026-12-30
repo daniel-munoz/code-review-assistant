@@ -37,13 +37,14 @@ type gradleTask struct {
 }
 
 // appliedIn reports whether a build file applies this tool's plugin.
-func (t *gradleTask) appliedIn(buildFile string) bool {
-	for _, re := range t.pluginRes {
-		if re.MatchString(buildFile) {
-			return true
-		}
-	}
-	return false
+func (t *gradleTask) appliedIn(buildFile string) bool { return matchesAny(t.pluginRes, buildFile) }
+
+func koverTask() *gradleTask {
+	return &gradleTask{name: "koverXmlReport", args: []string{"koverXmlReport"}, reportGlobs: koverReportGlobs, pluginRes: koverApplyRes}
+}
+
+func jacocoTask() *gradleTask {
+	return &gradleTask{name: "jacocoTestReport", args: []string{"test", "jacocoTestReport"}, reportGlobs: jacocoReportGlobs, pluginRes: jacocoApplyRes}
 }
 
 // Comment syntax across the scanned file types: /* */ and // in Gradle
@@ -92,18 +93,18 @@ func stripComments(s string) string {
 // Kover wins when both are present (it is Kotlin-aware). The scan covers the
 // root and one level of subprojects, matching common multi-module layouts.
 // Comments are stripped first so a commented-out plugin or a passing mention
-// never selects a task the build doesn't have.
+// never selects a task the build doesn't have. The project's own plugins come
+// last.
 func detectCoverageTask(projectPath string) (*gradleTask, error) {
 	content := stripComments(readGradleBuildFiles(projectPath))
 
 	if strings.Contains(content, koverPluginID) {
-		return &gradleTask{name: "koverXmlReport", args: []string{"koverXmlReport"}, reportGlobs: koverReportGlobs, pluginRes: koverApplyRes}, nil
+		return koverTask(), nil
 	}
-	jacoco := &gradleTask{name: "jacocoTestReport", args: []string{"test", "jacocoTestReport"}, reportGlobs: jacocoReportGlobs, pluginRes: jacocoApplyRes}
-	if jacoco.appliedIn(content) {
+	if jacoco := jacocoTask(); jacoco.appliedIn(content) {
 		return jacoco, nil
 	}
-	return nil, &coverage.UnavailableError{Reason: fmt.Sprintf("no coverage plugin detected in Gradle build files; apply Kover (%s) or JaCoCo to enable coverage", koverPluginID)}
+	return detectInConventions(projectPath, content)
 }
 
 // readGradleBuildFiles concatenates the root and first-level subproject
