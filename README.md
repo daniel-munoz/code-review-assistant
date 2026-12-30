@@ -1144,7 +1144,7 @@ Tree-sitter based parsing with:
   coverage provider, such as `@vitest/coverage-v8`
 - Dependency analysis with Node.js builtin detection. `import`, `require()` and
   `export ... from` count as imports. An import of a directory (`./ui`, `.` or `..`)
-  loads its index file
+  loads its index file, and `./ui.js` means `ui.ts` or `ui.tsx` if there is no `ui.js`
 - Circular dependency detection. Imports and re-exports of types (`import type`,
   `export type ... from`, or `type` before every name) don't count, because TypeScript
   removes them

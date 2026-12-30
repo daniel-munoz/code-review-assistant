@@ -299,9 +299,17 @@ func (a *DependencyAnalyzer) relativePath(path string) string {
 // in which they are tried.
 var sourceExtensions = []string{".ts", ".tsx", ".js", ".jsx"}
 
+// compiledFrom has the extensions of the TypeScript files that the compiler
+// turns into a JavaScript file. TypeScript projects with ES modules import
+// ./ui.js, and only ui.ts is there.
+var compiledFrom = map[string][]string{
+	".js":  {".ts", ".tsx"},
+	".jsx": {".tsx"},
+}
+
 // resolveImport returns the file that a relative import loads, or "" if there
-// is none: the file itself, with or without its extension, or else the index
-// file of the directory.
+// is none: the file itself, its TypeScript source, the file with an extension,
+// or else the index file of the directory.
 func (a *DependencyAnalyzer) resolveImport(fromDir, importPath string) string {
 	path := filepath.Join(fromDir, importPath)
 	index := filepath.Join(path, "index")
@@ -309,6 +317,10 @@ func (a *DependencyAnalyzer) resolveImport(fromDir, importPath string) string {
 	var candidates []string
 	if !namesDirectory(importPath) {
 		candidates = append(candidates, path)
+		compiled := filepath.Ext(path)
+		for _, ext := range compiledFrom[compiled] {
+			candidates = append(candidates, strings.TrimSuffix(path, compiled)+ext)
+		}
 		for _, ext := range sourceExtensions {
 			candidates = append(candidates, path+ext)
 		}

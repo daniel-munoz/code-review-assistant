@@ -304,24 +304,55 @@ func TestDetectCircularDependencies_DirectoryImports(t *testing.T) {
 		"dots skip a file":   {map[string]string{"b.ts": `import { a } from "./b/c/a"`, "b/c/a.ts": `import { b } from ".."`, "b/index.ts": ``}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			dir := t.TempDir()
-			var files []*parser.FileMetrics
-			for file, content := range tc.files {
-				path := filepath.Join(dir, filepath.FromSlash(file))
-				require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
-				write(t, path, content+"\n", 0o644)
-				metrics, err := NewParser(1).ParseFile(path)
-				require.NoError(t, err)
-				files = append(files, metrics)
-			}
-			analyzer, err := NewDependencyAnalyzer(dir)
-			require.NoError(t, err)
-
-			cycles, err := analyzer.DetectCircularDependencies(files)
-			require.NoError(t, err)
+			cycles := findCycles(t, tc.files)
 			assert.Equal(t, tc.want, len(cycles) > 0, "cycles = %v", cycles)
 		})
 	}
+}
+
+// TypeScript projects with ES modules import the compiled file, and only its
+// source is there.
+func TestDetectCircularDependencies_CompiledNames(t *testing.T) {
+	for name, tc := range map[string]struct {
+		files map[string]string
+		want  bool
+	}{
+		"import":            {map[string]string{"a.ts": `import { b } from "./b.js"`, "b.ts": `import { a } from "./a.js"`}, true},
+		"re-export":         {map[string]string{"a.ts": `export { b } from "./b.js"`, "b.ts": `export * from "./a.js"`}, true},
+		"tsx from js":       {map[string]string{"a.ts": `import { b } from "./b.js"`, "b.tsx": `import { a } from "./a.js"`}, true},
+		"tsx from jsx":      {map[string]string{"a.ts": `import { b } from "./b.jsx"`, "b.tsx": `import { a } from "./a.js"`}, true},
+		"index file":        {map[string]string{"a.ts": `import { b } from "./b/index.js"`, "b/index.ts": `import { a } from "../a.js"`}, true},
+		"dots in the name":  {map[string]string{"a.ts": `import { b } from "./b.min.js"`, "b.min.ts": `import { a } from "./a.js"`}, true},
+		"types only":        {map[string]string{"a.ts": `import type { B } from "./b.js"`, "b.ts": `import { a } from "./a.js"`}, false},
+		"named file wins":   {map[string]string{"a.ts": `import { b } from "./b.js"`, "b.js": ``, "b.ts": `import { a } from "./a.js"`}, false},
+		"another extension": {map[string]string{"a.ts": `import b from "./b.json"`, "b.ts": `import { a } from "./a.js"`}, false},
+		"js for ts only":    {map[string]string{"a.ts": `import { b } from "./b.ts"`, "b.js": `import { a } from "./a.js"`}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cycles := findCycles(t, tc.files)
+			assert.Equal(t, tc.want, len(cycles) > 0, "cycles = %v", cycles)
+		})
+	}
+}
+
+// findCycles writes the files, by name, and returns the cycles between them.
+func findCycles(t *testing.T, contents map[string]string) []*dependencies.CircularDependency {
+	t.Helper()
+	dir := t.TempDir()
+	var files []*parser.FileMetrics
+	for name, content := range contents {
+		path := filepath.Join(dir, filepath.FromSlash(name))
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+		write(t, path, content+"\n", 0o644)
+		metrics, err := NewParser(1).ParseFile(path)
+		require.NoError(t, err)
+		files = append(files, metrics)
+	}
+	analyzer, err := NewDependencyAnalyzer(dir)
+	require.NoError(t, err)
+	cycles, err := analyzer.DetectCircularDependencies(files)
+	require.NoError(t, err)
+	return cycles
 }
 
 // The graph links to the directory that the imported file is in.
