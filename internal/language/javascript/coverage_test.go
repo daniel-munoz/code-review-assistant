@@ -74,3 +74,24 @@ func write(t *testing.T, path, content string, mode os.FileMode) {
 		t.Fatal(err)
 	}
 }
+
+// TestDetectTestRunner checks which command each kind of package.json gets.
+func TestDetectTestRunner(t *testing.T) {
+	for pkg, want := range map[string]string{
+		`{"scripts": {"test:coverage": "x"}, "devDependencies": {"vitest": "1"}}`: "npm test:coverage",
+		`{"devDependencies": {"vitest": "1", "jest": "1"}}`:                       "vitest",
+		`{"devDependencies": {"jest": "1"}, "scripts": {"test": "x"}}`:            "jest",
+		`{"devDependencies": {"@jest/core": "1"}}`:                                "jest",
+		`{"scripts": {"test": "x"}}`:                                              "npm test",
+		`{"dependencies": {"vitest": "1"}}`:                                       "",
+	} {
+		project := t.TempDir()
+		write(t, filepath.Join(project, "package.json"), pkg, 0o644)
+		runner, err := NewCoverageRunner(30, status.NewSilentReporter()).detectTestRunner(project)
+		if (want == "") != (err != nil) {
+			t.Errorf("%s: err = %v", pkg, err)
+		} else if err == nil && runner.name != want {
+			t.Errorf("%s: runner = %q, want %q", pkg, runner.name, want)
+		}
+	}
+}
