@@ -1152,11 +1152,12 @@ Default exclude patterns:
 **/dist/**
 **/build/**
 **/.next/**
-**/*.test.js
-**/*.test.ts
-**/*.spec.js
-**/*.spec.ts
+**/*.test.js, and the same for .jsx, .ts, .tsx, .mjs and .cjs
+**/*.spec.js, and the same for .jsx, .ts, .tsx, .mjs and .cjs
+**/test/**
+**/tests/**
 **/__tests__/**
+**/__mocks__/**
 **/*.d.ts
 **/*.min.js
 ```
@@ -1202,6 +1203,7 @@ Default exclude patterns:
 **/generated/**
 **/src/test/**
 **/src/testFixtures/**
+**/src/*Test/**
 **/*Test.kt
 **/*Spec.kt
 ```

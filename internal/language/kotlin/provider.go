@@ -44,6 +44,7 @@ func (k *KotlinLanguage) DefaultExcludePatterns() []string {
 		"**/generated/**",
 		"**/src/test/**",
 		"**/src/testFixtures/**",
+		"**/src/*Test/**",
 		"**/*Test.kt",
 		"**/*Spec.kt",
 	}
