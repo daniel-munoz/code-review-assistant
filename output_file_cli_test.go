@@ -32,3 +32,15 @@ func TestOutputFileCLI_Console(t *testing.T) {
 		})
 	}
 }
+
+// Installed git hooks count on it, and the file is often meant for another format.
+func TestOutputFileCLI_FormatConsoleIgnoresTheConfiguredFile(t *testing.T) {
+	dir := fixtureRepo(t)
+	configured := filepath.Join(t.TempDir(), "config.yaml")
+	require.NoError(t, os.WriteFile(configured, []byte("output:\n  format: json\n  output_file: report.json\n"), 0o600))
+
+	res := craCommand(t, dir, nil, "analyze", "--quick", "--config="+configured, "--format=console")
+	assert.Zero(t, res.exitCode, res.stderr)
+	assert.Contains(t, res.stdout, "Analysis complete.")
+	assert.NoFileExists(t, filepath.Join(dir, "report.json"))
+}

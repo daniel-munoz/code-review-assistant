@@ -60,9 +60,8 @@ func NewConsoleReporter(cfg *config.OutputConfig) *ConsoleReporter {
 
 // Report outputs the analysis results to the console, or to the output file.
 //
-// This is the main orchestration method that coordinates all report sections.
-// It sorts issues by severity, prints a formatted header, then delegates to
-// specialized print methods for each section.
+// It sorts issues by severity, then delegates to specialized print methods for
+// each section.
 //
 // The report structure adapts based on:
 // - Available data (coverage, dependencies, comparison)
@@ -82,6 +81,12 @@ func (cr *ConsoleReporter) Report(result *analyzer.AnalysisResult, comp *compari
 		cr.output = file
 	}
 
+	cr.printReport(result, comp)
+	return nil
+}
+
+// printReport prints every section that has data.
+func (cr *ConsoleReporter) printReport(result *analyzer.AnalysisResult, comp *comparison.ComparisonResult) {
 	cr.printHeader(result)
 
 	// Phase 3: Comparison Summary (if available)
@@ -110,7 +115,40 @@ func (cr *ConsoleReporter) Report(result *analyzer.AnalysisResult, comp *compari
 		fmt.Fprintln(cr.output)
 	}
 	cr.printPeople(result)
+	cr.printMetrics(result)
 
+	// Coverage Report
+	if result.Coverage != nil {
+		cr.printCoverageReport(result.Coverage)
+		fmt.Fprintln(cr.output)
+	}
+
+	// Dependency Report
+	if result.Dependencies != nil {
+		cr.printDependencyReport(result.Dependencies)
+		fmt.Fprintln(cr.output)
+	}
+
+	if cr.config.Verbose {
+		cr.printVerboseDetails(result, comp)
+	}
+
+	cr.printIncompleteCoverageReminder(result.Coverage)
+	fmt.Fprintln(cr.output, "Analysis complete.")
+}
+
+// printVerboseDetails prints what changed since the previous report, and every file.
+func (cr *ConsoleReporter) printVerboseDetails(result *analyzer.AnalysisResult, comp *comparison.ComparisonResult) {
+	if comp != nil {
+		cr.printDetailedComparison(comp)
+		fmt.Fprintln(cr.output)
+	}
+	cr.printFileDetails(result.Files)
+	fmt.Fprintln(cr.output)
+}
+
+// printMetrics prints the sections on the size, complexity and history of the code.
+func (cr *ConsoleReporter) printMetrics(result *analyzer.AnalysisResult) {
 	// Largest Files
 	if len(result.Metrics.LargestFiles) > 0 {
 		cr.printLargestFiles(result.Metrics.LargestFiles)
@@ -129,35 +167,6 @@ func (cr *ConsoleReporter) Report(result *analyzer.AnalysisResult, comp *compari
 	cr.printChurn(result.Churn)
 	cr.printDuplicates(result.Duplicates)
 	cr.printCustomMetrics(result.CustomMetrics)
-
-	// Coverage Report
-	if result.Coverage != nil {
-		cr.printCoverageReport(result.Coverage)
-		fmt.Fprintln(cr.output)
-	}
-
-	// Dependency Report
-	if result.Dependencies != nil {
-		cr.printDependencyReport(result.Dependencies)
-		fmt.Fprintln(cr.output)
-	}
-
-	// Phase 3: Detailed Comparison (if available and verbose)
-	if comp != nil && cr.config.Verbose {
-		cr.printDetailedComparison(comp)
-		fmt.Fprintln(cr.output)
-	}
-
-	// Verbose mode: per-file details
-	if cr.config.Verbose {
-		cr.printFileDetails(result.Files)
-		fmt.Fprintln(cr.output)
-	}
-
-	cr.printIncompleteCoverageReminder(result.Coverage)
-	fmt.Fprintln(cr.output, "Analysis complete.")
-
-	return nil
 }
 
 // printHeader prints the title and what was analyzed, and when.

@@ -251,6 +251,11 @@ func loadAndMergeConfig(cmd *cobra.Command) (*config.Config, error) {
 	overrides := buildOverridesMap(cmd)
 	cfg.Merge(overrides)
 	cfg.Output.ToolVersion = rootCmd.Version
+	if outputFormat == "console" && outputFile == "" {
+		// This asks for the report in the terminal, which installed git hooks
+		// count on. A configured file is meant for the configured format.
+		cfg.Output.OutputFile = ""
+	}
 	applyDepGraphFlags(cfg)
 	return cfg, nil
 }
