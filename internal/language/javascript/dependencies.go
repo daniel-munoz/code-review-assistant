@@ -93,6 +93,7 @@ func (a *DependencyAnalyzer) Analyze(files []*parser.FileMetrics) ([]*dependenci
 }
 
 // DetectCircularDependencies finds circular import chains in JavaScript/TypeScript code.
+// Imports of types don't count, because they are gone when the code runs.
 func (a *DependencyAnalyzer) DetectCircularDependencies(files []*parser.FileMetrics) ([]*dependencies.CircularDependency, error) {
 	graph := a.buildDependencyGraph(files)
 	detector := newJSCycleDetector(graph)
@@ -264,51 +265,38 @@ func getProjectName(projectPath string) (string, error) {
 
 // buildDependencyGraph creates a graph of internal file dependencies.
 func (a *DependencyAnalyzer) buildDependencyGraph(files []*parser.FileMetrics) map[string][]string {
-	// Create a map of file paths for quick lookup
-	filePathSet := make(map[string]bool)
+	graph := make(map[string][]string, len(files))
 	for _, file := range files {
-		relPath, err := filepath.Rel(a.projectPath, file.FilePath)
-		if err != nil {
-			relPath = file.FilePath
-		}
-		filePathSet[relPath] = true
+		graph[a.relativePath(file.FilePath)] = nil
 	}
-
-	graph := make(map[string][]string)
-
 	for _, file := range files {
-		relPath, err := filepath.Rel(a.projectPath, file.FilePath)
-		if err != nil {
-			relPath = file.FilePath
-		}
-
 		var deps []string
-		fileDir := filepath.Dir(file.FilePath)
-
-		for _, imp := range file.Imports {
-			// Only consider relative imports for circular dependency detection
-			if !strings.HasPrefix(imp, "./") && !strings.HasPrefix(imp, "../") {
+		for _, statement := range file.ImportStatements {
+			if statement.Deferred || a.categorizeImport(statement.Module) != "internal" {
 				continue
 			}
-
-			// Resolve the import to a file path
-			resolved := a.resolveImport(fileDir, imp)
-			if resolved != "" {
-				relResolved, err := filepath.Rel(a.projectPath, resolved)
-				if err != nil {
-					relResolved = resolved
-				}
-				// Only add if it's a file we're analyzing
-				if filePathSet[relResolved] {
-					deps = append(deps, relResolved)
-				}
+			resolved := a.resolveImport(filepath.Dir(file.FilePath), statement.Module)
+			if resolved == "" {
+				continue
+			}
+			// Only add if it's a file we're analyzing
+			dep := a.relativePath(resolved)
+			if _, ok := graph[dep]; ok {
+				deps = append(deps, dep)
 			}
 		}
-
-		graph[relPath] = deps
+		graph[a.relativePath(file.FilePath)] = deps
 	}
-
 	return graph
+}
+
+// relativePath returns the path from the project, or the path itself if there
+// is none.
+func (a *DependencyAnalyzer) relativePath(path string) string {
+	if rel, err := filepath.Rel(a.projectPath, path); err == nil {
+		return rel
+	}
+	return path
 }
 
 // resolveImport resolves a relative import to an absolute file path.

@@ -410,63 +410,6 @@ func complexityIncrement(node *sitter.Node, content []byte) int {
 	return 0
 }
 
-// extractImports extracts import statements from the AST.
-func (p *JavaScriptParser) extractImports(node *sitter.Node, content []byte, metrics *parser.FileMetrics) {
-	var walk func(n *sitter.Node)
-	walk = func(n *sitter.Node) {
-		switch n.Kind() {
-		case "import_statement":
-			source := extractImportSource(n, content)
-			if source != "" {
-				metrics.Imports = append(metrics.Imports, source)
-			}
-		case "call_expression":
-			// Check for require() calls
-			funcNode := n.ChildByFieldName("function")
-			if funcNode != nil && string(content[funcNode.StartByte():funcNode.EndByte()]) == "require" {
-				argsNode := n.ChildByFieldName("arguments")
-				if argsNode != nil {
-					source := extractRequireSource(argsNode, content)
-					if source != "" {
-						metrics.Imports = append(metrics.Imports, source)
-					}
-				}
-			}
-		}
-
-		for i := uint(0); i < n.ChildCount(); i++ {
-			if child := n.Child(i); child != nil {
-				walk(child)
-			}
-		}
-	}
-
-	walk(node)
-}
-
-// extractImportSource extracts the source module from an import statement.
-func extractImportSource(node *sitter.Node, content []byte) string {
-	sourceNode := node.ChildByFieldName("source")
-	if sourceNode != nil {
-		text := string(content[sourceNode.StartByte():sourceNode.EndByte()])
-		// Remove quotes
-		return strings.Trim(text, "\"'`")
-	}
-	return ""
-}
-
-// extractRequireSource extracts the source module from require() arguments.
-func extractRequireSource(argsNode *sitter.Node, content []byte) string {
-	for i := uint(0); i < argsNode.ChildCount(); i++ {
-		child := argsNode.Child(i)
-		if child != nil && child.Kind() == "string" {
-			text := string(content[child.StartByte():child.EndByte()])
-			return strings.Trim(text, "\"'`")
-		}
-	}
-	return ""
-}
-
 // countLines counts total, code, comment, and blank lines in JavaScript/TypeScript source.
 func countLines(content []byte) (total, code, comment, blank int) {
 	lines := bytes.Split(content, []byte("\n"))

@@ -1143,7 +1143,8 @@ Tree-sitter based parsing with:
   `coverage-final.json`, if the run wrote it to `coverage/`). Vitest needs its
   coverage provider, such as `@vitest/coverage-v8`
 - Dependency analysis with Node.js builtin detection
-- Circular dependency detection
+- Circular dependency detection. Imports of types (`import type`, or `type` before every
+  name) don't count, because TypeScript removes them
 
 Default exclude patterns:
 ```
