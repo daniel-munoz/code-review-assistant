@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/daniel-munoz/code-review-assistant/internal/config"
+	"github.com/daniel-munoz/code-review-assistant/internal/parser"
 	"github.com/daniel-munoz/code-review-assistant/internal/status"
 )
 
@@ -25,6 +26,18 @@ func TestKotlinLanguage_ExcludePatterns(t *testing.T) {
 	assert.Contains(t, patterns, "**/.gradle/**")
 	assert.Contains(t, patterns, "**/src/test/**")
 	assert.Contains(t, patterns, "**/*Test.kt")
+
+	for path, excluded := range map[string]bool{
+		"src/test/kotlin/Helper.kt":                  true,
+		"okio/src/commonTest/kotlin/Fakes.kt":        true,
+		"okio/src/jvmTest/kotlin/Fakes.kt":           true,
+		"app/src/androidInstrumentedTest/Robot.kt":   true,
+		"okio/src/commonMain/kotlin/Buffer.kt":       false,
+		"okio/src/commonMain/kotlin/speedTest/Go.kt": false,
+		"app/src/latest/Go.kt":                       false,
+	} {
+		assert.Equal(t, excluded, parser.ShouldExclude("/p/"+path, "/p", patterns), path)
+	}
 }
 
 func TestKotlinLanguage_Components(t *testing.T) {
