@@ -550,3 +550,26 @@ func TestParseDirectory_OneWorkerShowsTotal(t *testing.T) {
 		"[PARSE] Parsing files... (3/3) c.js",
 	}, reporter.GetMessages())
 }
+
+func TestParseFile_ReExportsAreImports(t *testing.T) {
+	for _, name := range []string{"a.js", "a.jsx", "a.ts", "a.tsx"} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), name)
+			content := `export { b } from './b'
+export * from "lodash"
+export * as fs from 'node:fs'
+
+// These don't load another file
+const local = './local'
+export { local }
+export default './value'
+export const from = './from'
+`
+			require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
+
+			file, err := NewParser(1).ParseFile(path)
+			require.NoError(t, err)
+			assert.Equal(t, []string{"./b", "lodash", "node:fs"}, file.Imports)
+		})
+	}
+}
