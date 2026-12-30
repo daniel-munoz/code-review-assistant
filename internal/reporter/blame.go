@@ -129,9 +129,9 @@ func (cr *ConsoleReporter) printAuthors(report *analyzer.BlameReport) {
 	}
 	cr.printBreakdown(breakdown{Title: "Issues by Author", Columns: authorColumns, Rows: rows})
 	if more > 0 {
-		fmt.Println(moreAuthors(more))
+		fmt.Fprintln(cr.output, moreAuthors(more))
 	}
-	fmt.Printf("\n%s\n\n", blameNote)
+	fmt.Fprintf(cr.output, "\n%s\n\n", blameNote)
 }
 
 func (mr *MarkdownReporter) writeAuthors(report *analyzer.BlameReport) {

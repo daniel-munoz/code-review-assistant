@@ -345,6 +345,9 @@ A shared file counts in each of its projects, so their numbers can add up to mor
 # Console output (default)
 code-review-assistant analyze .
 
+# The same report as a text file
+code-review-assistant analyze . --output-file report.txt
+
 # Markdown report
 code-review-assistant analyze . --format markdown --output-file report.md
 
@@ -1386,7 +1389,7 @@ comparison:
 | `analysis.workers` | `0` | a whole number, 0 or more | 0 to 256 | Files analyzed at once (0 = one per CPU, 1 = sequential) |
 | `output.format` | `console` | `console`, `markdown`, `md`, `json`, `html`, `sarif` |  | Report format |
 | `output.verbose` | `false` | true or false |  | Show per-file details |
-| `output.output_file` | none | text |  | Write the report to this file |
+| `output.output_file` | none | text |  | Write the report to this file, unless `--format console` asks for it on stdout |
 | `output.json_pretty` | `true` | true or false |  | Indent JSON output |
 | `output.quiet` | `false` | true or false |  | Turn off live status |
 | `output.show_status` | `false` | true or false |  | Show live status even when output is piped |
@@ -1782,7 +1785,7 @@ code-review-assistant analyze [path] [flags]
 
 **Output & Storage Flags:**
 - `--format, -f` - Output format: console, markdown, json, html, sarif (default: console)
-- `--output-file, -o` - Write output to file instead of stdout
+- `--output-file, -o` - Write output to file instead of stdout. `--format console` without this flag always prints to stdout, also when the config file sets `output_file`
 - `--json-pretty` - Pretty-print JSON output (default: true)
 - `--dep-graph-format` - Write the dependency graph instead of a report: dot, or svg (needs Graphviz). See [Dependency Graph Export](#dependency-graph-export)
 - `--dep-graph-types` - Packages in that graph: internal, external, stdlib (default: internal)
