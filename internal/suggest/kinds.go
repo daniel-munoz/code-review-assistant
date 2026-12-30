@@ -20,7 +20,7 @@ var closures = kinds(`function_declaration method_declaration func_literal
 var blocks = kinds(`block statement_list statement_block constructor_body switch_block_statement_group`)
 
 // ignored are the nodes without variables in them.
-var ignored = kinds(`type type_annotation type_arguments type_parameters user_type nullable_type function_type type_identifier
+var ignored = kinds(`type type_annotation type_arguments type_parameters user_type nullable_type function_type
 	field_identifier property_identifier package_identifier label label_name modifiers marker_annotation annotation
 	string_start string_end escape_sequence comment`)
 
@@ -87,7 +87,11 @@ func jumpHandlers() map[string]handler {
 		"ternary_expression conditional_expression":                                       (*reader).visitTernary,
 
 		`goto_statement labeled_statement labeled_expression yield yield_expression yield_statement
-			explicit_constructor_invocation type_declaration class_declaration class_definition`: (*reader).visitUnmovable,
+			explicit_constructor_invocation type_declaration`: (*reader).visitUnmovable,
+		`class_declaration class_definition record_declaration interface_declaration enum_declaration
+			type_spec type_alias`: (*reader).visitType,
+		"type_identifier":                     (*reader).visitTypeName,
+		"for_clause":                          (*reader).visitParts,
 		"global_statement nonlocal_statement": (*reader).visitUnfit,
 	}
 }

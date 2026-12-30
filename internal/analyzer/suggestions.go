@@ -115,8 +115,17 @@ func (s *suggester) suggest(code *suggest.Source, issue *Issue) *Suggestion {
 	fn, ok := s.functions[issue.File][issue.Line]
 	switch {
 	case !ok:
-	case issue.Type == highComplexity, issue.Type == longFunction && !s.isComplex(issue):
+	case issue.Type == highComplexity:
 		return code.Extract(fn, s.Limits(issue))
+	case issue.Type == longFunction:
+		limits := s.Limits(issue)
+		if s.isComplex(issue) { // That issue has the hint, unless it only helps with the length
+			if code.Extract(fn, limits) != nil {
+				return nil
+			}
+			limits.ForLength = true
+		}
+		return code.Extract(fn, limits)
 	case issue.Type == deepNesting:
 		return code.Flatten(fn, issue.Threshold)
 	}

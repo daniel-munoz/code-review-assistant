@@ -1115,7 +1115,7 @@ func TestExtract_LinesHaveToHelp(t *testing.T) {
 	code := "package p\nfunc F(a int) int {\n\tswitch a {\n" + strings.Repeat("\tcase a + 1:\n\t\treturn 1\n", 8) + "\t}\n" + strings.Repeat("\tprintln(a)\n", 9) + "\treturn 2\n}\n"
 	f := Function{Name: "F", Line: 2, EndLine: strings.Count(code, "\n"), Complexity: 9}
 	assert.Nil(t, parse(t, "go", code).Extract(f, Limits{Complexity: 8}))
-	assert.NotNil(t, parse(t, "go", code).Extract(f, Limits{Lines: 25, Complexity: 8}), "but less long")
+	assert.NotNil(t, parse(t, "go", code).Extract(f, Limits{Lines: 25, Complexity: 8, ForLength: true}), "but less long")
 }
 
 func TestExtract_LeavesOutSyntaxErrors(t *testing.T) {
