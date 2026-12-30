@@ -1092,8 +1092,8 @@ or `--quick`.
 - The whole run may take 5 minutes. Change that with `coverage_timeout_seconds` or
   `--coverage-timeout`.
 - Your pytest and coverage settings apply, except that CRA uses its own
-  `min_coverage_threshold` in place of `fail_under`. `.coverage` and `coverage.json`
-  stay untouched.
+  `min_coverage_threshold` in place of `fail_under` and measures all of the project,
+  whatever coverage's `run` section includes. `.coverage` and `coverage.json` stay untouched.
 - If some tests fail, the coverage is kept and marked as incomplete, for example
   `72.5% (INCOMPLETE — 2 of 40 tests failed)`. JSON gives the reason in
   `result.coverage.incomplete`.
