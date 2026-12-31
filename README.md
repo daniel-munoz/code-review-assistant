@@ -1,6 +1,6 @@
 # Code Review Assistant
 
-![Version](https://img.shields.io/badge/version-1.7.0-blue)
+![Version](https://img.shields.io/badge/version-1.7.1-blue)
 ![Go Version](https://img.shields.io/badge/go-1.24%2B-00ADD8)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
@@ -146,7 +146,7 @@ Modular detector system identifies common code smells:
 Install the latest stable release:
 
 ```bash
-go install github.com/daniel-munoz/code-review-assistant@v1.7.0
+go install github.com/daniel-munoz/code-review-assistant@v1.7.1
 ```
 
 Or build from source:
@@ -573,7 +573,7 @@ With [pre-commit](https://pre-commit.com) 3.2 or later, add this to `.pre-commit
 ```yaml
 repos:
 - repo: https://github.com/daniel-munoz/code-review-assistant
-  rev: v1.7.0
+  rev: v1.7.1
   hooks:
   - id: cra           # staged files
   - id: cra-pre-push  # needs: pre-commit install --hook-type pre-push
@@ -1019,7 +1019,7 @@ jobs:
         fail-on: warning
 ```
 
-`@v1` follows the latest 1.x release: it moves with each release, so you get fixes without editing the workflow. For reproducible runs, pin an exact release (`@v1.7.0`) or a commit SHA. The action is available from v1.6.0.
+`@v1` follows the latest 1.x release: it moves with each release, so you get fixes without editing the workflow. For reproducible runs, pin an exact release (`@v1.7.1`) or a commit SHA. The action is available from v1.6.0.
 
 Copy-ready workflows with every option explained are in [`examples/workflows/`](examples/workflows/):
 
