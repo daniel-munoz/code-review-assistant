@@ -1,6 +1,7 @@
 package javascript
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -68,6 +69,64 @@ func TestRunCoverage_Vitest(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestRunCoverage_RelativeProject: Jest and Vitest write absolute paths, and
+// the results have the path in the project however the project is given.
+func TestRunCoverage_RelativeProject(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs a shell script in place of Vitest")
+	}
+	noDownloads(t)
+	parent := t.TempDir()
+	project := filepath.Join(parent, "app")
+	installTool(t, project, "vitest", fakeVitest)
+	write(t, filepath.Join(project, "package.json"), `{"devDependencies": {"vitest": "^5"}}`, 0o644)
+
+	for _, given := range []struct{ dir, path string }{{project, "."}, {parent, "app"}, {parent, project}} {
+		t.Run(given.path, func(t *testing.T) {
+			t.Chdir(given.dir)
+			results, err := NewCoverageRunner(30, status.NewSilentReporter()).RunCoverage(given.path, nil)
+			if err != nil {
+				t.Fatalf("RunCoverage() failed: %v", err)
+			}
+			for _, r := range results {
+				if r.PackagePath != coverage.Total && r.PackagePath != filepath.Join("src", "add.js") {
+					t.Errorf("path = %q, want src/add.js", r.PackagePath)
+				}
+			}
+		})
+	}
+}
+
+// TestReadReport_LinkedProject: Jest writes the paths behind links.
+func TestReadReport_LinkedProject(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	project := filepath.Join(dir, "real", "app")
+	if err := os.MkdirAll(project, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink(project, link); err != nil {
+		t.Skip(err)
+	}
+	report := filepath.Join(project, summaryReport)
+	file, err := json.Marshal(filepath.Join(project, "src", "add.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, report, `{`+string(file)+`: {"statements": {"pct": 75}}}`, 0o644)
+
+	results, err := readReport(report, link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 || results[0].PackagePath != filepath.Join("src", "add.js") {
+		t.Errorf("results = %+v, want only src/add.js", results[0])
 	}
 }
 
