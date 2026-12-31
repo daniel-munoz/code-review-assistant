@@ -82,6 +82,7 @@ func TestErrorsCLI_CommandLine(t *testing.T) {
 		"hook":             {[]string{"install-hooks", "--hook=precommit"}, "E102", "(did you mean pre-commit?)", "pre-commit or pre-push"},
 		"interval":         {[]string{"trends", "--commits=5", "--every=often"}, "E102", `invalid --every value "often"`, "10, 7d or 4w"},
 		"exclusive":        {[]string{"analyze", "--quick", "--with-deps"}, "E103", "--quick and --with-deps can't be used together", "leave one of them out"},
+		"exclusive, true":  {[]string{"analyze", "--quick=true", "--with-coverage=true"}, "E103", "--quick and --with-coverage can't be used together", "leave one of them out"},
 		"exclusive diffs":  {[]string{"analyze", "--staged", "--since=HEAD", "--branch=main"}, "E103", "can't be used together", "leave"},
 		"needs another":    {[]string{"analyze", "--notify"}, "E103", "--notify needs --watch", "add --watch, or leave --notify out"},
 		"history":          {[]string{"analyze", "--quick", "--save-report"}, "E103", "--save-report cannot be combined with --quick", "leave"},
@@ -95,6 +96,19 @@ func TestErrorsCLI_CommandLine(t *testing.T) {
 		"graph of all":     {[]string{"analyze", "--language=all", "--dep-graph-format=dot"}, "E103", "--dep-graph-format needs a single language", "--language"},
 		"no terminal":      {[]string{"review"}, "E504", "review needs a terminal", "use analyze"},
 	})
+}
+
+// A flag that is off agrees with one that turns the same off.
+func TestQuickFlag_WithFlagsThatAreOff(t *testing.T) {
+	dir := fixtureRepo(t)
+	for _, args := range [][]string{
+		{"--quick", "--with-deps=false"},
+		{"--quick", "--with-coverage=false", "--with-duplicates=false"},
+		{"--staged", "--quick=false", "--with-deps"},
+	} {
+		res := craCommand(t, dir, nil, append([]string{"analyze"}, args...)...)
+		assert.Zero(t, res.exitCode, "%v: %s", args, res.stderr)
+	}
 }
 
 func TestErrorsCLI_Configuration(t *testing.T) {
