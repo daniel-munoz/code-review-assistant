@@ -29,6 +29,7 @@ var errTimedOut = errors.New("timed out")
 type buildTool interface {
 	name() string                // For messages, e.g. "Gradle"
 	goal() string                // What it runs, e.g. "koverXmlReport"
+	prepare(dir string) error    // Writes to dir what the run needs, before it starts
 	command() (string, []string) // Executable and arguments
 	findReports() []string       // All coverage reports, also of earlier runs
 	moduleOf(report string) string
@@ -156,6 +157,15 @@ func (r *CoverageRunner) RunCoverage(projectPath string, excludePatterns []strin
 	tool, err := detectBuildTool(projectPath)
 	if err != nil {
 		return nil, err
+	}
+
+	dir, err := os.MkdirTemp("", "cra-coverage-")
+	if err != nil {
+		return nil, fmt.Errorf("cannot prepare the %s run: %w", tool.name(), err)
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	if err := tool.prepare(dir); err != nil {
+		return nil, fmt.Errorf("cannot prepare the %s run: %w", tool.name(), err)
 	}
 
 	r.status.Update(fmt.Sprintf("[COVERAGE] Running %s %s...", tool.name(), tool.goal()))

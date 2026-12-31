@@ -32,15 +32,35 @@ type moduleSet map[string]bool
 // moduleOf returns the module a report path belongs to: the directory above
 // the report's build directory.
 func moduleOf(projectPath, report string) string {
-	rel, err := filepath.Rel(projectPath, report)
-	if err != nil {
-		return rootModule
-	}
-	first, _, _ := strings.Cut(filepath.ToSlash(rel), "/")
+	first := firstDirectory(projectPath, report)
 	if first == "build" {
 		return rootModule
 	}
 	return first
+}
+
+// firstDirectory returns the part of path right below the project, or
+// rootModule if path is the project or isn't in it. Gradle resolves the links
+// in its paths, so either can have them.
+func firstDirectory(projectPath, path string) string {
+	rel, err := filepath.Rel(realPath(projectPath), realPath(path))
+	if err != nil || rel == "." || !filepath.IsLocal(rel) {
+		return rootModule
+	}
+	first, _, _ := strings.Cut(filepath.ToSlash(rel), "/")
+	return first
+}
+
+// realPath returns the absolute path without links, or path if there is none.
+func realPath(path string) string {
+	absolute, err := filepath.Abs(path)
+	if err != nil {
+		return path
+	}
+	if real, err := filepath.EvalSymlinks(absolute); err == nil {
+		return real
+	}
+	return absolute
 }
 
 // splitTaskPath splits a Gradle task path such as ":server:test" into its

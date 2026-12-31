@@ -1,0 +1,15 @@
+// Added by code-review-assistant for one run. It changes nothing in the build,
+// and only lists where the coverage tasks write their XML reports.
+if (gradle.parent == null) { // Not for buildSrc and included builds
+    gradle.taskGraph.whenReady { graph ->
+        try {
+            def properties = gradle.startParameter.projectProperties
+            def lines = graph.allTasks.findAll { it.name == properties['craReportTask'] }.collectMany { task ->
+                task.outputs.files.files.findAll { it.name.endsWith('.xml') }.collect { "${task.project.projectDir}\t${it}" }
+            }
+            new File(properties['craReportList']).setText(lines.join('\n'), 'UTF-8')
+        } catch (Exception e) {
+            logger.info('code-review-assistant could not list the coverage reports', e)
+        }
+    }
+}

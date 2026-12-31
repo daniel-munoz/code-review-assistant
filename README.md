@@ -1188,6 +1188,8 @@ Tree-sitter based parsing with:
   a `gradle` binary, and one of the two plugins. For real Gradle builds raise
   `coverage_timeout_seconds` well above the 30s default (e.g. 300): the budget
   covers the whole Gradle run including daemon startup and compilation.
+- The build can write its reports anywhere. CRA adds a small init script to the Gradle
+  run, which changes nothing in the build and lists where the reports go.
 - If the Gradle run fails or times out, coverage from the modules that still
   produced a report is kept and marked as incomplete, for example
   `100.0% (INCOMPLETE — 1 of 2 modules reported)`. Console, Markdown and HTML
@@ -1230,6 +1232,7 @@ Tree-sitter based parsing with:
   the Maven wrapper if there is one. The build must have the `jacoco-maven-plugin`
   with its `prepare-agent` goal, in the root `pom.xml`, in a module or in a parent POM.
   For a parent from outside the project, CRA first asks Maven for the effective POM.
+  The plugin's `outputDirectory` can be any directory in the project.
 - Test coverage via Gradle: runs `test jacocoTestReport` (JaCoCo) or `koverXmlReport`
   (Kover). JaCoCo's XML report is off by default in Gradle, so turn it on:
   `jacocoTestReport { reports { xml.required = true } }`.
@@ -2196,6 +2199,7 @@ code-review-assistant/
 │   │   └── jvm/                  # What Java and Kotlin share
 │   │       ├── coverage.go       # Runs the tests with Gradle or Maven
 │   │       ├── gradle.go
+│   │       ├── report_list.go    # Asks Gradle where the reports are
 │   │       ├── modules.go        # Modules of a Gradle build
 │   │       ├── maven.go
 │   │       ├── jacoco.go         # JaCoCo and Kover reports
