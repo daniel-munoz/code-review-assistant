@@ -1,15 +1,27 @@
 // Added by code-review-assistant for one run. It changes nothing in the build,
-// and only lists where the coverage tasks write their XML reports.
+// and only lists where the coverage tasks write their XML reports. If JaCoCo's
+// are all off, it stops the build before the tests run for nothing.
 if (gradle.parent == null) { // Not for buildSrc and included builds
+    def isOff = { task ->
+        def xml = task.hasProperty('reports') && task.reports.hasProperty('xml') ? task.reports.xml : null
+        xml != null && !(xml.hasProperty('required') ? xml.required.get() : xml.enabled) // enabled before Gradle 7
+    }
     gradle.taskGraph.whenReady { graph ->
+        def stop = false
         try {
             def properties = gradle.startParameter.projectProperties
-            def lines = graph.allTasks.findAll { it.name == properties['craReportTask'] }.collectMany { task ->
+            def tasks = graph.allTasks.findAll { it.name == properties['craReportTask'] }
+            stop = !tasks.isEmpty() && tasks.every(isOff)
+            def lines = tasks.collectMany { task ->
                 task.outputs.files.files.findAll { it.name.endsWith('.xml') }.collect { "${task.project.projectDir}\t${it}" }
             }
-            new File(properties['craReportList']).setText(lines.join('\n'), 'UTF-8')
+            new File(properties['craReportList']).setText(stop ? 'no XML report' : lines.join('\n'), 'UTF-8')
         } catch (Exception e) {
+            stop = false
             logger.info('code-review-assistant could not list the coverage reports', e)
+        }
+        if (stop) {
+            throw new GradleException('code-review-assistant needs the XML report of JaCoCo')
         }
     }
 }

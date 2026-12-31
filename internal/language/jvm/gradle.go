@@ -221,6 +221,13 @@ func (b *gradleBuild) noReportHint() string {
 	return fmt.Sprintf("check the %s report task configuration", b.task.name)
 }
 
+func (b *gradleBuild) setupHint() string {
+	if b.reports.xmlIsOff() {
+		return fmt.Sprintf("JaCoCo doesn't write the XML report that CRA reads; set xml.required = true in the reports of the %s task", b.task.name)
+	}
+	return ""
+}
+
 // explain recognizes failures that Gradle's output doesn't explain well. Plugin
 // detection is heuristic, so the task can turn out to be missing.
 func (b *gradleBuild) explain(output string) string {

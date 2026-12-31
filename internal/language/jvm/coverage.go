@@ -44,6 +44,7 @@ type buildTool interface {
 	// reported. known has the modules with a report of any age.
 	missingModules(reported, known moduleSet, output string) []coverage.MissingModule
 
+	setupHint() string            // What the build has to change before the run can work, or ""
 	explain(output string) string // The cause of a failure, or "" if not known
 	noReportHint() string         // What to check when a run writes no report
 }
@@ -171,6 +172,9 @@ func (r *CoverageRunner) RunCoverage(projectPath string, excludePatterns []strin
 	r.status.Update(fmt.Sprintf("[COVERAGE] Running %s %s...", tool.name(), tool.goal()))
 	start := time.Now()
 	if output, runErr := r.run(projectPath, tool); runErr != nil {
+		if hint := tool.setupHint(); hint != "" {
+			return nil, &coverage.UnavailableError{Reason: hint}
+		}
 		return r.salvageReports(tool, start, output, runErr)
 	}
 
