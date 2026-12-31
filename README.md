@@ -1189,7 +1189,9 @@ Tree-sitter based parsing with:
   `coverage_timeout_seconds` well above the 30s default (e.g. 300): the budget
   covers the whole Gradle run including daemon startup and compilation.
 - The build can write its reports anywhere. CRA adds a small init script to the Gradle
-  run, which changes nothing in the build and lists where the reports go.
+  run, which changes nothing in the build and lists where the reports go. If JaCoCo's
+  XML report is off in every module, it stops the run before the tests start, and CRA
+  skips coverage and says what to set.
 - If the Gradle run fails or times out, coverage from the modules that still
   produced a report is kept and marked as incomplete, for example
   `100.0% (INCOMPLETE — 1 of 2 modules reported)`. Console, Markdown and HTML

@@ -38,6 +38,13 @@ func (l *reportList) args(taskName string) []string {
 	return []string{"--init-script", l.script, "-PcraReportTask=" + taskName, "-PcraReportList=" + l.list}
 }
 
+// xmlIsOff reports whether the script stopped the run, because none of the tasks
+// writes an XML report.
+func (l *reportList) xmlIsOff() bool {
+	content, err := os.ReadFile(l.list)
+	return err == nil && strings.TrimSpace(string(content)) == "no XML report"
+}
+
 // read returns the directory of the Gradle project that each report belongs to,
 // by the path of the report. It's empty if the run didn't come far enough.
 func (l *reportList) read() map[string]string {
