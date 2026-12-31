@@ -1,6 +1,7 @@
 package javascript
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -12,7 +13,7 @@ import (
 	"github.com/daniel-munoz/code-review-assistant/internal/status"
 )
 
-// fakeVitest stands in for npx. Like Vitest, it writes the results of the
+// fakeVitest stands in for Vitest. Like Vitest, it writes the results of the
 // tests to --outputFile, and a coverage summary only if it is asked for one.
 // After a failed test it writes no coverage without reportOnFailure.
 const fakeVitest = `#!/bin/sh
@@ -43,14 +44,14 @@ fi
 // for coverage, in which the tests pass or fail.
 func TestRunCoverage_Vitest(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("needs a shell script in place of npx")
+		t.Skip("needs a shell script in place of Vitest")
 	}
+	noDownloads(t)
 	for name, fails := range map[string]string{"tests pass": "", "a test fails": "1"} {
 		t.Run(name, func(t *testing.T) {
-			bin, project := t.TempDir(), t.TempDir()
-			write(t, filepath.Join(bin, "npx"), fakeVitest, 0o755)
+			project := t.TempDir()
+			installTool(t, project, "vitest", fakeVitest)
 			write(t, filepath.Join(project, "package.json"), `{"devDependencies": {"vitest": "^5"}}`, 0o644)
-			t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 			t.Setenv("FAKE_FAILS", fails)
 
 			results, err := NewCoverageRunner(30, status.NewSilentReporter()).RunCoverage(project, nil)
@@ -67,6 +68,78 @@ func TestRunCoverage_Vitest(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// noDownloads makes a test fail that runs npx, which downloads what isn't
+// installed. It puts a command named node in PATH too, which only has to exist.
+func noDownloads(t *testing.T) {
+	t.Helper()
+	bin := t.TempDir()
+	used := filepath.Join(bin, "used")
+	write(t, filepath.Join(bin, "npx"), "#!/bin/sh\ntouch '"+used+"'\nexit 1\n", 0o755)
+	write(t, filepath.Join(bin, "node"), "#!/bin/sh\n", 0o755)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Cleanup(func() {
+		if _, err := os.Stat(used); err == nil {
+			t.Error("npx was called")
+		}
+	})
+}
+
+// installTool puts a command where npm puts those of the packages in dir.
+func installTool(t *testing.T, dir, name, script string) {
+	t.Helper()
+	bin := filepath.Join(dir, "node_modules", ".bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(bin, name), script, 0o755)
+}
+
+func TestRunCoverage_ToolNotInstalled(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs a shell script in place of npx")
+	}
+	for _, tool := range []string{"vitest", "jest"} {
+		t.Run(tool, func(t *testing.T) {
+			noDownloads(t)
+			project := t.TempDir()
+			write(t, filepath.Join(project, "package.json"), `{"devDependencies": {"`+tool+`": "1.6.0"}}`, 0o644)
+
+			_, err := NewCoverageRunner(30, status.NewSilentReporter()).RunCoverage(project, nil)
+			var unavailable *coverage.UnavailableError
+			if !errors.As(err, &unavailable) {
+				t.Fatalf("RunCoverage() error = %v, want an UnavailableError", err)
+			}
+			want := tool + " is in package.json but not installed; install the project's dependencies first, for example with npm ci"
+			if unavailable.Error() != want {
+				t.Errorf("error = %q, want %q", unavailable, want)
+			}
+		})
+	}
+}
+
+// TestRunCoverage_ToolInParentDirectory runs a package of a workspace, whose
+// tools are in the root directory. The tests find other tools there too.
+func TestRunCoverage_ToolInParentDirectory(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs shell scripts in place of the tools")
+	}
+	noDownloads(t)
+	root := t.TempDir()
+	project := filepath.Join(root, "packages", "a")
+	if err := os.MkdirAll(project, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	installTool(t, root, "vitest", strings.Replace(fakeVitest, "\n", "\nother-tool || exit 1\n", 1))
+	installTool(t, root, "other-tool", "#!/bin/sh\n")
+	write(t, filepath.Join(project, "package.json"), `{"devDependencies": {"vitest": "^5"}}`, 0o644)
+	t.Chdir(project)
+
+	results, err := NewCoverageRunner(30, status.NewSilentReporter()).RunCoverage(".", nil)
+	if err != nil || len(results) != 2 {
+		t.Fatalf("RunCoverage() = %d results, error %v", len(results), err)
 	}
 }
 

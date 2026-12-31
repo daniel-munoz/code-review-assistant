@@ -1143,7 +1143,9 @@ Tree-sitter based parsing with:
 - JSX/TSX support
 - Test coverage via Jest or Vitest (reads `coverage-summary.json` or
   `coverage-final.json`, if the run wrote it to `coverage/`). Vitest needs its
-  coverage provider, such as `@vitest/coverage-v8`
+  coverage provider, such as `@vitest/coverage-v8`. CRA runs the installed version
+  and never downloads one, so install the dependencies first (`npm ci`). Without
+  them, coverage is skipped
 - Dependency analysis with Node.js builtin detection. `import`, `require()` and
   `export ... from` count as imports. An import of a directory (`./ui`, `.` or `..`)
   loads its index file, and `./ui.js` means `ui.ts` or `ui.tsx` if there is no `ui.js`
