@@ -2,9 +2,11 @@ package jvm
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -15,8 +17,9 @@ import (
 // coverage tool. Its XML report is JaCoCo-format.
 const koverPluginID = "org.jetbrains.kotlinx.kover"
 
-// Report locations per tool, for the root project and first-level
-// subprojects (multi-module builds).
+// Default report locations per tool, for the root project and first-level
+// subprojects (multi-module builds). They are for a run that can't list its
+// reports.
 var (
 	koverReportGlobs = []string{
 		filepath.Join("build", "reports", "kover", "report.xml"),
@@ -144,6 +147,7 @@ type gradleBuild struct {
 	projectPath string
 	executable  string
 	task        *gradleTask
+	reports     reportList
 }
 
 func newGradleBuild(projectPath string) (*gradleBuild, error) {
@@ -166,18 +170,35 @@ func detectGradleCommand(projectPath string) (string, error) {
 func (b *gradleBuild) name() string { return "Gradle" }
 func (b *gradleBuild) goal() string { return b.task.name }
 
+func (b *gradleBuild) prepare(dir string) error { return b.reports.write(dir) }
+
 // command runs the task with --continue, which lets independent modules finish
 // (and write their reports) even when one module's tests fail, maximizing what
 // a partial run can salvage.
 func (b *gradleBuild) command() (string, []string) {
-	return b.executable, append(append([]string{}, b.task.args...), "--continue")
+	return b.executable, slices.Concat(b.task.args, []string{"--continue"}, b.reports.args(b.task.name))
 }
 
 func (b *gradleBuild) findReports() []string {
-	return findReports(b.projectPath, b.task.reportGlobs)
+	listed := b.reports.read()
+	if len(listed) == 0 {
+		return findReports(b.projectPath, b.task.reportGlobs)
+	}
+	var reports []string
+	for _, report := range slices.Sorted(maps.Keys(listed)) {
+		if isFile(report) {
+			reports = append(reports, report)
+		}
+	}
+	return reports
 }
 
-func (b *gradleBuild) moduleOf(report string) string { return moduleOf(b.projectPath, report) }
+func (b *gradleBuild) moduleOf(report string) string {
+	if project := b.reports.read()[report]; project != "" {
+		return firstDirectory(b.projectPath, project)
+	}
+	return moduleOf(b.projectPath, report)
+}
 
 // keepsReports is true: Gradle doesn't rewrite a report that is up to date.
 func (b *gradleBuild) keepsReports() bool { return true }
@@ -191,6 +212,9 @@ func (b *gradleBuild) missingModules(reported, known moduleSet, output string) [
 }
 
 func (b *gradleBuild) noReportHint() string {
+	if listed := slices.Sorted(maps.Keys(b.reports.read())); len(listed) > 0 {
+		return fmt.Sprintf("the %s task was to write %s; check that the project has tests, because the task is skipped without test data", b.task.name, strings.Join(listed, " and "))
+	}
 	if b.task.name == "jacocoTestReport" {
 		return "check the jacocoTestReport report task configuration, which must turn on the XML report (reports { xml.required = true })"
 	}

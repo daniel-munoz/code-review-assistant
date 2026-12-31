@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,9 +27,11 @@ const (
 	jacocoMaven   = "jacoco-maven-plugin"
 )
 
-// mavenReportPath is where the report goal of the JaCoCo plugin writes, in the
-// directory of each module.
-var mavenReportPath = filepath.Join("target", "site", "jacoco", "jacoco.xml")
+// The report goal of the JaCoCo plugin always writes mavenReportName. By default
+// that's in mavenReportDir of each module.
+const mavenReportName = "jacoco.xml"
+
+var mavenReportDir = filepath.Join("target", "site", "jacoco")
 
 // failedProjectRe matches Maven's report of a failed module and captures its
 // artifact ID.
@@ -103,6 +107,8 @@ func (b *mavenBuild) inheritsJacoco() (bool, error) {
 func (b *mavenBuild) name() string { return "Maven" }
 func (b *mavenBuild) goal() string { return "jacoco:report" }
 
+func (b *mavenBuild) prepare(string) error { return nil }
+
 // command runs the tests and then the report goal, by its full name so that it
 // also works where only a module has the plugin. --fail-at-end lets the modules
 // that don't depend on a failed one finish.
@@ -110,22 +116,53 @@ func (b *mavenBuild) command() (string, []string) {
 	return b.executable, []string{"--batch-mode", "--fail-at-end", "test", "org.jacoco:" + jacocoMaven + ":report"}
 }
 
+// findReports returns the newest report of each module. A build can choose
+// another directory for them, and can write more of its own during the tests. The
+// goal that CRA runs comes last.
 func (b *mavenBuild) findReports() []string {
-	var reports []string
-	for _, module := range b.modules {
-		if path := filepath.Join(b.projectPath, module.name, mavenReportPath); isFile(path) {
-			reports = append(reports, path)
+	newest := map[string]string{}
+	times := map[string]time.Time{}
+	_ = filepath.WalkDir(b.projectPath, func(path string, entry fs.DirEntry, err error) error {
+		switch {
+		case err != nil: // Without access there is no report
+		case entry.IsDir() && path != b.projectPath && noMavenReports[entry.Name()]:
+			return filepath.SkipDir
+		case entry.Name() == mavenReportName:
+			info, err := entry.Info()
+			if err != nil {
+				return nil
+			}
+			module, written := b.moduleOf(path), info.ModTime()
+			if last := times[module]; written.After(last) || written.Equal(last) && filepath.Dir(path) == b.defaultReportDir(module) {
+				newest[module], times[module] = path, written
+			}
 		}
-	}
-	return reports
+		return nil
+	})
+	return slices.Sorted(maps.Values(newest))
 }
 
+// noMavenReports are the directories without a module's own report. The
+// report-aggregate goal writes one for all modules together.
+var noMavenReports = map[string]bool{"src": true, "node_modules": true, ".git": true, "jacoco-aggregate": true}
+
+func (b *mavenBuild) defaultReportDir(module string) string {
+	return filepath.Join(b.projectPath, module, mavenReportDir)
+}
+
+// moduleOf returns the innermost module that the report is in.
 func (b *mavenBuild) moduleOf(report string) string {
 	rel, err := filepath.Rel(b.projectPath, report)
-	if err != nil || rel == mavenReportPath {
+	if err != nil {
 		return rootModule
 	}
-	return strings.TrimSuffix(rel, string(filepath.Separator)+mavenReportPath)
+	innermost := rootModule
+	for _, module := range b.modules {
+		if len(module.name) > len(innermost) && strings.HasPrefix(rel, module.name+string(filepath.Separator)) {
+			innermost = module.name
+		}
+	}
+	return innermost
 }
 
 // keepsReports is false: the goal writes each report again, and leaves an old
