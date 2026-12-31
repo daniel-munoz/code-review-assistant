@@ -8,7 +8,7 @@
 # Usage and customization: README.md, "GitHub Action". Copy-ready workflows:
 # examples/workflows/.
 
-name: Code Review Assistant
+name: Code Review Assistant (CRA)
 description: Diff-aware code quality analysis with SARIF annotations for pull requests
 author: Daniel Munoz
 branding:
