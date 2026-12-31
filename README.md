@@ -399,6 +399,7 @@ code-review-assistant analyze . --branch=main --changed-lines
 
 - Only changed files that the language analyzes (matching extension, not excluded) are parsed, and only their issues are reported. JSON output includes a `scope` object (`mode`, `ref`, `base`, `files`).
 - Coverage and dependency analysis are project-wide, so they're skipped in diff mode. Add `--with-coverage` or `--with-deps` to include them (`--with-deps` parses the whole project). The same goes for [duplicate code](#duplicate-code) and `--with-duplicates`.
+- With `--with-deps` and `--with-coverage`, issues about too many imports, too many external dependencies or low coverage are only about packages with a changed file. Circular dependencies are reported wherever they are, because a change can close a cycle anywhere. The figures in the report cover the whole project.
 - Diff runs are never saved or compared: `--save-report` and `--compare` can't be combined with a diff flag.
 - `--staged` analyzes the staged content, not the files on disk, so unstaged edits and untracked files have no effect. The exception is `--with-coverage`, which runs the tests on disk.
 - `--diff-file` reads a unified diff (`git diff` or `diff -u`) with paths relative to the repository root or to the analyzed path. The files on disk must already have the patch applied; CRA exits with 3 if they don't match it, or if the paths fit both places.
@@ -415,7 +416,8 @@ Add `--changed-lines` to any diff flag to leave out issues the change didn't tou
 | A function (`long_function`, `high_complexity`, `deep_nesting`, `too_many_parameters`, `too_many_returns`, `duplicate_error_handling`, `low_maintainability`) | A changed line is inside the function, even if the function was already over the limit |
 | Duplicate code (`duplicate_code`) | A changed line is inside one of the copies |
 | A file (`large_file`) | The file has a changed line |
-| The project (comment ratio, coverage, dependencies) | Always, but not included in the two counts |
+| A package (`too_many_imports`, `too_many_external_deps`, `low_coverage`) | The package has a changed file. Not included in the two counts |
+| The project (comment ratio, circular dependencies) | Always, but not included in the two counts |
 
 - Changed lines are the added and modified ones. Deleting lines, or only renaming a file, reports nothing.
 - A file that git treats as binary (for example `-diff` in `.gitattributes`) counts as changed throughout.

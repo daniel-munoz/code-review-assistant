@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 
@@ -73,7 +74,12 @@ type MetricsAnalyzer struct {
 	projectPath        string
 	workers            int             // Number of parallel workers (0=auto, 1=sequential)
 	log                *logging.Logger // nil if it is off
+	coverageScope      CoverageScope   // nil if all results are in scope
 }
+
+// CoverageScope returns which coverage results, by package path, are about the
+// given files.
+type CoverageScope func(files []*FileAnalysis) (inScope func(packagePath string) bool)
 
 // NewAnalyzer creates a new MetricsAnalyzer with language-specific components.
 //
@@ -106,6 +112,10 @@ func NewAnalyzer(
 
 // SetLog makes the analyzer log its phases, and the warnings that it prints.
 func (ma *MetricsAnalyzer) SetLog(log *logging.Logger) { ma.log = log }
+
+// SetCoverageScope limits the issues about low coverage to the analyzed files.
+// Without it, they are about every coverage result.
+func (ma *MetricsAnalyzer) SetCoverageScope(scope CoverageScope) { ma.coverageScope = scope }
 
 // stderr returns where the warnings of a phase go.
 func (ma *MetricsAnalyzer) stderr(phase string) io.Writer { return ma.log.Copy(os.Stderr, phase) }
@@ -437,6 +447,10 @@ func (ma *MetricsAnalyzer) analyzeCoverage(coverageResults []*coverage.PackageCo
 		LowCoverageCount: 0,
 	}
 
+	inScope := func(string) bool { return true }
+	if ma.coverageScope != nil {
+		inScope = ma.coverageScope(result.Files)
+	}
 	var totalCoverage float64
 	var packageCount int
 
@@ -462,6 +476,9 @@ func (ma *MetricsAnalyzer) analyzeCoverage(coverageResults []*coverage.PackageCo
 		// Check if below threshold
 		if pkgCov.Coverage < ma.config.MinCoverageThreshold {
 			report.LowCoverageCount++
+			if !inScope(pkgCov.PackagePath) {
+				continue
+			}
 
 			// Create issue for low coverage
 			result.Issues = append(result.Issues, &Issue{
@@ -518,49 +535,29 @@ func (ma *MetricsAnalyzer) analyzeDependenciesWithRunner(depAnalyzer DependencyA
 		Graph:                ma.dependencyGraph(depAnalyzer, metrics),
 	}
 
-	// Convert package dependencies and check thresholds
+	// A diff run has the packages of the whole project, but its issues are about
+	// what changed.
+	analyzed := make(map[string]bool, len(metrics))
+	for _, file := range metrics {
+		analyzed[file.FilePath] = true
+	}
 	for _, pkgDep := range packageDeps {
-		// Convert to analyzer PackageDependencies type
-		analyzedPkg := &PackageDependencies{
+		report.Packages = append(report.Packages, &PackageDependencies{
 			PackageName:         pkgDep.PackageName,
 			StdlibImports:       emptyIfNil(pkgDep.StdlibImports),
 			InternalImports:     emptyIfNil(pkgDep.InternalImports),
 			ExternalImports:     emptyIfNil(pkgDep.ExternalImports),
 			TotalImports:        pkgDep.TotalImports,
 			ExternalImportCount: pkgDep.ExternalImportCount,
-		}
-		report.Packages = append(report.Packages, analyzedPkg)
-
-		// Check if total imports exceeds threshold
+		})
 		if pkgDep.TotalImports > ma.config.MaxImports {
 			report.HighImportCount++
-
-			// Create issue for too many imports
-			result.Issues = append(result.Issues, &Issue{
-				Severity:  "warning",
-				Type:      "too_many_imports",
-				File:      "",
-				Line:      0,
-				Message:   fmt.Sprintf("Package %s has too many imports", pkgDep.PackageName),
-				Value:     pkgDep.TotalImports,
-				Threshold: ma.config.MaxImports,
-			})
 		}
-
-		// Check if external dependencies exceed threshold
 		if pkgDep.ExternalImportCount > ma.config.MaxExternalDependencies {
 			report.HighExternalCount++
-
-			// Create issue for too many external dependencies
-			result.Issues = append(result.Issues, &Issue{
-				Severity:  "info",
-				Type:      "too_many_external_deps",
-				File:      "",
-				Line:      0,
-				Message:   fmt.Sprintf("Package %s has too many external dependencies", pkgDep.PackageName),
-				Value:     pkgDep.ExternalImportCount,
-				Threshold: ma.config.MaxExternalDependencies,
-			})
+		}
+		if len(pkgDep.Files) == 0 || slices.ContainsFunc(pkgDep.Files, func(path string) bool { return analyzed[path] }) {
+			result.Issues = append(result.Issues, ma.importIssues(pkgDep)...)
 		}
 	}
 
@@ -576,6 +573,30 @@ func (ma *MetricsAnalyzer) analyzeDependenciesWithRunner(depAnalyzer DependencyA
 	}
 
 	return report
+}
+
+// importIssues returns the issues about how much a package imports.
+func (ma *MetricsAnalyzer) importIssues(pkg *dependencies.PackageDependencies) []*Issue {
+	var issues []*Issue
+	if pkg.TotalImports > ma.config.MaxImports {
+		issues = append(issues, &Issue{
+			Severity:  "warning",
+			Type:      "too_many_imports",
+			Message:   fmt.Sprintf("Package %s has too many imports", pkg.PackageName),
+			Value:     pkg.TotalImports,
+			Threshold: ma.config.MaxImports,
+		})
+	}
+	if pkg.ExternalImportCount > ma.config.MaxExternalDependencies {
+		issues = append(issues, &Issue{
+			Severity:  "info",
+			Type:      "too_many_external_deps",
+			Message:   fmt.Sprintf("Package %s has too many external dependencies", pkg.PackageName),
+			Value:     pkg.ExternalImportCount,
+			Threshold: ma.config.MaxExternalDependencies,
+		})
+	}
+	return issues
 }
 
 // dependencyGraph returns the project's dependency graph, or nil if it can't be

@@ -58,6 +58,7 @@ func (a *DependencyAnalyzer) Analyze(files []*parser.FileMetrics) ([]*dependenci
 			InternalImports:     sortedKeys(names[internal]),
 			ExternalImports:     sortedKeys(names[external]),
 			ExternalImportCount: len(names[external]),
+			Files:               []string{file.FilePath},
 		}
 		result.TotalImports = len(names[stdlib]) + len(names[internal]) + len(names[external])
 		results = append(results, result)

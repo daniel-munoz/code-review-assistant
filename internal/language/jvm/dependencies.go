@@ -65,6 +65,7 @@ func (a *DependencyAnalyzer) Analyze(files []*parser.FileMetrics) ([]*dependenci
 			ExternalImports:     externalImports,
 			TotalImports:        len(importSet),
 			ExternalImportCount: len(externalImports),
+			Files:               dependencies.FilePaths(pkgFiles),
 		})
 	}
 
