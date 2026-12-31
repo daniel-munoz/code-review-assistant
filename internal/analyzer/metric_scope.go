@@ -3,7 +3,6 @@ package analyzer
 import (
 	"slices"
 
-	"github.com/daniel-munoz/code-review-assistant/internal/coverage"
 	"github.com/daniel-munoz/code-review-assistant/internal/formula"
 	"github.com/daniel-munoz/code-review-assistant/internal/maintainability"
 	"github.com/daniel-munoz/code-review-assistant/internal/parser"
@@ -67,7 +66,7 @@ func projectScope(result *AnalysisResult) *metricScope {
 }
 
 func isMeasured(covered *PackageCoverage) bool {
-	return covered != nil && covered.Error == "" && !covered.Skipped && covered.PackagePath != coverage.Total
+	return covered != nil && covered.Measured()
 }
 
 // notMeasured returns the names that a run has no numbers for.
