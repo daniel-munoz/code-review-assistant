@@ -221,7 +221,7 @@ func calculateComplexity(node *sitter.Node) int {
 
 	var walk func(n *sitter.Node)
 	walk = func(n *sitter.Node) {
-		complexity += complexityIncrement(n.Kind())
+		complexity += complexityIncrement(n)
 
 		// Recurse into children
 		for i := uint(0); i < n.ChildCount(); i++ {
@@ -235,17 +235,22 @@ func calculateComplexity(node *sitter.Node) int {
 	return complexity
 }
 
-// complexityIncrement returns the complexity contribution for a given node kind.
-func complexityIncrement(kind string) int {
-	switch kind {
+// complexityIncrement returns the complexity contribution of a node.
+func complexityIncrement(n *sitter.Node) int {
+	switch n.Kind() {
 	case "if_statement", "elif_clause",
 		"for_statement", "while_statement",
 		"except_clause",
 		"conditional_expression",
 		"boolean_operator",
-		"list_comprehension", "dict_comprehension", "set_comprehension", "generator_expression",
+		"for_in_clause", // of a comprehension
 		"match_statement", "case_clause":
 		return 1
+	case "if_clause":
+		// Of a comprehension. A case_clause can have one too, and counts already.
+		if parent := n.Parent(); parent == nil || parent.Kind() != "case_clause" {
+			return 1
+		}
 	}
 	return 0
 }

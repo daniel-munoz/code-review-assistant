@@ -216,3 +216,17 @@ class ComplexClass:
         if isinstance(item, dict):
             return {k: v for k, v in item.items() if v is not None}
         return item
+
+
+def comprehension_pairs(xs, ys):
+    found = {(x, y) for x in xs if x for y in ys if y}
+    totals = {x: sum(y for y in ys if y > x) for x in xs}
+    return found, totals
+
+
+def guarded_match(value):
+    match value:
+        case int() if value > 0:
+            return "positive"
+        case _:
+            return "other"

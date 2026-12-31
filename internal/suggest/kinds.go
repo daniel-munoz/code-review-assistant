@@ -29,7 +29,7 @@ var ignored = kinds(`type type_annotation type_arguments type_parameters user_ty
 var decisions = map[string]map[string]bool{
 	"go": kinds(`if_statement for_statement expression_case type_case communication_case && ||`),
 	"python": kinds(`if_statement elif_clause for_statement while_statement except_clause conditional_expression boolean_operator
-		list_comprehension dict_comprehension set_comprehension generator_expression match_statement case_clause`),
+		for_in_clause match_statement case_clause`),
 	"javascript": kinds(`if_statement for_statement for_in_statement for_of_statement while_statement do_statement switch_case
 		catch_clause ternary_expression conditional_expression`),
 	"kotlin": kinds(`if_expression for_statement while_statement do_while_statement catch_block && || ?:`),
@@ -151,6 +151,9 @@ func (r *reader) complexity(node *sitter.Node, kind string) int {
 		counts = r.isSwitchPath(node)
 	case "when_entry":
 		counts = !hasToken(node, "else")
+	case "if_clause": // In Python, of a comprehension. A case with one counts already
+		parent := node.Parent()
+		counts = parent == nil || parent.Kind() != "case_clause"
 	case "binary_expression":
 		counts = r.language == "javascript" && hasToken(node, "&&", "||")
 	}
