@@ -75,6 +75,7 @@ func (e *InvalidError) Problem() *problem.Error {
 type findings struct {
 	errors   []Problem
 	warnings []Problem
+	unknown  []Problem // the warnings that are about a setting of the file that doesn't exist
 
 	customNames map[string]string // "rule" or "metric", by the names of those checked so far
 }
@@ -175,6 +176,7 @@ func (f *findings) checkKey(p Problem, key string, value any) {
 		}
 	default:
 		f.warn(p, unknownMessage(suggestKey(key)))
+		f.unknown = append(f.unknown, f.warnings[len(f.warnings)-1])
 	}
 }
 

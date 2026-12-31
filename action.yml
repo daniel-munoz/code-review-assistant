@@ -29,7 +29,7 @@ inputs:
     description: Analysis preset (strict, standard, relaxed) or a path to a preset YAML file. Empty uses the config file or CRA defaults.
     default: ''
   config:
-    description: Path to a CRA config file. Empty uses ./config.yaml if present.
+    description: Path to a CRA config file. Empty uses ./.cra.yaml, or ./config.yaml if that is a CRA config.
     default: ''
   diff-base:
     description: Ref to diff against. Empty means origin/<PR base branch> on pull_request events and a full analysis otherwise.

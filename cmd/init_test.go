@@ -77,13 +77,13 @@ func TestInit_GeneratedFileChangesNothing(t *testing.T) {
 	require.NoError(t, runInit(initCmd, nil))
 
 	v := viper.New()
-	v.SetConfigFile("config.yaml")
+	v.SetConfigFile(config.FileName)
 	require.NoError(t, v.ReadInConfig())
 	for _, key := range v.AllKeys() {
 		assert.Nil(t, v.Get(key), "%s is active in the generated file", key)
 	}
 
-	cfg, err := config.LoadConfig("config.yaml")
+	cfg, err := config.LoadConfig(config.FileName)
 	require.NoError(t, err)
 	assert.Equal(t, config.Default(), cfg)
 }
@@ -123,4 +123,35 @@ func TestInitTemplate_EnvVarsStillApply(t *testing.T) {
 	want.Output.Format = "json"
 	want.Analysis.MaxImports = 25
 	assert.Equal(t, want, cfg)
+}
+
+func TestInitLocal(t *testing.T) {
+	run := func(t *testing.T, configYAML string, args ...string) error {
+		t.Helper()
+		t.Cleanup(func() { initLocal, initForce = false, false })
+		_, _, err := runCRA(t, configYAML, append([]string{"init", "--local"}, args...)...)
+		return err
+	}
+	t.Run("uses CRA's own name", func(t *testing.T) {
+		require.NoError(t, run(t, ""))
+		assert.FileExists(t, ".cra.yaml")
+		assert.NoFileExists(t, "config.yaml")
+	})
+	t.Run("leaves the config of an app alone", func(t *testing.T) {
+		require.NoError(t, run(t, "language: en-US\n"))
+		assert.FileExists(t, ".cra.yaml")
+	})
+	t.Run("does not hide a config.yaml that is in use", func(t *testing.T) {
+		err := run(t, "analysis:\n  max_imports: 4\n")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "config.yaml")
+		assert.NoFileExists(t, ".cra.yaml")
+	})
+	t.Run("even with a mistake in it", func(t *testing.T) {
+		require.Error(t, run(t, "analysis: [\n"))
+	})
+	t.Run("unless forced", func(t *testing.T) {
+		require.NoError(t, run(t, "analysis:\n  max_imports: 4\n", "--force"))
+		assert.FileExists(t, ".cra.yaml")
+	})
 }

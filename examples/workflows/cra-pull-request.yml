@@ -38,7 +38,7 @@ jobs:
 
         # Thresholds: a built-in preset (strict, standard, relaxed), a path to
         # your own preset YAML, and/or a config file. Config values override
-        # the preset. Leave both empty to use ./config.yaml or CRA defaults.
+        # the preset. Leave both empty to use ./.cra.yaml or CRA defaults.
         preset: ''
         config: ''
 

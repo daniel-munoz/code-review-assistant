@@ -98,12 +98,15 @@ func runConfigShow(cmd *cobra.Command, _ []string) error {
 	return err
 }
 
-// loadConfig loads the configuration and prints its warnings to stderr.
+// loadConfig loads the configuration and prints its warnings and notes to stderr.
 func loadConfig(cmd *cobra.Command, preset string) (*config.Loaded, error) {
 	log := logging.Default()
 	end := log.Phase("config")
 	loaded, err := config.Load(GetConfigFile(), preset)
 	end()
+	if loaded.Skipped != "" {
+		fmt.Fprintf(log.Copy(cmd.ErrOrStderr(), "config"), "Note: %s\n", loaded.Skipped)
+	}
 	for _, w := range loaded.Warnings {
 		fmt.Fprintf(log.Copy(cmd.ErrOrStderr(), "config"), "Warning: %s\n", w)
 	}

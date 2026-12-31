@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/daniel-munoz/code-review-assistant/internal/config"
 	"github.com/daniel-munoz/code-review-assistant/internal/problem"
 	"github.com/spf13/cobra"
 )
@@ -22,14 +23,14 @@ var initCmd = &cobra.Command{
 	Long: `Create a configuration file with default settings for code-review-assistant.
 
 By default, creates ~/.cra/config.yaml (global configuration).
-Use --local to create ./config.yaml in the current directory (project-specific).
+Use --local to create ./.cra.yaml in the current directory (project-specific).
 
 The generated file lists all available settings, commented out, with their defaults.
 Uncomment a setting to adjust thresholds, exclude patterns, or output preferences.
 
 Example usage:
   code-review-assistant init              # Create ~/.cra/config.yaml
-  code-review-assistant init --local      # Create ./config.yaml
+  code-review-assistant init --local      # Create ./.cra.yaml
   code-review-assistant init --force      # Overwrite existing config`,
 	ValidArgsFunction: cobra.NoFileCompletions,
 	RunE:              runInit,
@@ -38,7 +39,7 @@ Example usage:
 func init() {
 	rootCmd.AddCommand(initCmd)
 
-	initCmd.Flags().BoolVar(&initLocal, "local", false, "create config.yaml in current directory instead of ~/.cra/")
+	initCmd.Flags().BoolVar(&initLocal, "local", false, "create .cra.yaml in current directory instead of ~/.cra/config.yaml")
 	initCmd.Flags().BoolVar(&initForce, "force", false, "overwrite existing config file")
 }
 
@@ -49,11 +50,14 @@ func runInit(cmd *cobra.Command, args []string) error {
 	var configPath string
 
 	if initLocal {
-		configPath = "config.yaml"
+		configPath = config.FileName
+		if err := checkUsedConfig(); err != nil {
+			return err
+		}
 	} else {
 		homeDir, err := os.UserHomeDir()
 		if err != nil {
-			return problem.New(problem.CantWrite, "can't find your home directory", "set HOME, or use --local to create config.yaml in this directory").Because(err)
+			return problem.New(problem.CantWrite, "can't find your home directory", "set HOME, or use --local to create .cra.yaml in this directory").Because(err)
 		}
 		craDir := filepath.Join(homeDir, ".cra")
 
@@ -82,6 +86,23 @@ func runInit(cmd *cobra.Command, args []string) error {
 	fmt.Println("Run 'code-review-assistant analyze <path>' to analyze a project.")
 
 	return nil
+}
+
+// checkUsedConfig returns an error if this directory has a config.yaml that CRA
+// uses, because CRA doesn't look at it once there is a .cra.yaml.
+func checkUsedConfig() error {
+	if initForce {
+		return nil
+	}
+	// A file with mistakes counts as well, so the error doesn't matter.
+	loaded, _ := config.Load("", "")
+	used, err := filepath.Abs(filepath.Base(loaded.File))
+	if err != nil || loaded.File != used || filepath.Base(used) == config.FileName {
+		return nil
+	}
+	name := filepath.Base(used)
+	return problem.New(problem.FileExists, "this directory already has a config file, "+name,
+		"edit "+name+" or rename it to "+config.FileName+", or use --force to create "+config.FileName+" and stop using "+name)
 }
 
 // defaultConfigYAML is the configuration file content written by init. Every
