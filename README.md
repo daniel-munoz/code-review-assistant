@@ -8,6 +8,28 @@
 
 A comprehensive CLI tool that analyzes codebases to provide actionable insights about code quality, complexity, maintainability, test coverage, and dependencies. Supports **multiple programming languages** with automatic language detection. Track your code quality metrics over time with historical comparison and multiple output formats.
 
+## Use It in Pull Requests
+
+Add this as `.github/workflows/cra.yml`. CRA then checks the files that each pull request changes and shows what it finds as annotations on the diff:
+
+```yaml
+name: CRA
+on: pull_request
+permissions:
+  contents: read
+  security-events: write
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v6
+    - uses: daniel-munoz/code-review-assistant@v1
+      with:
+        fail-on: warning   # or error (the default), or none to only report
+```
+
+The annotations need GitHub code scanning. In a repository without it, add `upload-sarif: 'false'` and read the results in the job summary. [GitHub Action](#github-action) has every input and more examples, and [Installation](#installation) is for the command line.
+
 ## Supported Languages
 
 | Language | Parsing | Metrics | Anti-Patterns | Coverage | Dependencies |
@@ -2414,6 +2436,10 @@ Future enhancements will be prioritized based on user feedback:
 - Custom rules engine with plugin support
 
 Have a feature request? [Open an issue](https://github.com/daniel-munoz/code-review-assistant/issues) to let us know!
+
+## Support
+
+For questions, bugs and ideas about the command line tool or the GitHub Action, [open an issue](https://github.com/daniel-munoz/code-review-assistant/issues). For a bug, add the CRA version, the command or workflow step you ran, and a [debug log](#debug-logging) if you can. Issues are public, so check the log for private paths first.
 
 ## Contributing
 
