@@ -1141,6 +1141,8 @@ Tree-sitter based parsing with:
 - Function declarations, arrow functions, and methods
 - Class field extraction with initializers
 - JSX/TSX support
+- Complexity including the ternary operator, `&&`, `||` and `??`, and their assignments
+  (`&&=`, `||=`, `??=`)
 - Test coverage via Jest or Vitest (reads `coverage-summary.json` or
   `coverage-final.json`, if the run wrote it to `coverage/`). Vitest needs its
   coverage provider, such as `@vitest/coverage-v8`. CRA runs the installed version

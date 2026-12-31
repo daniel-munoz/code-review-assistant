@@ -203,7 +203,7 @@ func (p *JavaScriptParser) extractFunctionDeclaration(node *sitter.Node, content
 	// Calculate complexity
 	bodyNode := node.ChildByFieldName("body")
 	if bodyNode != nil {
-		fm.Complexity = calculateComplexity(bodyNode, content)
+		fm.Complexity = calculateComplexity(bodyNode)
 	} else {
 		fm.Complexity = 1
 	}
@@ -238,7 +238,7 @@ func (p *JavaScriptParser) extractMethodDefinition(node *sitter.Node, content []
 	// Calculate complexity
 	bodyNode := node.ChildByFieldName("body")
 	if bodyNode != nil {
-		fm.Complexity = calculateComplexity(bodyNode, content)
+		fm.Complexity = calculateComplexity(bodyNode)
 	} else {
 		fm.Complexity = 1
 	}
@@ -332,7 +332,7 @@ func (p *JavaScriptParser) extractArrowOrFunctionExpression(node *sitter.Node, c
 	// Calculate complexity
 	bodyNode := node.ChildByFieldName("body")
 	if bodyNode != nil {
-		fm.Complexity = calculateComplexity(bodyNode, content)
+		fm.Complexity = calculateComplexity(bodyNode)
 	} else {
 		fm.Complexity = 1
 	}
@@ -362,12 +362,12 @@ func countParameters(node *sitter.Node, _ []byte) int {
 }
 
 // calculateComplexity calculates cyclomatic complexity for a function body.
-func calculateComplexity(node *sitter.Node, content []byte) int {
+func calculateComplexity(node *sitter.Node) int {
 	complexity := 1 // Base complexity
 
 	var walk func(n *sitter.Node)
 	walk = func(n *sitter.Node) {
-		complexity += complexityIncrement(n, content)
+		complexity += complexityIncrement(n)
 
 		for i := uint(0); i < n.ChildCount(); i++ {
 			if child := n.Child(i); child != nil {
@@ -381,7 +381,7 @@ func calculateComplexity(node *sitter.Node, content []byte) int {
 }
 
 // complexityIncrement returns the complexity contribution for a given node.
-func complexityIncrement(node *sitter.Node, content []byte) int {
+func complexityIncrement(node *sitter.Node) int {
 	switch node.Kind() {
 	case "if_statement",
 		"for_statement", "for_in_statement", "for_of_statement",
@@ -390,25 +390,17 @@ func complexityIncrement(node *sitter.Node, content []byte) int {
 		"catch_clause",
 		"ternary_expression", "conditional_expression":
 		return 1
-	case "binary_expression":
-		// Check for logical operators && and || which create decision points
-		for i := uint(0); i < node.ChildCount(); i++ {
-			child := node.Child(i)
-			if child != nil && child.Kind() == "&&" || child.Kind() == "||" {
-				return 1
-			}
-			// Also check the actual text for operators
-			if child != nil && child.IsNamed() == false {
-				op := string(content[child.StartByte():child.EndByte()])
-				if op == "&&" || op == "||" {
-					return 1
-				}
-			}
+	case "binary_expression", "augmented_assignment_expression":
+		if operator := node.ChildByFieldName("operator"); operator != nil && shortCircuits[operator.Kind()] {
+			return 1
 		}
-		return 0
 	}
 	return 0
 }
+
+// shortCircuits are the operators that evaluate their right side only for some
+// values of the left one.
+var shortCircuits = map[string]bool{"&&": true, "||": true, "??": true, "&&=": true, "||=": true, "??=": true}
 
 // countLines counts total, code, comment, and blank lines in JavaScript/TypeScript source.
 func countLines(content []byte) (total, code, comment, blank int) {
