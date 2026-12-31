@@ -61,6 +61,17 @@ func TestCombineLanguages_Totals(t *testing.T) {
 	assert.Equal(t, "a.py", r.Files[0].Path, "files stay sorted by path")
 }
 
+func TestCombineLanguages_CoverageTotalsAreNotAveraged(t *testing.T) {
+	parts := twoLanguages()
+	js := parts[1].Result.Coverage
+	js.Packages = append(js.Packages, &PackageCoverage{PackagePath: coverage.Total, Coverage: 10})
+
+	r := CombineLanguages("/p", parts)
+	assert.InDelta(t, 70, r.Coverage.AverageCoverage, 0.001, "of 80, 100 and 30")
+	assert.Equal(t, 4, r.Coverage.PackageCount())
+	assert.Len(t, r.Coverage.Packages, 5)
+}
+
 func TestCombineLanguages_TagsEverythingOnce(t *testing.T) {
 	r := CombineLanguages("/p", twoLanguages())
 

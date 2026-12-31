@@ -464,8 +464,8 @@ func (ma *MetricsAnalyzer) analyzeCoverage(coverageResults []*coverage.PackageCo
 		}
 		report.Packages = append(report.Packages, analyzedPkg)
 
-		// Skip packages with errors or no tests for average calculation
-		if pkgCov.Error != "" || pkgCov.Skipped {
+		// Skip packages with errors or no tests, and the total of all of them
+		if !analyzedPkg.Measured() {
 			continue
 		}
 

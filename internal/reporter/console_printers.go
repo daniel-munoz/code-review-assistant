@@ -191,7 +191,7 @@ func (cr *ConsoleReporter) printCoverageReport(coverage *analyzer.CoverageReport
 	// Summary
 	data := [][]string{
 		{"Average Coverage", formatAverageCoverage(coverage)},
-		{"Total Packages", fmt.Sprintf("%d", len(coverage.Packages))},
+		{"Total Packages", fmt.Sprintf("%d", coverage.PackageCount())},
 	}
 
 	if coverage.LowCoverageCount > 0 {
