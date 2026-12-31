@@ -25,6 +25,15 @@ func TestDefaultExcludePatterns(t *testing.T) {
 		"src/testing/render.js":            false,
 		"src/latest/index.js":              false,
 		"packages/test-utils/src/index.ts": false,
+
+		// Yarn 2 and later keep Yarn itself and the packages in the project
+		".yarn/releases/yarn-4.0.0.cjs":                 true,
+		"web/.yarn/plugins/plugin-tools.cjs":            true,
+		".yarn/unplugged/a-npm-1.0.0/node_modules/a.js": true,
+		".pnp.cjs":            true,
+		"web/.pnp.loader.mjs": true,
+		"src/yarn/index.js":   false,
+		"src/pnp.cjs":         false,
 	} {
 		assert.Equal(t, want, excluded(path), path)
 	}
