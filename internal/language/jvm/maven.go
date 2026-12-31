@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -116,38 +115,63 @@ func (b *mavenBuild) command() (string, []string) {
 	return b.executable, []string{"--batch-mode", "--fail-at-end", "test", "org.jacoco:" + jacocoMaven + ":report"}
 }
 
-// findReports returns the newest report of each module. A build can choose
-// another directory for them, and can write more of its own during the tests. The
-// goal that CRA runs comes last.
+// findReports returns the reports in the directories of all modules. A build can
+// choose another directory for them, and can write more of its own during the
+// tests. The goal that CRA runs comes last, so of the reports with the same name
+// in a module, only the newest counts.
 func (b *mavenBuild) findReports() []string {
-	newest := map[string]string{}
-	times := map[string]time.Time{}
-	_ = filepath.WalkDir(b.projectPath, func(path string, entry fs.DirEntry, err error) error {
-		switch {
-		case err != nil: // Without access there is no report
-		case entry.IsDir() && path != b.projectPath && noMavenReports[entry.Name()]:
-			return filepath.SkipDir
-		case entry.Name() == mavenReportName:
-			info, err := entry.Info()
-			if err != nil {
-				return nil
-			}
-			module, written := b.moduleOf(path), info.ModTime()
-			if last := times[module]; written.After(last) || written.Equal(last) && filepath.Dir(path) == b.defaultReportDir(module) {
-				newest[module], times[module] = path, written
+	directories := map[string]bool{}
+	for _, module := range b.modules {
+		directories[filepath.Join(b.projectPath, module.name)] = true
+	}
+	var reports []string
+	for dir := range directories {
+		newest := map[string]moduleReport{}
+		for _, report := range reportsOfModule(dir, directories) {
+			last, found := newest[report.name]
+			if !found || report.written.After(last.written) || report.written.Equal(last.written) && report.inDefaultPlace(dir) {
+				newest[report.name] = report
 			}
 		}
-		return nil
-	})
-	return slices.Sorted(maps.Values(newest))
+		for _, report := range newest {
+			reports = append(reports, report.path)
+		}
+	}
+	slices.Sort(reports)
+	return reports
+}
+
+// moduleReport is a file that JaCoCo wrote. Its name is that of the module.
+type moduleReport struct {
+	path, name string
+	written    time.Time
+}
+
+func (r moduleReport) inDefaultPlace(module string) bool {
+	return filepath.Dir(r.path) == filepath.Join(module, mavenReportDir)
 }
 
 // noMavenReports are the directories without a module's own report. The
 // report-aggregate goal writes one for all modules together.
 var noMavenReports = map[string]bool{"src": true, "node_modules": true, ".git": true, "jacoco-aggregate": true}
 
-func (b *mavenBuild) defaultReportDir(module string) string {
-	return filepath.Join(b.projectPath, module, mavenReportDir)
+// reportsOfModule returns the reports in dir, but not those in the directories of
+// other modules.
+func reportsOfModule(dir string, modules map[string]bool) []moduleReport {
+	var reports []moduleReport
+	_ = filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+		switch {
+		case err != nil: // Without access there is no report
+		case entry.IsDir() && path != dir && (modules[path] || noMavenReports[entry.Name()]):
+			return filepath.SkipDir
+		case entry.Name() == mavenReportName:
+			if info, err := entry.Info(); err == nil {
+				reports = append(reports, moduleReport{path: path, name: reportName(path), written: info.ModTime()})
+			}
+		}
+		return nil
+	})
+	return reports
 }
 
 // moduleOf returns the innermost module that the report is in.
