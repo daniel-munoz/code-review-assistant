@@ -284,5 +284,5 @@ func TestErrorsCLI_MissingToolsInWarnings(t *testing.T) {
 
 	js := writeProject(t, map[string]string{"package.json": `{"devDependencies": {"jest": "1"}}`, "a.js": "function f() {}\n"})
 	res = craCommand(t, js, []string{"PATH=" + t.TempDir()}, "analyze")
-	assert.Contains(t, res.stderr, "Coverage skipped: npx was not found in PATH; install Node.js from https://nodejs.org/")
+	assert.Contains(t, res.stderr, "Coverage skipped: node was not found in PATH; install Node.js from https://nodejs.org/")
 }

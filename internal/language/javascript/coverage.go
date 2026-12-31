@@ -60,9 +60,10 @@ func (r *CoverageRunner) RunCoverage(projectPath string, excludePatterns []strin
 
 // testRunner represents a detected test runner configuration.
 type testRunner struct {
-	name    string
-	command string
-	args    []string
+	name      string
+	command   string
+	args      []string
+	installed bool // The command comes with the project's dependencies
 }
 
 // manifest is what the choice of a test runner needs from package.json.
@@ -106,12 +107,12 @@ func (m *manifest) testRunner() *testRunner {
 		// the coverage. The directory is where findReports looks, also if
 		// the project's own settings have another one. Without reportOnFailure,
 		// one failing test leaves no coverage at all.
-		return &testRunner{name: "vitest", command: "npx", args: []string{
-			"vitest", "run", "--coverage.enabled", "--coverage.reporter=json-summary",
+		return &testRunner{name: "vitest", command: "vitest", installed: true, args: []string{
+			"run", "--coverage.enabled", "--coverage.reporter=json-summary",
 			"--coverage.reportsDirectory=coverage", "--coverage.reportOnFailure",
 		}}
 	case m.uses("jest"), m.uses("@jest/core"):
-		return &testRunner{name: "jest", command: "npx", args: []string{"jest", "--coverage", "--coverageReporters=json-summary", "--silent"}}
+		return &testRunner{name: "jest", command: "jest", installed: true, args: []string{"--coverage", "--coverageReporters=json-summary", "--silent"}}
 	case m.Scripts.Test != "":
 		return &testRunner{name: "npm test", command: "npm", args: []string{"test", "--", "--coverage", "--coverageReporters=json-summary"}}
 	}
@@ -124,16 +125,23 @@ func (r *CoverageRunner) runTestsWithCoverage(projectPath string, runner *testRu
 	ctx, cancel := context.WithTimeout(context.Background(), r.timeout)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, runner.command, runner.args...)
+	command, env := runner.command, append(os.Environ(), "CI=true") // Ensures non-interactive mode
+	if runner.installed {
+		var err error
+		if command, env, err = installedCommand(projectPath, command, env); err != nil {
+			return "", err
+		}
+	}
+	cmd := exec.CommandContext(ctx, command, runner.args...)
 	cmd.Dir = projectPath
-	cmd.Env = append(os.Environ(), "CI=true") // Ensures non-interactive mode
+	cmd.Env = env
 
 	before := findReports(projectPath)
 	done := logging.Command("coverage", cmd)
 	output, err := cmd.CombinedOutput()
 	done(err)
 	if errors.Is(err, exec.ErrNotFound) {
-		return "", coverage.ToolError(err, runner.command, "Node.js", "https://nodejs.org/")
+		return "", nodeMissing(err, runner.command)
 	}
 	if ctx.Err() == context.DeadlineExceeded {
 		return "", fmt.Errorf("test timeout exceeded")
