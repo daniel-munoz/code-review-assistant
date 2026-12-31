@@ -1073,7 +1073,7 @@ Tree-sitter based parsing with:
 - Function and class extraction
 - Method detection with class association
 - Docstring handling for comment counting
-- Comprehension complexity (list, dict, set, generator)
+- Complexity including every `for` and `if` in a comprehension (list, dict, set, generator)
 - Match statement support (Python 3.10+)
 - Test coverage via pytest and pytest-cov, for each analyzed file
 - Dependency analysis for each module, with circular import detection

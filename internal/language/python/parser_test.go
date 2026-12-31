@@ -426,3 +426,53 @@ func TestParseDirectory_OneWorkerShowsTotal(t *testing.T) {
 		"[PARSE] Parsing files... (3/3) c.py",
 	}, reporter.GetMessages())
 }
+
+// A comprehension counts like the loop that does the same.
+func TestComplexity_Comprehensions(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a.py")
+	require.NoError(t, os.WriteFile(path, []byte(`def loop(xs):
+    out = []
+    for x in xs:
+        if x > 0:
+            out.append(x)
+    return out
+
+def one(xs):
+    return [x for x in xs]
+
+def filtered(xs):
+    return [x for x in xs if x > 0]
+
+def two(xs, ys):
+    return [x + y for x in xs if x for y in ys if y]
+
+def generator(xs):
+    return sum(x for x in xs if x)
+
+def as_set(xs):
+    return {x for x in xs if x}
+
+def as_dict(xs):
+    return {x: 1 for x in xs if x}
+
+def nested(rows):
+    return [[c for c in row] for row in rows]
+
+def guard(x):
+    match x:
+        case int() if x > 0:
+            return 1
+`), 0o644))
+
+	metrics, err := NewParser(1).ParseFile(path)
+
+	require.NoError(t, err)
+	got := map[string]int{}
+	for _, fn := range metrics.Functions {
+		got[fn.Name] = fn.Complexity
+	}
+	assert.Equal(t, map[string]int{
+		"loop": 3, "one": 2, "filtered": 3, "two": 5, "generator": 3, "as_set": 3, "as_dict": 3, "nested": 3,
+		"guard": 3, // the match and the case, as before
+	}, got)
+}
