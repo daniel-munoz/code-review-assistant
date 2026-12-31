@@ -226,7 +226,7 @@ code-review-assistant analyze . --language all
 Auto-detection picks one language. If the project root also has the manifest file of another one, a full run prints a note that suggests `--language all`.
 
 - A language is included if the project has at least one source file for it. It needs no manifest file, so a `scripts/` directory with Python files counts, and so do test fixtures unless you exclude them. Files without a supported language, such as a Makefile, are ignored.
-- The default excludes of a language apply only to its own files. Your own `exclude_patterns` apply to all of them, and so do directories with installed packages: `node_modules`, a top-level `vendor`, `venv`, `.venv`, `site-packages`, `.tox` and `.gradle`.
+- The default excludes of a language apply only to its own files. Your own `exclude_patterns` apply to all of them, and so do directories with installed packages: `node_modules`, `.yarn`, a top-level `vendor`, `venv`, `.venv`, `site-packages`, `.tox` and `.gradle`.
 - Averages are over all functions, and average coverage is over all packages with coverage results. Thresholds are the same for every language, and `--fail-on` looks at the issues of all of them.
 - Languages are analyzed in parallel (one at a time with `--workers=1`), but their test suites run one after another. If coverage or dependency analysis fails for one language, a warning says so and the others still report.
 - Test suites and dependency analysis start at the analyzed directory, so for a Go module in `backend/` with its own `go.mod`, use [`--project all`](#several-projects-in-one-repository).
@@ -1156,6 +1156,7 @@ Tree-sitter based parsing with:
 Default exclude patterns:
 ```
 **/node_modules/**
+**/.yarn/**, **/.pnp.cjs and **/.pnp.loader.mjs
 **/dist/**
 **/build/**
 **/.next/**

@@ -24,6 +24,7 @@ var (
 // files in any language: node-gyp installs Python files in node_modules.
 var InstalledPackages = []string{
 	"**/node_modules/**",
+	"**/.yarn/**",
 	"vendor/**",
 	"**/venv/**",
 	"**/.venv/**",

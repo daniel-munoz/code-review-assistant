@@ -80,6 +80,7 @@ func TestRunAll_SkipsInstalledPackages(t *testing.T) {
 	writeFiles(t, dir, map[string]string{
 		"index.js":                      "function a() { return 1 }\n",
 		"node_modules/node-gyp/gyp.py":  "def f():\n    return 1\n",
+		".yarn/unplugged/gyp/gyp.py":    "def f():\n    return 1\n",
 		"web/node_modules/flat/flat.go": "package flat\n",
 	})
 
