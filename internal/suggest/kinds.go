@@ -154,8 +154,8 @@ func (r *reader) complexity(node *sitter.Node, kind string) int {
 	case "if_clause": // In Python, of a comprehension. A case with one counts already
 		parent := node.Parent()
 		counts = parent == nil || parent.Kind() != "case_clause"
-	case "binary_expression":
-		counts = r.language == "javascript" && hasToken(node, "&&", "||")
+	case "binary_expression", "augmented_assignment_expression":
+		counts = r.language == "javascript" && hasToken(node, "&&", "||", "??", "&&=", "||=", "??=")
 	}
 	if counts {
 		return 1

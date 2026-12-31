@@ -573,3 +573,29 @@ export const from = './from'
 		})
 	}
 }
+
+func TestComplexity_ShortCircuit(t *testing.T) {
+	const source = `function or(a, b, c) { return a || b || c; }
+function and(a, b, c) { return a && b && c; }
+function nullish(a, b, c) { return a ?? b ?? c; }
+function assigned(a, b, c) { a ??= 1; b ||= 2; c &&= 3; return a; }
+function plain(a, b) { a += b; return a | b; }
+function chained(a) { return a?.b?.c; }
+`
+	want := map[string]int{"or": 3, "and": 3, "nullish": 3, "assigned": 4, "plain": 1, "chained": 1}
+	for _, extension := range []string{".js", ".ts", ".tsx"} {
+		t.Run(extension, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "a"+extension)
+			require.NoError(t, os.WriteFile(path, []byte(source), 0o644))
+
+			metrics, err := NewParser(1).ParseFile(path)
+
+			require.NoError(t, err)
+			got := map[string]int{}
+			for _, fn := range metrics.Functions {
+				got[fn.Name] = fn.Complexity
+			}
+			assert.Equal(t, want, got)
+		})
+	}
+}
