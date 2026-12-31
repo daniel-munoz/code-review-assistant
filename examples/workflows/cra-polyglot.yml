@@ -35,7 +35,7 @@ jobs:
     - uses: actions/checkout@v6
 
     # @v1 follows the latest 1.x release. For reproducible runs, pin a release
-    # (@v1.7.0) or a commit SHA instead.
+    # (@v1.7.1) or a commit SHA instead.
     - uses: daniel-munoz/code-review-assistant@v1
       with:
         language: ${{ matrix.language }}
