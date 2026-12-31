@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -73,7 +74,7 @@ func (r *Runner) findPackages(projectPath string, excludePatterns []string) ([]s
 	output, err := cmd.Output()
 	done(err)
 	if err != nil {
-		return nil, fmt.Errorf("go list failed: %w", ToolError(err, "the go command", "Go", "https://go.dev/dl/"))
+		return nil, fmt.Errorf("go list failed: %w%s", ToolError(err, "the go command", "Go", "https://go.dev/dl/"), goMessage(err))
 	}
 
 	var packages []string
@@ -91,6 +92,29 @@ func (r *Runner) findPackages(projectPath string, excludePatterns []string) ([]s
 	}
 
 	return packages, nil
+}
+
+// maxMessageLines limits what goMessage returns. Go can say the same for every
+// package.
+const maxMessageLines = 10
+
+// goMessage returns what Go says about a command that failed, on lines of its
+// own, or "". It leaves out the list of downloads.
+func goMessage(err error) string {
+	var failed *exec.ExitError
+	if !errors.As(err, &failed) {
+		return ""
+	}
+	var lines []string
+	for _, line := range strings.Split(strings.TrimSpace(string(failed.Stderr)), "\n") {
+		if line != "" && !strings.HasPrefix(line, "go: downloading ") {
+			lines = append(lines, "\n"+line)
+		}
+	}
+	if len(lines) > maxMessageLines {
+		lines = append(lines[:maxMessageLines], fmt.Sprintf("\n... and %d more lines", len(lines)-maxMessageLines))
+	}
+	return strings.Join(lines, "")
 }
 
 // shouldExclude checks if package matches exclusion patterns
