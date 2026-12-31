@@ -39,6 +39,9 @@ func (j *JavaScriptLanguage) DefaultExcludePatterns() []string {
 	return []string{
 		// Dependencies and build artifacts
 		"**/node_modules/**",
+		"**/.yarn/**", // Yarn 2 and later keep Yarn itself and the packages here
+		"**/.pnp.cjs",
+		"**/.pnp.loader.mjs",
 		"**/dist/**",
 		"**/build/**",
 		"**/.next/**",
