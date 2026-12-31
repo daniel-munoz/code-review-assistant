@@ -10,6 +10,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/daniel-munoz/code-review-assistant/internal/coverage"
 )
 
 // writeListingGradle creates a build with JaCoCo and a fake Gradle that, like
@@ -82,6 +84,32 @@ func TestGradle_FailedRunWithCustomPlaces(t *testing.T) {
 	assert.Equal(t, 1, incomplete.ModulesReported)
 	require.Len(t, incomplete.MissingModules, 1)
 	assert.Equal(t, "client", incomplete.MissingModules[0].Name)
+}
+
+// The init script stops the build before the tests if no task writes XML.
+func TestGradle_XMLReportIsOff(t *testing.T) {
+	dir := t.TempDir()
+	writeGradleFile(t, filepath.Join(dir, "build.gradle"), "plugins { id 'java'; id 'jacoco' }\n")
+	writeGradleFile(t, filepath.Join(dir, jacocoReportPath("")), fmt.Sprintf(jacocoReportXML, "old"))
+	makeOld(t, filepath.Join(dir, jacocoReportPath("")))
+	writeGradleFile(t, filepath.Join(dir, "gradlew"), `#!/bin/sh
+for arg in "$@"; do
+  case "$arg" in
+    -PcraReportList=*) echo 'no XML report' > "${arg#*=}" ;;
+  esac
+done
+echo BUILD FAILED
+exit 1
+`)
+	require.NoError(t, os.Chmod(filepath.Join(dir, "gradlew"), 0o755))
+
+	results, err := runJava(dir)
+
+	assert.Empty(t, results)
+	var unavailable *coverage.UnavailableError
+	require.ErrorAs(t, err, &unavailable)
+	assert.Contains(t, unavailable.Reason, "xml.required = true")
+	assert.NotContains(t, unavailable.Reason, "BUILD FAILED")
 }
 
 func TestFirstDirectory(t *testing.T) {

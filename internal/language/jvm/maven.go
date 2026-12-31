@@ -218,6 +218,8 @@ func (b *mavenBuild) missingModules(reported, known moduleSet, output string) []
 	return missing
 }
 
+func (b *mavenBuild) setupHint() string { return "" }
+
 func (b *mavenBuild) explain(string) string { return "" }
 
 func (b *mavenBuild) noReportHint() string {
