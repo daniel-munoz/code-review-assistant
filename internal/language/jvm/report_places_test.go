@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"testing"
 	"time"
 
@@ -128,6 +129,57 @@ func TestMaven_ReportInACustomPlace(t *testing.T) {
 			assert.Equal(t, []string{"com.example.custom"}, packagePaths(results))
 		})
 	}
+}
+
+// A module can be next to the project, as in <module>../app</module>.
+func TestMaven_ModulesOutsideTheProject(t *testing.T) {
+	for name, report := range map[string]string{
+		"default place": mavenReport(filepath.Join("..", "app")),
+		"custom place":  filepath.Join("..", "app", "target", "cov", "jacoco.xml"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := filepath.Join(writeMavenProject(t, []string{"parent"}, nil, "", 0), "parent")
+			writeGradleFile(t, filepath.Join(dir, "pom.xml"), pomXML("shop", "<modules><module>../app</module><module>core</module></modules>"+jacocoPlugin))
+			writeGradleFile(t, filepath.Join(dir, "..", "app", "pom.xml"), pomXML("shop-app", ""))
+			writeGradleFile(t, filepath.Join(dir, "core", "pom.xml"), pomXML("shop-core", ""))
+			require.NoError(t, os.Rename(filepath.Join(dir, "..", "mvnw"), filepath.Join(dir, "mvnw")))
+			addToMaven(t, dir, report, "app")
+			addToMaven(t, dir, mavenReport("core"), "core")
+
+			results, err := runJava(dir)
+
+			require.NoError(t, err)
+			assert.Equal(t, []string{"com.example.app", "com.example.core"}, packagePaths(results))
+			tool, err := detectBuildTool(dir)
+			require.NoError(t, err)
+			assert.Equal(t, moduleSet{filepath.Join("..", "app"): true, "core": true}, reportModules(tool, tool.findReports()))
+		})
+	}
+}
+
+// The directories that have no reports in a module can still have modules.
+func TestMaven_ModuleBelowSrc(t *testing.T) {
+	results, err := runJava(writeMavenProject(t, []string{"src/api"}, []string{"src/api"}, "", 0))
+	require.NoError(t, err)
+	assert.Equal(t, []string{"com.example.api"}, packagePaths(results))
+}
+
+// One directory can have the reports of all modules. JaCoCo names each report
+// after its module.
+func TestMaven_SharedReportDirectory(t *testing.T) {
+	dir := writeMavenProject(t, []string{"api", "core"}, nil, "", 0)
+	for _, module := range []string{"api", "core"} {
+		addToMaven(t, dir, filepath.Join("coverage", module, "jacoco.xml"), module)
+	}
+	script, err := os.ReadFile(filepath.Join(dir, "mvnw"))
+	require.NoError(t, err)
+	named := regexp.MustCompile(`<report name="fake"><package name="com/example/(\w+)"`).ReplaceAll(script, []byte(`<report name="shop-$1"><package name="com/example/$1"`))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "mvnw"), named, 0o755))
+
+	results, err := runJava(dir)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"com.example.api", "com.example.core"}, packagePaths(results))
 }
 
 // The build can write reports of its own, such as one for all modules together.

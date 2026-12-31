@@ -154,6 +154,17 @@ func parseReports(extension string, paths []string) ([]*coverage.PackageCoverage
 	return tallies.coverage(), nil
 }
 
+// reportName returns the name that a report has inside, or "".
+func reportName(path string) string {
+	var report struct {
+		Name string `xml:"name,attr"`
+	}
+	if data, err := os.ReadFile(path); err == nil {
+		_ = xml.Unmarshal(data, &report) // What isn't a report has no name
+	}
+	return report.Name
+}
+
 // readReport returns the packages of a JaCoCo/Kover XML report.
 func readReport(path string) ([]jacocoPackage, error) {
 	data, err := os.ReadFile(path)
