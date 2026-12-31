@@ -19,6 +19,18 @@ type PackageDependencies struct {
 	ExternalImports     []string `json:"external_imports"`
 	TotalImports        int      `json:"total_imports"`
 	ExternalImportCount int      `json:"external_import_count"`
+
+	// Files are the paths of the package's files, as the parser gave them.
+	Files []string `json:"-"`
+}
+
+// FilePaths returns the paths of files, for PackageDependencies.
+func FilePaths(files []*parser.FileMetrics) []string {
+	paths := make([]string, 0, len(files))
+	for _, file := range files {
+		paths = append(paths, file.FilePath)
+	}
+	return paths
 }
 
 // Analyzer analyzes package dependencies
@@ -87,6 +99,7 @@ func (a *Analyzer) Analyze(files []*parser.FileMetrics) ([]*PackageDependencies,
 			ExternalImports:     externalImports,
 			TotalImports:        len(importSet),
 			ExternalImportCount: len(externalImports),
+			Files:               FilePaths(packageFiles[pkgName]),
 		})
 	}
 

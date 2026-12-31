@@ -102,6 +102,24 @@ func TestPreCommitHook(t *testing.T) {
 }
 
 // "commit -a" runs the hook against a temporary index.
+func TestPreCommitHook_WarningsAreOnlyAboutChangedPackages(t *testing.T) {
+	dir := hookRepo(t)
+	write(t, dir, "big/big.go", "package big\n\nimport (\n\t_ \"bufio\"\n\t_ \"bytes\"\n\t_ \"context\"\n\t_ \"errors\"\n\t_ \"fmt\"\n\t_ \"io\"\n"+
+		"\t_ \"os\"\n\t_ \"sort\"\n\t_ \"strconv\"\n\t_ \"strings\"\n\t_ \"time\"\n)\n")
+	gitCLI(t, dir, "add", "-A")
+	gitCLI(t, dir, "commit", "-q", "-m", "big")
+	install(t, dir, "--hook=pre-commit", "--fail-on=warning")
+
+	write(t, dir, "a/a.go", "package a\n\n// A is new.\nconst A = 1\n")
+	out, ok := commit(t, dir, "-a")
+	assert.True(t, ok, out)
+
+	appendTo(t, filepath.Join(dir, "big", "big.go"), "\n// changed\n")
+	out, ok = commit(t, dir, "-a")
+	assert.False(t, ok, out)
+	assert.Contains(t, out, "Package big has too many imports")
+}
+
 func TestPreCommitHook_CommitAllInSubdirectoryTarget(t *testing.T) {
 	dir := hookRepo(t)
 	write(t, dir, "svc one/go.mod", "module example.com/svc\n\ngo 1.22\n")

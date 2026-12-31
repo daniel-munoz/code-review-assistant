@@ -74,6 +74,7 @@ func (a *DependencyAnalyzer) packageDependencies(pkgDir string, files []*parser.
 	result := &dependencies.PackageDependencies{
 		PackageName:  pkgName,
 		TotalImports: len(importSet),
+		Files:        dependencies.FilePaths(files),
 	}
 	for _, imp := range slices.Sorted(maps.Keys(importSet)) {
 		switch a.categorizeImport(imp) {

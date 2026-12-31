@@ -144,7 +144,7 @@ analysis:
   # coverage_timeout_seconds: 30    # coverage timeout in seconds (per package for Go; whole run for Python, JS, Kotlin and Java; Python defaults to 300)
 
   # Dependency analysis settings
-  # max_imports: 10                 # Max imports per file before warning
+  # max_imports: 10                 # Max imports per package before warning
   # max_external_dependencies: 10   # Max external dependencies before warning
   # detect_circular_deps: true      # Detect circular import dependencies
 

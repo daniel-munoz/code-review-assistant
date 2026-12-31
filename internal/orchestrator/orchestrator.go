@@ -175,6 +175,9 @@ func (o *Orchestrator) setUpLanguage(lang language.Language, targetPath string) 
 	}
 	metricsAnalyzer := analyzer.NewAnalyzer(&cfg.Analysis, o.status, detectorRunner, coverageRunner, o.depFactory())
 	metricsAnalyzer.SetLog(o.log)
+	if cfg.Analysis.Diff.Enabled() {
+		metricsAnalyzer.SetCoverageScope(o.coverageScope(targetPath))
+	}
 	o.analyzer = metricsAnalyzer
 	return nil
 }

@@ -40,25 +40,44 @@ func (o *Orchestrator) addFileCoverage(result *analyzer.AnalysisResult, targetPa
 	if result.Coverage == nil || !slices.ContainsFunc(o.metrics, analyzer.Metric.UsesCoverage) {
 		return
 	}
-	locator, perPackage := o.lang.(language.CoverageLocator)
-	byName := map[string]*analyzer.PackageCoverage{}
+	byKey := map[string]*analyzer.PackageCoverage{}
 	for _, covered := range result.Coverage.Packages {
-		name := covered.PackagePath
-		if !perPackage {
-			if !filepath.IsAbs(name) {
-				name = filepath.Join(o.projectDir(targetPath), name)
-			}
-			name = realPath(name)
-		}
-		byName[name] = covered
+		byKey[o.coverageKey(targetPath, covered.PackagePath)] = covered
 	}
 	for _, file := range result.Files {
-		if perPackage {
-			file.Coverage = byName[locator.CoverageName(file.Metrics)]
-		} else {
-			file.Coverage = byName[realPath(file.Path)]
-		}
+		file.Coverage = byKey[o.fileCoverageKey(file)]
 	}
+}
+
+// coverageScope tells for a diff run which coverage results are about the
+// changed files. The tests run for the whole project.
+func (o *Orchestrator) coverageScope(targetPath string) analyzer.CoverageScope {
+	return func(files []*analyzer.FileAnalysis) func(string) bool {
+		keys := make(map[string]bool, len(files))
+		for _, file := range files {
+			keys[o.fileCoverageKey(file)] = true
+		}
+		return func(packagePath string) bool { return keys[o.coverageKey(targetPath, packagePath)] }
+	}
+}
+
+// coverageKey returns a name for a coverage result that is the same as the
+// fileCoverageKey of the files that it covers.
+func (o *Orchestrator) coverageKey(targetPath, packagePath string) string {
+	if _, perPackage := o.lang.(language.CoverageLocator); perPackage {
+		return packagePath
+	}
+	if !filepath.IsAbs(packagePath) {
+		packagePath = filepath.Join(o.projectDir(targetPath), packagePath)
+	}
+	return realPath(packagePath)
+}
+
+func (o *Orchestrator) fileCoverageKey(file *analyzer.FileAnalysis) string {
+	if locator, perPackage := o.lang.(language.CoverageLocator); perPackage {
+		return locator.CoverageName(file.Metrics)
+	}
+	return realPath(file.Path)
 }
 
 // realPath returns the path without symbolic links, so that two paths to the

@@ -16,8 +16,8 @@ func newLineScope(context int) *analyzer.LineScope {
 
 // filterToChangedLines drops the issues in result that the change didn't
 // touch, and records the changed lines and issue counts in result.Scope.Lines.
-// Project-level findings (no file) are kept but not counted: they come from
-// analyses the user asked for and belong to no line.
+// Findings without a file are kept but not counted, since they belong to no line.
+// Those about a package are only there if it has a changed file.
 func filterToChangedLines(result *analyzer.AnalysisResult, targetPath string, changes *git.ChangeSet) {
 	scope := result.Scope.Lines
 	byPath := make(map[string]git.FileLines, len(changes.Lines))
