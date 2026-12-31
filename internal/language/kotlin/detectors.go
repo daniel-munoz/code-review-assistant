@@ -48,6 +48,16 @@ func (r *KotlinDetectorRunner) RunDetectors(cfg *config.AnalysisConfig, file *pa
 		issues = append(issues, r.detectFunctionIssues(cfg, file, fn, root, content)...)
 	}
 
+	if cfg.DetectNonNullAssertions {
+		issues = append(issues, r.timings.Run("non_null_assertions", func() []*detectors.Issue {
+			return detectNonNullAssertions(file, root, content)
+		})...)
+	}
+	if cfg.DetectRunBlocking {
+		issues = append(issues, r.timings.Run("run_blocking", func() []*detectors.Issue {
+			return detectRunBlocking(file, root, content)
+		})...)
+	}
 	return issues
 }
 
@@ -85,21 +95,6 @@ func (r *KotlinDetectorRunner) detectFunctionIssues(cfg *config.AnalysisConfig, 
 	if cfg.DetectMagicNumbers {
 		issues = append(issues, r.timings.Run("magic_numbers", func() []*detectors.Issue {
 			return detectMagicNumbers(bodyNode, content, file.FilePath, fn)
-		})...)
-	}
-
-	if cfg.DetectNonNullAssertions {
-		issues = append(issues, r.timings.Run("non_null_assertions", func() []*detectors.Issue {
-			return detectNonNullAssertions(file, fn, bodyNode)
-		})...)
-	}
-
-	// runBlocking inside a top-level fun main is the legitimate idiom - don't flag it there.
-	// (A @JvmStatic main in a companion object is also an entry point, but rare; the
-	// top-level check is the safer default.)
-	if cfg.DetectRunBlocking && !(fn.Name == "main" && fn.ReceiverType == "") {
-		issues = append(issues, r.timings.Run("run_blocking", func() []*detectors.Issue {
-			return detectRunBlocking(file, fn, bodyNode, content)
 		})...)
 	}
 
@@ -174,25 +169,20 @@ func detectTooManyReturns(cfg *config.AnalysisConfig, file *parser.FileMetrics, 
 }
 
 // detectNonNullAssertions flags each use of the !! operator.
-func detectNonNullAssertions(file *parser.FileMetrics, fn *parser.FunctionMetrics, bodyNode *sitter.Node) []*detectors.Issue {
+func detectNonNullAssertions(file *parser.FileMetrics, root *sitter.Node, content []byte) []*detectors.Issue {
 	var issues []*detectors.Issue
-
-	var walk func(n *sitter.Node)
-	walk = func(n *sitter.Node) {
+	walkFile(file, root, content, func(n *sitter.Node, fn *parser.FunctionMetrics) {
 		if n.Kind() == "!!" {
 			issues = append(issues, &detectors.Issue{
 				Severity: "warning",
 				Type:     "non_null_assertion",
 				File:     file.FilePath,
 				Line:     int(n.StartPosition().Row) + 1,
-				Function: fn.FullName(),
+				Function: nameOf(fn),
 				Message:  "Non-null assertion (!!) bypasses null safety; prefer safe calls or explicit checks",
 			})
 		}
-		walkChildren(n, walk)
-	}
-
-	walk(bodyNode)
+	})
 	return issues
 }
 
@@ -201,30 +191,61 @@ func detectNonNullAssertions(file *parser.FileMetrics, fn *parser.FunctionMetric
 // fully-qualified call such as `kotlinx.coroutines.runBlocking { }` has a
 // navigation_expression callee rather than a bare identifier and is an
 // accepted miss.
-func detectRunBlocking(file *parser.FileMetrics, fn *parser.FunctionMetrics, bodyNode *sitter.Node, content []byte) []*detectors.Issue {
+func detectRunBlocking(file *parser.FileMetrics, root *sitter.Node, content []byte) []*detectors.Issue {
 	var issues []*detectors.Issue
+	walkFile(file, root, content, func(n *sitter.Node, fn *parser.FunctionMetrics) {
+		if n.Kind() != "call_expression" || isEntryPoint(fn) {
+			return
+		}
+		callee := n.Child(0)
+		if callee != nil && callee.Kind() == "identifier" &&
+			string(content[callee.StartByte():callee.EndByte()]) == "runBlocking" {
+			issues = append(issues, &detectors.Issue{
+				Severity: "warning",
+				Type:     "run_blocking",
+				File:     file.FilePath,
+				Line:     int(n.StartPosition().Row) + 1,
+				Function: nameOf(fn),
+				Message:  "runBlocking blocks the current thread; prefer suspending functions or structured concurrency",
+			})
+		}
+	})
+	return issues
+}
 
-	var walk func(n *sitter.Node)
-	walk = func(n *sitter.Node) {
-		if n.Kind() == "call_expression" {
-			callee := n.Child(0)
-			if callee != nil && callee.Kind() == "identifier" &&
-				string(content[callee.StartByte():callee.EndByte()]) == "runBlocking" {
-				issues = append(issues, &detectors.Issue{
-					Severity: "warning",
-					Type:     "run_blocking",
-					File:     file.FilePath,
-					Line:     int(n.StartPosition().Row) + 1,
-					Function: fn.FullName(),
-					Message:  "runBlocking blocks the current thread; prefer suspending functions or structured concurrency",
-				})
+// isEntryPoint reports whether fn is a top-level fun main, where runBlocking is
+// the legitimate idiom. (A @JvmStatic main in a companion object is also an entry
+// point, but rare; the top-level check is the safer default.)
+func isEntryPoint(fn *parser.FunctionMetrics) bool {
+	return fn != nil && fn.Name == "main" && fn.ReceiverType == ""
+}
+
+// nameOf returns the full name of fn, or "" if there is no function.
+func nameOf(fn *parser.FunctionMetrics) string {
+	if fn == nil {
+		return ""
+	}
+	return fn.FullName()
+}
+
+// walkFile visits every node of a file once, with the innermost function that it
+// is in. That is nil for the rest of the file, such as properties, init blocks
+// and constructors.
+func walkFile(file *parser.FileMetrics, root *sitter.Node, content []byte, visit func(*sitter.Node, *parser.FunctionMetrics)) {
+	var walk func(n *sitter.Node, fn *parser.FunctionMetrics)
+	walk = func(n *sitter.Node, fn *parser.FunctionMetrics) {
+		if n.Kind() == "function_declaration" {
+			for _, candidate := range file.Functions {
+				if matchesFunctionSignature(n, content, candidate.Name, candidate.StartLine) {
+					fn = candidate
+					break
+				}
 			}
 		}
-		walkChildren(n, walk)
+		visit(n, fn)
+		walkChildren(n, func(child *sitter.Node) { walk(child, fn) })
 	}
-
-	walk(bodyNode)
-	return issues
+	walk(root, nil)
 }
 
 // findFunctionBody locates a function's body node by name and start line.
