@@ -1,6 +1,9 @@
 package kotlin
 
 import (
+	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -139,4 +142,51 @@ func TestRunDetectors_RunBlockingDisabledIndependently(t *testing.T) {
 	byType := issuesByType(runDetectorsOnFixture(t, cfg))
 	assert.Empty(t, byType["run_blocking"], "run_blocking should be empty when only DetectRunBlocking is disabled")
 	assert.NotEmpty(t, byType["non_null_assertion"], "non_null_assertion should be unaffected when only DetectRunBlocking is disabled")
+}
+
+// Both checks cover the whole file, and name the function that a use is in. A
+// local function counts for the one around it.
+func TestRunDetectors_OutsideFunctions(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "Demo.kt")
+	require.NoError(t, os.WriteFile(path, []byte(`package demo
+
+import kotlinx.coroutines.runBlocking
+
+val topLevel: String = System.getenv("A")!!
+val config: String = runBlocking { "x" }
+
+class Demo(private val name: String? = null, private val size: Int = System.getenv("B")!!.length) {
+    private val upper: String = name!!.uppercase()
+    private val lazyValue by lazy { name!!.length }
+    private val comparator = compareBy<String?> { it!!.length }
+    private val data: String = runBlocking { "y" }
+
+    init {
+        println(name!!)
+        runBlocking { println("z") }
+    }
+
+    fun inFunction(): Int {
+        fun local(): Int = name!!.length
+        return local()
+    }
+
+    fun load(first: String = name!!): String = runBlocking { "w" }
+}
+
+fun main() {
+    runBlocking { println(topLevel) }
+}
+`), 0o644))
+	metrics, err := NewParser(1).ParseFile(path)
+	require.NoError(t, err)
+	cfg := config.Default().Analysis
+
+	found := map[string][]string{}
+	for _, issue := range NewDetectorRunner(&cfg).RunDetectors(&cfg, metrics) {
+		found[issue.Type] = append(found[issue.Type], fmt.Sprintf("%d %s", issue.Line, issue.Function))
+	}
+
+	assert.Equal(t, []string{"5 ", "8 ", "9 ", "10 ", "11 ", "15 ", "20 Demo.inFunction", "24 Demo.load"}, found["non_null_assertion"])
+	assert.Equal(t, []string{"6 ", "12 ", "16 ", "24 Demo.load"}, found["run_blocking"])
 }
