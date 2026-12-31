@@ -131,11 +131,8 @@ func (r *Runner) runPackageCoverage(projectPath, pkg string) *PackageCoverage {
 		}
 
 		// Check if there are no tests
-		outputStr := string(output)
-		if strings.Contains(outputStr, "no test files") ||
-			strings.Contains(outputStr, "[no test files]") {
+		if strings.Contains(string(output), "no test files") {
 			result.Skipped = true
-			result.Coverage = 0
 			return result
 		}
 
@@ -146,6 +143,10 @@ func (r *Runner) runPackageCoverage(projectPath, pkg string) *PackageCoverage {
 
 	// Parse coverage from output
 	// Expected format: "coverage: 75.2% of statements"
+	if hasNothingToMeasure(string(output)) {
+		result.Skipped = true
+		return result
+	}
 	coverage, err := r.parseCoverage(string(output))
 	if err != nil {
 		result.Error = err.Error()
@@ -154,6 +155,13 @@ func (r *Runner) runPackageCoverage(projectPath, pkg string) *PackageCoverage {
 
 	result.Coverage = coverage
 	return result
+}
+
+// hasNothingToMeasure reports whether go test passed for a package that has only
+// declarations, such as types. Without tests it has no test files, and with
+// tests it has no statements.
+func hasNothingToMeasure(output string) bool {
+	return strings.Contains(output, "[no test files]") || strings.Contains(output, "coverage: [no statements]")
 }
 
 // parseCoverage extracts coverage percentage from go test output
