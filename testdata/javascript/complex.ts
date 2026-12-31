@@ -282,3 +282,13 @@ export {
   ternaryComplexity,
   logicalComplexity,
 };
+
+// Short-circuit operators, which all count for the complexity
+export function withDefaults(options: any, fallback: any): any {
+  const size = options.size ?? fallback.size ?? 10;
+  const name = options.name || "none";
+  options.cache ??= new Map();
+  options.title ||= name;
+  options.done &&= size > 0;
+  return { size, name };
+}
