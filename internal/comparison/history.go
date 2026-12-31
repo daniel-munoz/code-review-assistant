@@ -254,9 +254,7 @@ func number(n int) *float64 {
 // coverageMeasured reports whether the average covers at least one package.
 // Without one it is 0, for example when no package has tests.
 func coverageMeasured(report *analyzer.CoverageReport) bool {
-	return report != nil && slices.ContainsFunc(report.Packages, func(p *analyzer.PackageCoverage) bool {
-		return p.Error == "" && !p.Skipped
-	})
+	return report != nil && slices.ContainsFunc(report.Packages, (*analyzer.PackageCoverage).Measured)
 }
 
 // distinct returns the different values that the runs have, in their order.

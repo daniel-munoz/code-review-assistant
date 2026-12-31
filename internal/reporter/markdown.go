@@ -211,7 +211,7 @@ func (mr *MarkdownReporter) writeCoverageReport(coverage *analyzer.CoverageRepor
 	fmt.Fprintf(mr.output, "| Metric | Value |\n")
 	fmt.Fprintf(mr.output, "|--------|-------|\n")
 	fmt.Fprintf(mr.output, "| Average Coverage | %s |\n", formatAverageCoverage(coverage))
-	fmt.Fprintf(mr.output, "| Total Packages | %d |\n", len(coverage.Packages))
+	fmt.Fprintf(mr.output, "| Total Packages | %d |\n", coverage.PackageCount())
 
 	if coverage.LowCoverageCount > 0 {
 		fmt.Fprintf(mr.output, "| Packages Below Threshold | %d |\n", coverage.LowCoverageCount)

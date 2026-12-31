@@ -189,7 +189,14 @@ type CoverageReport struct {
 	Incomplete *coverage.Incomplete `json:"incomplete,omitempty"`
 }
 
+// PackageCount returns the number of packages, without the project's totals.
+func (r *CoverageReport) PackageCount() int {
+	return len(filter(r.Packages, func(p *PackageCoverage) bool { return p.PackagePath != coverage.Total }))
+}
+
 // PackageCoverage represents test coverage results for a single Go package.
+//
+// JavaScript coverage also has one named coverage.Total, for the whole project.
 //
 // The Coverage field is only meaningful when both Error and Skipped are false.
 // Skipped indicates no test files were found. Error contains compilation or
@@ -201,6 +208,12 @@ type PackageCoverage struct {
 	Skipped     bool    `json:"skipped"`
 	Language    string  `json:"language,omitempty"` // Set only with --language all or --project all
 	Project     string  `json:"project,omitempty"`  // Set only with --project all
+}
+
+// Measured reports whether the coverage counts toward the average. The
+// project's total doesn't, since it's made of the others.
+func (p *PackageCoverage) Measured() bool {
+	return p.Error == "" && !p.Skipped && p.PackagePath != coverage.Total
 }
 
 // DependencyReport contains comprehensive dependency analysis results.

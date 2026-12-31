@@ -123,7 +123,7 @@ func coverageCards(data *TemplateData) []StatCard {
 
 	cards := []StatCard{
 		{Label: "Average Coverage", Value: formatAverageCoverage(data.Coverage), Target: target},
-		{Label: "Total Packages", Value: strconv.Itoa(len(data.Coverage.Packages)), Target: target},
+		{Label: "Total Packages", Value: strconv.Itoa(data.Coverage.PackageCount()), Target: target},
 	}
 	if count := data.Coverage.LowCoverageCount; count > 0 {
 		cards = append(cards, detectorCard(data, warningCard("Below Threshold", count), "low_coverage"))

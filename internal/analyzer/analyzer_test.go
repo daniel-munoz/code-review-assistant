@@ -726,6 +726,26 @@ func captureStderr(t *testing.T, run func()) string {
 	return string(data)
 }
 
+// JavaScript coverage has the project's total next to the files. It isn't a
+// file, so it's only listed.
+func TestAnalyze_CoverageTotalIsNotAPackage(t *testing.T) {
+	result := analyzeWithCoverage(t, &fixedCoverageRunner{results: []*coverage.PackageCoverage{
+		{PackagePath: coverage.Total, Coverage: 10}, {PackagePath: "src/a.js", Coverage: 20}, {PackagePath: "src/b.js", Coverage: 90},
+	}}, status.NewSilentReporter())
+
+	assert.InDelta(t, 55, result.Coverage.AverageCoverage, 0.001)
+	assert.Equal(t, 1, result.Coverage.LowCoverageCount)
+	assert.Equal(t, 2, result.Coverage.PackageCount())
+	assert.Len(t, result.Coverage.Packages, 3, "the total stays in the list")
+	var messages []string
+	for _, issue := range result.Issues {
+		if issue.Type == "low_coverage" {
+			messages = append(messages, issue.Message)
+		}
+	}
+	assert.Equal(t, []string{"Package src/a.js has low test coverage"}, messages)
+}
+
 // A missing coverage tool is a setup hint, not a failed analysis.
 func TestAnalyze_UnavailableCoverageIsNotAFailure(t *testing.T) {
 	stderr := func(runErr error) string {

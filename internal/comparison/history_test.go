@@ -205,3 +205,8 @@ func TestHistory_JSON(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(empty), `"runs":[]`)
 }
+
+func TestCoverageMeasured_OnlyATotal(t *testing.T) {
+	report := &analyzer.CoverageReport{Packages: []*analyzer.PackageCoverage{{PackagePath: coverage.Total, Coverage: 40}}}
+	assert.False(t, coverageMeasured(report), "the average of no package is 0")
+}

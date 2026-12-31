@@ -236,7 +236,7 @@ func combineCoverage(parts []part) *CoverageReport {
 		combined.LowCoverageCount += report.LowCoverageCount
 		combined.Incomplete = combineIncomplete(combined.Incomplete, report.Incomplete, p.label)
 		for _, pkg := range report.Packages {
-			if pkg.Error == "" && !pkg.Skipped {
+			if pkg.Measured() {
 				total += pkg.Coverage
 				measured++
 			}
