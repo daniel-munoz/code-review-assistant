@@ -76,6 +76,11 @@ func readReport(path, projectPath string) ([]*coverage.PackageCoverage, error) {
 		return nil, fmt.Errorf("failed to parse coverage JSON: %w", err)
 	}
 
+	inProject, err := pathInProject(projectPath)
+	if err != nil {
+		return nil, err
+	}
+
 	var results []*coverage.PackageCoverage
 	if total, ok := percentages[totalKey]; ok {
 		results = append(results, &coverage.PackageCoverage{PackagePath: coverage.Total, Coverage: total})
@@ -84,12 +89,32 @@ func readReport(path, projectPath string) ([]*coverage.PackageCoverage, error) {
 		if file == totalKey {
 			continue
 		}
-		if relative, err := filepath.Rel(projectPath, file); err == nil {
-			file = relative
-		}
-		results = append(results, &coverage.PackageCoverage{PackagePath: file, Coverage: percentage})
+		results = append(results, &coverage.PackageCoverage{PackagePath: inProject(file), Coverage: percentage})
 	}
 	return results, nil
+}
+
+// pathInProject returns a function that makes the paths in a report relative
+// to the project. They are absolute, also when projectPath isn't, and Jest
+// resolves the links in them.
+func pathInProject(projectPath string) (func(file string) string, error) {
+	root, err := filepath.Abs(projectPath)
+	if err != nil {
+		return nil, fmt.Errorf("cannot resolve project path %s: %w", projectPath, err)
+	}
+	realRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		realRoot = root
+	}
+	return func(file string) string {
+		if relative, err := filepath.Rel(realRoot, file); err == nil && filepath.IsLocal(relative) {
+			return relative
+		}
+		if relative, err := filepath.Rel(root, file); err == nil {
+			return relative
+		}
+		return file
+	}, nil
 }
 
 // totalKey is the entry of a summary that is for all files together.
