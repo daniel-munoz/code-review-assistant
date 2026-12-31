@@ -2,7 +2,7 @@
 #
 # This runs one job per language, which lets each have its own path. If all
 # languages share a root, a single job with `language: all` gives one combined
-# report instead (in releases after v1.6.0).
+# report instead (from v1.7.0).
 #
 # With `language` set, the
 # action names the code scanning category and report artifact after it
@@ -35,7 +35,7 @@ jobs:
     - uses: actions/checkout@v6
 
     # @v1 follows the latest 1.x release. For reproducible runs, pin a release
-    # (@v1.6.0) or a commit SHA instead.
+    # (@v1.7.0) or a commit SHA instead.
     - uses: daniel-munoz/code-review-assistant@v1
       with:
         language: ${{ matrix.language }}
