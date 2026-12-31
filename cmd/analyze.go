@@ -191,21 +191,13 @@ func addIssueFlags(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&failOn, "fail-on", "none", "exit non-zero when issues at or above this severity are found: none, warning, error")
 }
 
-// addQuickFlag registers --quick. It goes after the diff flags, which it excludes.
-func addQuickFlag(cmd *cobra.Command) {
-	cmd.Flags().BoolVar(&quickMode, "quick", false, "per-file checks only: skip coverage, dependency analysis, duplicates and churn")
-	cmd.MarkFlagsMutuallyExclusive("quick", "with-coverage")
-	cmd.MarkFlagsMutuallyExclusive("quick", "with-deps")
-	cmd.MarkFlagsMutuallyExclusive("quick", "with-duplicates")
-}
-
 func runAnalyze(cmd *cobra.Command, args []string) error {
 	// Determine and validate target path
 	targetPath = getTargetPath(args)
 	if err := validatePath(targetPath); err != nil {
 		return err
 	}
-	if err := errors.Join(validateDiffFlags(cmd), validateDepGraphFlags(cmd), validateMaintainabilityFlags(), validateDuplicateFlags(), validateChurnFlags(), validateHotspotFlags(), validateWatchFlags(cmd)); err != nil {
+	if err := errors.Join(validateQuickFlag(), validateDiffFlags(cmd), validateDepGraphFlags(cmd), validateMaintainabilityFlags(), validateDuplicateFlags(), validateChurnFlags(), validateHotspotFlags(), validateWatchFlags(cmd)); err != nil {
 		return err
 	}
 	if err := validateFailOn(failOn); err != nil {
