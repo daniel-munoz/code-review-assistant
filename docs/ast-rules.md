@@ -68,7 +68,7 @@ code-review-assistant validate-rules example.py
 ```
 
 ```
-config.yaml: 1 custom rule(s) are valid
+.cra.yaml: 1 custom rule(s) are valid
   bare_except  ast  warning  python
 
 example.py:3: warning: Catch a specific exception (bare_except)

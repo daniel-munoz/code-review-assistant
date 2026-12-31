@@ -57,7 +57,7 @@ The command got too many or too few arguments. A path with spaces that isn't in 
 
 The config file can't be read: it doesn't exist, you may not read it, or its name doesn't end with `.yaml`, `.json` or another format that CRA knows.
 
-**Fix:** Check the path after `--config`. `code-review-assistant init --local` creates a config file in the current directory.
+**Fix:** Check the path after `--config`. `code-review-assistant init --local` creates the config file `.cra.yaml` in the current directory.
 
 ### CRA-E202
 

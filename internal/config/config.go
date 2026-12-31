@@ -287,9 +287,10 @@ func Default() *Config {
 //
 // Configuration File Search:
 // If configPath is provided, only that file is loaded. Otherwise, the loader
-// searches for "config.yaml" in:
-//   - Current directory
-//   - User's home directory (~/.cra/)
+// uses the first of these:
+//   - .cra.yaml in the current directory
+//   - config.yaml in the current directory, unless it looks like another app's
+//   - ~/.cra/config.yaml
 //
 // Environment Variables:
 // Any setting can be overridden via an environment variable named CRA_ plus its

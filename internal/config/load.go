@@ -14,7 +14,8 @@ import (
 // Loaded is a loaded configuration and what was noticed while loading it.
 type Loaded struct {
 	Config   *Config   // nil when loading failed
-	File     string    // config file that was read, "" when there is none
+	File     string    // config file that was found, "" when there is none
+	Skipped  string    // why a file with the name of a config file isn't used, "" when there is none
 	Warnings []Problem // unknown keys and unusual values
 }
 
@@ -29,11 +30,11 @@ func Load(configPath, explicitPreset string) (*Loaded, error) {
 	}
 
 	loaded := &Loaded{}
-	file, err := readConfigFile(configPath)
+	file, skipped, err := readConfigFile(configPath)
+	loaded.File, loaded.Skipped = file.ConfigFileUsed(), skipped
 	if err != nil {
 		return loaded, err
 	}
-	loaded.File = file.ConfigFileUsed()
 
 	var found findings
 	found.checkFile(file)
@@ -85,39 +86,6 @@ func resolveConfig(file *viper.Viper, explicit string) (*Config, *Preset, error)
 	}
 	cfg.Analysis.CoverageTimeoutSet = file.IsSet(coverageTimeoutKey) || os.Getenv(envVarFor(coverageTimeoutKey)) != ""
 	return withPreset(&cfg, preset, explicit)
-}
-
-// readConfigFile reads the config file, either configPath or config.yaml from
-// the current directory or ~/.cra. The result holds only the file's values and
-// is empty when there is no file.
-func readConfigFile(configPath string) (*viper.Viper, error) {
-	v := viper.New()
-	if configPath != "" {
-		// Explicit config path provided
-		v.SetConfigFile(configPath)
-	} else {
-		// Search for config in standard locations
-		v.SetConfigName("config")
-		v.SetConfigType("yaml")
-
-		// Current directory
-		v.AddConfigPath(".")
-
-		// User config directory
-		if homeDir, err := os.UserHomeDir(); err == nil {
-			v.AddConfigPath(filepath.Join(homeDir, ".cra"))
-		}
-	}
-
-	// Read config file (optional - don't fail if not found)
-	if err := v.ReadInConfig(); err != nil {
-		if _, ok := err.(viper.ConfigFileNotFoundError); !ok {
-			// Config file found but error reading it
-			return nil, fileProblem(v.ConfigFileUsed(), err)
-		}
-		// Config file not found - use defaults, this is OK
-	}
-	return v, nil
 }
 
 // fileProblem explains why a config file can't be read.

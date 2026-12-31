@@ -1016,7 +1016,7 @@ Copy-ready workflows with every option explained are in [`examples/workflows/`](
 | `language` | `auto` | `go`, `python`, `javascript`, `kotlin`, `java`, `auto` for the detected one, or `all` for [every language](#several-languages-in-one-project) |
 | `project` | | Name of [one project](#several-projects-in-one-repository) of the repository, or `all` for every one in a single report |
 | `preset` | | `strict`, `standard`, `relaxed`, or a path to a preset YAML file |
-| `config` | | Path to a CRA config file (default: `./config.yaml` if present) |
+| `config` | | Path to a CRA config file (default: [`./.cra.yaml`](#configuration) if present) |
 | `diff-base` | | Ref to diff against. Empty: `origin/<base branch>` on pull requests, whole project otherwise |
 | `full-scan` | `false` | Analyze the whole project even on pull requests |
 | `changed-lines` | `false` | Report only issues in changed code, not everything in the changed files (see [Changed Lines Only](#changed-lines-only)). Also applies to `fail-on`; ignored in full scans |
@@ -1265,12 +1265,20 @@ target/**, */target/**, */*/target/**
 
 ## Configuration
 
-Create a `config.yaml` file in your project root or `~/.cra/config.yaml` for global settings:
+Create a `.cra.yaml` file in your project root or `~/.cra/config.yaml` for global settings:
 
 ```bash
-code-review-assistant init --local   # ./config.yaml for this project
+code-review-assistant init --local   # ./.cra.yaml for this project
 code-review-assistant init           # ~/.cra/config.yaml for all projects
 ```
+
+Without `--config`, CRA uses the first of these files that it finds:
+
+1. `.cra.yaml` (or `.cra.yml`) in the current directory
+2. `config.yaml` in the current directory
+3. `~/.cra/config.yaml`
+
+Many apps have a `config.yaml` of their own. CRA skips one, with a note, if it has settings or values that CRA doesn't know and none of the sections `analysis`, `comparison`, `custom_metrics` and `custom_rules`, nor a preset that exists. To be sure that CRA uses your file and reports the mistakes in it, name it `.cra.yaml`.
 
 The generated file lists every setting with its default, commented out, so it changes nothing until you uncomment a line. The main settings are:
 
@@ -1428,9 +1436,9 @@ CRA checks the config file, environment variables and preset file each time it l
 - **Warnings go to stderr** and the run continues: unknown settings, which are ignored, and unusual values, which still apply.
 
 ```
-Warning: config.yaml:7: analysis.max_import: unknown setting, ignored (did you mean analysis.max_imports?)
+Warning: .cra.yaml:7: analysis.max_import: unknown setting, ignored (did you mean analysis.max_imports?)
 Error: 2 settings can't be used [CRA-E203]
-  config.yaml:3: analysis.max_imports: must be 0 or more, got -1
+  .cra.yaml:3: analysis.max_imports: must be 0 or more, got -1
     3 |   max_imports: -1
   CRA_OUTPUT_FORMAT: unknown value "jsn" (did you mean json? valid: console, markdown, md, json, html, sarif)
   Fix: correct what is listed, and check it with code-review-assistant config validate
@@ -1632,8 +1640,8 @@ complex_functions (project): Percentage of functions with a complexity over 10
 A name that has several values at the level of the metric needs an aggregation. For a file, `loc` works as it is, but `complexity` doesn't, because every function has its own:
 
 ```
-config.yaml:4: custom_metrics[0].formula: complexity is a number per function; use avg(complexity), max(complexity) or sum(complexity)
-config.yaml:9: custom_metrics[1].formula: unknown name "covrage" (did you mean coverage?)
+.cra.yaml:4: custom_metrics[0].formula: complexity is a number per function; use avg(complexity), max(complexity) or sum(complexity)
+.cra.yaml:9: custom_metrics[1].formula: unknown name "covrage" (did you mean coverage?)
 ```
 
 Such mistakes stop every run, and [`config validate`](#config-validate) finds them without one.
@@ -1711,7 +1719,7 @@ code-review-assistant analyze . --preset=strict --branch=origin/main --format sa
 | `--preset` or `CRA_PRESET` | defaults → config file → env → **preset** → CLI flags |
 | `preset:` in a config file | defaults → **preset** → that file's own keys → env → CLI flags |
 
-So `--preset=strict` is never cancelled by a `config.yaml` that happens to set thresholds, while a config file can say `preset: strict` and then adjust single values. Individual CLI flags (for example `--complexity-threshold=15`) always win. `--preset` beats `CRA_PRESET`, and either one replaces a config file's `preset:`.
+So `--preset=strict` is never cancelled by a config file that happens to set thresholds, while a config file can say `preset: strict` and then adjust single values. Individual CLI flags (for example `--complexity-threshold=15`) always win. `--preset` beats `CRA_PRESET`, and either one replaces a config file's `preset:`.
 
 **Custom presets.** Any value containing a `/` or ending in `.yaml`/`.yml` is read as a preset file. Relative paths resolve against the config file's directory for `preset:`, and against the working directory for `--preset`/`CRA_PRESET`. A preset file may contain `name`, `description` and any of the keys above under `analysis:`; omitted keys keep their defaults and any other key is an error.
 
@@ -1743,7 +1751,7 @@ code-review-assistant analyze [path] [flags]
 - `--preset` - Analysis preset: strict, standard, relaxed, or a path to a preset YAML file (see [Presets](#presets))
 
 **General Flags:**
-- `--config, -c` - Path to config file (default: ./config.yaml or ~/.cra/config.yaml)
+- `--config, -c` - Path to config file (default: ./.cra.yaml, ./config.yaml or ~/.cra/config.yaml)
 - `--verbose, -v` - Show verbose output with per-file and per-package details
 - `--log-level`, `--log-file`, `--log-format` - Log what CRA does and how long it takes. See [Debug Logging](#debug-logging)
 - `--exclude` - Additional exclude patterns (can be repeated)
@@ -2365,7 +2373,7 @@ sudo apt-get install build-essential
 
 ### Exclude Generated Files
 
-Add to config.yaml or use CLI:
+Add to .cra.yaml or use CLI:
 
 ```bash
 code-review-assistant analyze . --exclude "generated/**" --exclude "**/*.pb.go"

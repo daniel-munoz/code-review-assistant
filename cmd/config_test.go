@@ -68,6 +68,12 @@ func TestConfigValidate(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, "No config file found; the defaults and environment variables are valid.\n", out)
 	})
+	t.Run("config of an app", func(t *testing.T) {
+		out, errOut, err := runCRA(t, "language: en-US\nserver:\n  port: 80\n", "config", "validate")
+		require.NoError(t, err)
+		assert.Equal(t, "No config file found; the defaults and environment variables are valid.\n", out)
+		assert.Regexp(t, `^Note: config\.yaml was skipped.*\.cra\.yaml.*\n$`, errOut, "one line")
+	})
 	t.Run("missing file named by flag", func(t *testing.T) {
 		_, _, err := runCRA(t, "", "config", "validate", "--config", "nope.yaml")
 		require.Error(t, err)

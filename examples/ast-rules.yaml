@@ -1,5 +1,5 @@
 # Example custom rules that match code by its structure. Copy the ones you want
-# into the custom_rules section of your config.yaml. docs/ast-rules.md explains
+# into the custom_rules section of your .cra.yaml. docs/ast-rules.md explains
 # how the queries work.
 #
 # A rule only runs in projects of its language, so one file can hold rules for
